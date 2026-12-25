@@ -17,7 +17,7 @@
 -- even out of combat (seen in game), and combo points can be too: values go
 -- straight to the widgets, to string.format and to curves, which accept
 -- secrets. This file never compares nor computes with them.
-local addonName, ns = ...
+local ADDON_NAME, ns = ...
 local isSecret, read = ns.isSecret, ns.read
 
 local PADDING = 4 -- between two bars
@@ -29,7 +29,7 @@ local PORTRAIT_SCALE = 2 -- the target's portrait is twice as high as its bar: e
 local TEXTURE = "Interface\\Buttons\\WHITE8X8" -- flat: the bar's color only
 local BACKGROUND_COLOR = { r = 0.1, g = 0.1, b = 0.1 } -- the empty part of a bar
 local SHADE = 0.35 -- how much the bottom of a bar is darkened
-local FONT = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\LiberationSans-Bold.ttf"
+local FONT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Fonts\\LiberationSans-Bold.ttf"
 local FALLBACK_FONT = NumberFont_Outline_Med:GetFont() -- the game's number font (Arial Narrow)
 local TEXT_LEVEL = 10 -- the texts' frame level above their bar: over what is added on it
 local SMOOTH = Enum.StatusBarInterpolation.ExponentialEaseOut -- bars glide to their new value
@@ -285,7 +285,7 @@ local function startIdleTimer()
     stopIdleTimer()
     idleTimer = C_Timer.NewTimer(ns.db.idleDelay, function()
         idle = true
-        if ns.debug then ns.say(("%d s out of combat: each bar hides when at rest"):format(ns.db.idleDelay)) end
+        if ns.diag then ns.print(("%d s out of combat: each bar hides when at rest"):format(ns.db.idleDelay)) end
         updateVisibility()
     end)
 end
@@ -360,19 +360,19 @@ function bars.setPowerColorOverride(color)
     updateVisibility()
 end
 
--- /inst debug: whether the game hides each power from addons.
+-- /inst diag: whether the game hides each power from addons.
 function bars.diagnose()
     local parts = {}
     for _, name in ipairs({ "Mana", "Energy", "Rage", "ComboPoints" }) do
         parts[#parts + 1] = ("%s %s"):format(name, tostring(read(C_Secrets.GetPowerTypeSecrecy, Enum.PowerType[name])))
     end
-    ns.say("power secrecy (0 never, 1 always, 2 depending on the situation): " .. table.concat(parts, ", "))
+    ns.print("power secrecy (0 never, 1 always, 2 depending on the situation): " .. table.concat(parts, ", "))
     local points = GetComboPoints("player", "target")
-    ns.say("combo points on the target: " .. (isSecret(points) and "secret" or tostring(points)))
+    ns.print("combo points on the target: " .. (isSecret(points) and "secret" or tostring(points)))
 
     -- What keeps all bars shown: each part must be "yes" for a bar at rest to hide.
     local function yesNo(value) return value and "yes" or "no" end
-    ns.say(("hiding: on: %s, %d s out of combat: %s, locked: %s, no Clearcasting: %s"):format(
+    ns.print(("hiding: on: %s, %d s out of combat: %s, locked: %s, no Clearcasting: %s"):format(
         yesNo(ns.db.hideWhenIdle), ns.db.idleDelay, yesNo(idle), yesNo(not unlocked), yesNo(not powerColorOverride)))
 end
 

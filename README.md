@@ -1,139 +1,244 @@
-# Instinct
+<p align="center"><img src="media/logo.png" alt="Instinct logo" width="160"></p>
 
-Addon WoW Forever (client `Interface: 16001`) pour aider en combat, avec des
-fonctionnalités par classe : pour l'instant, le druide.
-Ses réglages sont propres à chaque personnage.
+# Instinct — combat help for WoW Forever
 
-## Barres de vie et de ressource
+An addon for **World of Warcraft: Forever** that helps in combat, with features by class (druids for now):
 
-Deux barres sous le personnage remplacent l'affichage des ressources personnelles
-de Blizzard : des barres plates à fine bordure noire, qui glissent vers leur
-nouvelle valeur, avec le pourcentage à gauche et la valeur à droite, en
-Liberation Sans en gras (taille 13 par défaut), avec une fine ombre portée pour
-rester lisibles sur les couleurs claires.
-La barre de ressource suit la forme : mana, énergie (chat, en jaune doré, plus
-sombre que celui de Blizzard) ou rage (ours).
+- **health and power bars** under your character, in place of Blizzard's personal resource display, with a **mana bar** in cat and bear forms;
+- the **target's health** above them, colored by its reaction, with its portrait and your **combo points**;
+- bars that **hide at rest** out of combat;
+- for druids, a **Clearcasting** (Omen of Clarity) alert, and **Barkskin** and **Innervate** buttons to cast them on yourself in one click.
 
-Au-dessus, à l'écart, une barre montre la vie de la cible tant qu'il y en a une,
-avec son portrait à gauche pour savoir ce qui est ciblé, et sa couleur selon sa
-réaction : rouge (hostile), doré (neutre), vert (amical), gris
-si elle est morte ou déjà prise par un autre joueur (ni butin ni expérience).
-Elle ne se cache pas hors combat.
+Current version: **1.0.0**. Available in English and French (used automatically on a French client). The settings are saved per character.
 
-En forme de chat ou d'ours, une barre de mana s'ajoute en dessous (druides).
-En forme de chat, les points de combo s'affichent dans la barre de la cible :
-des segments rouges bordés de noir le long de son bord inférieur, seulement
-ceux qu'elle porte (rien sans point de combo).
-
-Hors combat depuis 30 secondes (délai réglable, et masquage désactivable dans
-les options), chaque barre disparaît dès qu'elle est au
-repos : vie, mana et énergie pleines, rage vide. Une barre revient dès qu'elle
-bouge (dégâts, sort lancé), et toutes reviennent en combat, pendant Idées claires
-et quand elles sont déverrouillées (mode Édition ou `/inst unlock`). Chaque barre se cache seule :
-le jeu ne laisse pas les addons comparer ces valeurs, même hors combat (voir
-plus bas), donc il ne peut pas les cacher toutes ensemble.
-
-## Réglages et déplacement
-
-Les réglages sont dans **Options > AddOns > Instinct**, ou avec `/inst` (hors
-combat) : largeur et hauteur des barres, taille du texte, affichage du
-pourcentage et de la valeur, masquage des barres pleines hors combat et son
-délai (de 5 à 120 s). Ils s'appliquent tout de suite et sont propres à
-chaque personnage. Si un réglage a changé, les barres se réaffichent à la
-fermeture des options, le temps du délai choisi, pour voir le résultat.
-
-Pour déplacer les barres, ouvrez le **mode Édition** de Blizzard (Échap > Mode
-Édition) : elles se teintent en bleu et se déplacent au clic gauche maintenu sur
-la vie ou la ressource, comme le reste de l'interface. La barre de la cible et
-celle de mana suivent. `/inst unlock` fait de même sans le mode Édition, puis
-`/inst lock` les fige ; `/inst reset` les remet à leur place d'origine. La position
-est gardée pour chaque personnage.
-
-Au chargement, Instinct désactive l'option de Blizzard
-« Afficher les ressources personnelles » (Options > Combat), ainsi que la case
-du même nom dans la fenêtre du mode Édition : sans cela, le mode Édition
-montrerait encore le bloc de Blizzard à côté de celui d'Instinct. Si ce bloc y est
-encore la première fois, tapez `/reload`.
-Si vous désactivez Instinct, réactivez l'option dans Options > Combat, puis la
-case dans le mode Édition, pour retrouver les barres de Blizzard.
-
-## Idées claires (Augure de clarté), druides
-
-Tant que le buff **Idées claires** est actif :
-
-- la barre de ressource passe en bleu clair ;
-- une icône à gauche des barres montre le temps restant (15 s).
-
-À chaque nouveau proc, l'icône pulse et un son est joué.
-
-## Écorce et Innervation, druides
-
-À droite des barres, deux icônes lancent un sort sur vous d'un clic gauche (le
-jeu quitte lui-même la forme de chat ou d'ours si le sort le demande) :
-
-- **Écorce**, à côté de la barre de vie ;
-- **Innervation**, à côté de la barre de ressource : pâle tant que le mana est
-  à 15 % ou plus, bien visible en dessous.
-
-Une icône est grise pendant le temps de recharge de son sort, et n'apparaît
-qu'une fois le sort appris chez le maître des druides (Innervation au niveau 40,
-Écorce au niveau 44).
-
-En combat, le jeu ne laisse un addon ni afficher, ni cacher, ni déplacer un
-bouton qui lance un sort : les icônes restent donc toujours à leur place, et
-seule l'opacité d'Innervation suit le mana. Pour la même raison, `/inst unlock`,
-`/inst lock` et `/inst reset` ne marchent que hors combat.
+---
 
 ## Installation
 
-```sh
-./install.sh
+| | |
+|---|---|
+| Game | World of Warcraft: Forever 1.60.1 (interface number `16001`) |
+| Folder | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\Instinct\` |
+
+**By hand**: download `Instinct-<version>.zip` from the [releases](https://github.com/j3r-dev/WoW-Forever-Instinct/releases) and extract it into `Interface\AddOns`, which gives `Interface\AddOns\Instinct\Instinct.toc`. Then restart the game.
+
+**From the source code**: copy the `Instinct` folder of this repository into `Interface\AddOns`. From WSL, `scripts/install.sh` does it (set `WOW_ADDONS_DIR` for another client folder).
+
+When updating, a `/reload` is enough if only `.lua` files changed. If `Instinct.toc` changed or a file was added (the font, the icon), restart the game: it only sees new files when it starts. Until then, the bars use the game's font.
+
+---
+
+## What it shows
+
+```
++------+
+|      | +----------------------------------+
+| face | | 25%          target         300 |    the target and its portrait
+|      | | ===== =====                      |    combo points (cat form)
++------+ +----------------------------------+
+
++----+   +----------------------------------+  +--+
+|    |   | 80%          health         800 |  |Bs|  Barkskin
+| CC |   +----------------------------------+  +--+
+|    |   |              energy         100 |  |In|  Innervate
++----+   +----------------------------------+  +--+
+         | 60%           mana          600 |        mana (cat and bear forms)
+         +----------------------------------+
 ```
 
-Le script copie le dossier `Instinct/` dans
-`C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
-Ensuite, tapez `/reload` en jeu. Si un fichier a été ajouté (dans `Instinct.toc`
-ou la police), relancez le jeu : il ne voit les nouveaux fichiers qu'au
-démarrage. D'ici là, les barres gardent la police du jeu.
+### Health and power
 
-## Commandes
+Two flat bars with a thin black border, which glide to their new value. The percentage is on the left, the value on the right, in Liberation Sans Bold (size 13 by default), with a thin shadow to stay readable on light colors.
 
-`/instinct` fonctionne aussi à la place de `/inst`.
+The power bar follows your form: mana (blue), energy (dark gold, darker than Blizzard's yellow) or rage. Like Blizzard's display, only mana shows a percentage. In cat and bear forms, a mana bar shows below (druids).
 
-| Commande       | Effet |
-|----------------|-------|
-| `/inst`        | ouvre les réglages d'Instinct (hors combat) |
-| `/inst help`   | liste les commandes |
-| `/inst unlock` | permet de déplacer les barres au clic gauche (hors combat) |
-| `/inst lock`   | verrouille les barres à leur place (hors combat) |
-| `/inst reset`  | remet les barres à leur place par défaut (hors combat) |
-| `/inst test`   | simule un proc d'Idées claires pendant 15 s |
-| `/inst sound`  | active ou coupe le son des procs |
-| `/inst debug`  | diagnostic (Augure de clarté, Écorce, Innervation, valeurs cachées, masquage des barres), puis note les procs dans le chat |
+### The target
 
-## Le combat et les « valeurs secrètes »
+Above the bars, set apart, a bar shows the target's health while you have one, 6 px higher than the others. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. This bar doesn't hide out of combat.
 
-WoW Forever tourne sur le client Midnight. Le jeu cache certaines valeurs aux
-addons (« valeurs secrètes »).
+### Combo points
 
-- **Vie et ressource** : elles sont cachées en permanence, même hors combat.
-  Elles sont passées telles quelles aux barres et au texte, qui les acceptent :
-  les barres fonctionnent donc aussi en combat. Pour cacher une barre pleine,
-  le jeu transforme lui-même sa valeur en opacité, à travers une courbe.
-- **Mana pour Innervation** : comme pour les barres, le jeu transforme lui-même
-  le mana en opacité de l'icône.
-- **Points de combo** : ils peuvent être cachés aussi. Chaque segment est une
-  petite barre que le jeu remplit lui-même selon leur nombre, sans que l'addon
-  ait à le lire.
-- **Idées claires** : en combat, le jeu cache les auras aux addons. Mais le coût
-  des sorts reste visible, et Idées claires rend le prochain sort gratuit.
-  L'addon considère donc le buff actif tant que Toucher guérisseur ne coûte rien.
-  Le temps restant affiché part de 15 s au moment du proc.
+In cat form, your combo points on the target show along the bottom of its bar: bright red segments outlined in black, only those it has. Without combo points, nothing is drawn.
 
-## Licences
+### Hiding at rest
 
-Le code d'Instinct est sous licence MIT : voir `LICENSE`.
+Out of combat for 30 seconds, each bar hides while it is at rest: health, mana and energy full, rage empty. A bar comes back as soon as it moves (damage, a spell cast), and all of them come back in combat, while Clearcasting is up and while they are unlocked (Edit Mode or `/inst unlock`). The delay can be changed, and the hiding turned off, in the settings.
 
-Les textes des barres utilisent Liberation Sans Bold (`Instinct/Fonts/`), de Red Hat,
-sous licence SIL Open Font License 1.1 : voir
-`Instinct/Fonts/LiberationSans-LICENSE.txt`.
+Each bar hides on its own: the game doesn't let addons compare these values, even out of combat (see [Secret values](#secret-values)), so it can't hide them all together.
+
+### Clearcasting (druids)
+
+While the **Clearcasting** buff (from Omen of Clarity) is up:
+
+- the power bar turns light blue;
+- an icon left of the bars shows the time left (15 s).
+
+Each new proc makes the icon pulse and plays a sound (`/inst sound` turns it off).
+
+### Barkskin and Innervate (druids)
+
+Right of the bars, two icons cast a spell on yourself with a left click (the game leaves cat or bear form itself if the spell needs it):
+
+- **Barkskin**, next to the health bar;
+- **Innervate**, next to the power bar: pale while your mana is at 15% or more, vivid below.
+
+An icon is grey while its spell is on cooldown, and only shows once you have learned the spell from the druid trainer (Innervate at level 40, Barkskin at level 44).
+
+---
+
+## Commands
+
+`/instinct` works too, instead of `/inst`.
+
+| Command | Effect |
+|---|---|
+| `/inst` | Opens the settings (out of combat) |
+| `/inst help` | Lists the commands |
+| `/inst unlock` | Lets you drag the bars with the left button (out of combat) |
+| `/inst lock` | Locks the bars in place (out of combat) |
+| `/inst reset` | Puts the bars back in their default place (out of combat) |
+| `/inst test` | Shows a fake Clearcasting proc for 15 s (druids) |
+| `/inst sound` | Turns the sound of the procs on or off (druids) |
+| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, why the bars stay shown; for druids, Omen of Clarity, Barkskin and Innervate. Then logs the procs in the chat, until `/inst diag` again |
+
+When something doesn't work, paste the output of `/inst diag` in an issue: it isn't translated, so that the developer can read it.
+
+---
+
+## Settings
+
+In **Options > AddOns > Instinct**, or with `/inst` (out of combat):
+
+| Setting | Default | |
+|---|---|---|
+| Bar width | 260 | 120 to 400 |
+| Bar height | 18 | 8 to 32; the target's bar is 6 px higher |
+| Text size | 13 | 8 to 20 |
+| Show the percentage | on | left of each bar |
+| Show the value | on | right of each bar |
+| Hide the full bars out of combat | on | see [Hiding at rest](#hiding-at-rest) |
+| Delay after combat | 30 s | 5 to 120 s |
+
+They apply at once. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
+
+To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button on the health or power bar, like the rest of the interface. The target's and the mana bars follow. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset` puts them back in their default place.
+
+---
+
+## How it works
+
+### Blizzard's personal resource display
+
+At login, Instinct turns off Blizzard's **Personal Resource Display** option (Options > Combat), and the checkbox of the same name in the Edit Mode window: otherwise, Edit Mode would still show Blizzard's block next to Instinct's. If that block is still there the first time, type `/reload`.
+
+If you disable Instinct, turn the option back on in Options > Combat, then the checkbox in Edit Mode, to get Blizzard's bars back.
+
+### Secret values
+
+WoW Forever runs on the Midnight client. The game hides some values from addons ("secret values"): an addon may pass them on, but neither compare them nor compute with them.
+
+- **Health and power** are always secret, even out of combat. They go as they are to the bars and their texts, which accept them: the bars work in combat too. To hide a full bar, the game itself turns its value into the bar's opacity, through a curve.
+- **Mana for Innervate**: likewise, the game turns the mana into the icon's opacity.
+- **Combo points** can be secret too. Each segment is a small bar that the game fills itself from their number, without the addon reading it.
+- **Clearcasting**: in combat, the game hides auras from addons. But spell costs stay visible, and Clearcasting makes the next spell free: the buff is up while Healing Touch costs nothing (Rejuvenation or Moonfire if Healing Touch isn't known). Costs change without an event of their own, so they are checked every 0.1 s. The time left starts from 15 s at the proc.
+
+### Secure buttons in combat
+
+A button that casts a spell is a secure button: in combat, the game lets addons neither show, hide, move it nor stop it from being clicked, only change its opacity. So the icons are set up out of combat, and only Innervate's opacity follows the mana in combat. A spell learned in combat shows at the end of the fight; after a `/reload` in combat, the buttons come at the end of the fight.
+
+The buttons hang on the bars, so the game may refuse to move the bars in combat too: `/inst unlock`, `/inst lock`, `/inst reset` and dragging only work out of combat.
+
+### Saved data
+
+`InstinctDB`, per character (`WTF\Account\<account>\<server>\<character>\SavedVariables\Instinct.lua`): the settings above, the sound of the procs and the place of the bars. A setting missing from it (from an older version) takes its default value.
+
+---
+
+## Development
+
+```
+WoW-Forever-Instinct/
+├── README.md
+├── CHANGELOG.md              ← changes of each version
+├── LICENSE
+├── .luacheckrc               ← Luacheck configuration (static analysis)
+├── .github/
+│   ├── workflows/
+│   │   └── build.yml         ← CI: Luacheck, tests, zip, GitHub release
+│   └── luacheck-matcher.json ← Luacheck warnings as annotations of the CI
+├── scripts/
+│   ├── package.sh            ← builds the addon zip in dist/
+│   ├── changelog.sh          ← prints a version's section of CHANGELOG.md
+│   └── install.sh            ← copies the addon into the game, from WSL
+├── media/
+│   ├── Instinct.png          ← original logo (1024 × 1024)
+│   └── logo.png              ← logo of this README
+├── Instinct/                 ← folder to copy into Interface\AddOns
+│   ├── Instinct.toc          ← metadata and load order of the files
+│   ├── Icon.tga              ← icon in the game's AddOns list (64 × 64, transparent)
+│   ├── Fonts/
+│   │   ├── LiberationSans-Bold.ttf    ← font of the bars, like Arial (Liberation Fonts 2.1.5)
+│   │   └── LiberationSans-LICENSE.txt ← its license (SIL Open Font License 1.1)
+│   ├── Locales/
+│   │   ├── enUS.lua          ← English strings (default)
+│   │   └── frFR.lua          ← French translation
+│   ├── Core.lua              ← helpers, saved variables, /inst commands, Blizzard's display
+│   ├── Bars.lua              ← health, power, mana and target bars, combo points, hiding
+│   ├── Clearcasting.lua      ← Clearcasting alert (druids)
+│   ├── SpellButtons.lua      ← Barkskin and Innervate buttons (druids)
+│   └── Options.lua           ← settings panel
+└── tests/                    ← tests outside the game (simulated WoW API)
+    ├── wowmock.lua
+    └── test_instinct.lua
+```
+
+The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command and the named frames (`InstinctResourceBars`, `InstinctClearcasting`, `InstinctBarkskin`, `InstinctInnervate`).
+
+**A feature for another class**: a file of its own, like `Clearcasting.lua`, added to `Instinct.toc` and started in `Core.lua` for that class only (`ns.isDruid` for the druid's). It may add its information on the bars through `ns.bars` (see the end of `Bars.lua`).
+
+**Translations**: every displayed string is in `Locales/enUS.lua`. A translation is a file that only applies on its client language (`GetLocale()`) and replaces the strings it defines; missing strings stay in English. Add the file to `Instinct.toc` after `enUS.lua`. The output of `/inst diag` stays in English.
+
+**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, target (reactions, dead, tapped, portrait), combo points, secret values, hiding at rest (delay, combat, rage, Edit Mode, option), settings panel, moving the bars (Edit Mode, commands, dragging, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Barkskin and Innervate (secure buttons, opacity, cooldowns, spells learned, in combat, login in combat), other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
+
+Install Lua 5.1 with `sudo apt install lua5.1`, then run them from the repository root:
+
+```bash
+lua5.1 tests/test_instinct.lua
+```
+
+**Static analysis**: [Luacheck](https://github.com/lunarmodules/luacheck) checks the Lua code: undefined or accidental global variables, unused variables, shadowing, line length. Its configuration, `.luacheckrc`, lists the game functions the addon uses: add a new one there when the addon starts using it. Install it with `sudo apt install lua-check` (or `luarocks install luacheck`), then run it from the repository root:
+
+```bash
+luacheck .
+```
+
+Until the first version is released, the version stays 1.0.0: a change to the addon goes into the `## 1.0.0` section of [CHANGELOG.md](CHANGELOG.md). After that, bump `## Version` in `Instinct.toc` on every change to the addon's files (`Instinct` folder): `/inst diag` shows the version, which tells which version is loaded in game. Describe the change for players in the version's section of the changelog (`## 1.1.0`). A change to the tests, the CI or the documentation alone doesn't need a new version. Versions follow [semantic versioning](https://semver.org/): the last number goes up for a fix (1.0.1), the middle one for a new feature (1.1.0), the first one for an incompatible change (2.0.0).
+
+### Release
+
+The [Build](.github/workflows/build.yml) workflow runs Luacheck and the tests, checks that `CHANGELOG.md` has a section for the version, and builds the zip on every push and pull request. The zip is attached to the run, as `Instinct-<version>-<branch>.zip` in its artifacts. It contains the `Instinct` folder and the license. `<branch>` is the branch name, normalized: lowercase, `a-z` and `0-9` kept, anything else turned into `-`, cut to its first 8 characters (`feat/first-version` gives `feat-fir`). The zip of a release has no suffix: `Instinct-<version>.zip`.
+
+To publish a version:
+
+1. Set the version in `## Version` of `Instinct.toc` and in "Current version" at the top of this README, and describe it in its `## <version>` section of `CHANGELOG.md`.
+2. Merge into `main`, then tag and push the tag: `git tag v1.0.0 && git push origin v1.0.0`.
+3. The workflow checks that the tag matches both versions and that the changelog has the section. Then it creates the GitHub release with the zip, and the section as notes.
+
+To build the zip locally (committed files only): `scripts/package.sh` writes `dist/Instinct-<version>-<branch>.zip` for the current branch, and `scripts/package.sh ""` writes the release zip, without suffix.
+
+### Still to verify in game
+
+- [ ] Hiding at rest: each bar hides on its own, 30 s after combat, and comes back when it moves.
+- [ ] Settings panel: each setting applies at once; the bars show again when it closes after a change.
+- [ ] Edit Mode: only Instinct's bars show, not Blizzard's block (after one `/reload` at most).
+- [ ] Liberation Sans Bold: the texts show in this font after a restart of the game.
+- [ ] Target's bar: reaction colors, grey when tapped by another player, portrait twice as high as the bar.
+- [ ] Combo points: lit on the target's bar in cat form, in and out of combat.
+- [ ] Barkskin (22812) and Innervate (29166): the spell IDs of Classic, to check on WoW Forever; the buttons cast them on yourself, from cat or bear form; Innervate pale at 15% mana or more; grey on cooldown.
+- [ ] Icon of the AddOns list: shows after a restart of the game.
+
+---
+
+## License
+
+[MIT](LICENSE). The Liberation Sans font in `Instinct/Fonts` is under the [SIL Open Font License 1.1](Instinct/Fonts/LiberationSans-LICENSE.txt).

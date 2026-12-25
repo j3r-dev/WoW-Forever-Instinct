@@ -9,7 +9,7 @@ for key, text in pairs({
 
     USAGE = "commandes : /inst (options), /inst unlock (déplacer les barres, ou le mode Édition), /inst lock, "
         .. "/inst reset (remettre les barres à leur place), /inst test (simuler un proc d'Idées claires), "
-        .. "/inst sound (son activé ou non), /inst debug (diagnostic)",
+        .. "/inst sound (son activé ou non), /inst diag (diagnostic)",
     DRUID_ONLY = "cette commande est réservée aux druides.",
     BLIZZARD_BARS_OFF = "les barres d'Instinct remplacent celles de Blizzard : « %s » a été désactivé (Options > Combat).",
     BLIZZARD_EDIT_MODE_OFF = "le mode Édition ne montre plus que les barres d'Instinct, plus celles de Blizzard (/reload si elles y sont encore).",
@@ -18,8 +18,8 @@ for key, text in pairs({
     RESET     = "barres remises à leur place par défaut.",
     SOUND_ON  = "son activé.",
     SOUND_OFF = "son désactivé.",
-    DEBUG_ON  = "diagnostic activé : procs notés dans le chat. /inst debug à nouveau pour l'arrêter.",
-    DEBUG_OFF = "diagnostic désactivé.",
+    DIAG_ON   = "diagnostic activé (version %s) : événements notés dans le chat jusqu'au prochain /inst diag.",
+    DIAG_OFF  = "diagnostic désactivé.",
     OPTIONS_IN_COMBAT = "les options ne s'ouvrent que hors combat.",
     MOVE_IN_COMBAT = "les barres ne se déverrouillent, verrouillent ou replacent que hors combat.",
 

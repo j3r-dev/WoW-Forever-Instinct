@@ -110,12 +110,12 @@ end
 -- Called by Core.lua
 ---------------------------------------------------------------------------
 
--- /inst debug: whether each spell is known.
+-- /inst diag: whether each spell is known.
 function spellButtons.diagnose()
     for i, spell in ipairs(SPELLS) do
         local known = read(IsPlayerSpell, spell.id)
         local button = buttons and buttons[i]
-        ns.say(("%s (%d): %s, button %s"):format(tostring(read(C_Spell.GetSpellName, spell.id)), spell.id,
+        ns.print(("%s (%d): %s, button %s"):format(tostring(read(C_Spell.GetSpellName, spell.id)), spell.id,
             known == true and "known" or known == false and ("NOT KNOWN (druid trainer, level %d)"):format(spell.level)
                 or "unknown",
             button and (button:IsShown() and "shown" or "hidden") or "waiting for the end of combat"))

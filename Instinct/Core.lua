@@ -10,7 +10,7 @@
 --   SpellButtons.lua  buttons right of the bars to cast Barkskin and Innervate on
 --                     oneself (druids)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
-local _, ns = ...
+local ADDON_NAME, ns = ...
 local L = ns.L
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y = -120 }
@@ -47,8 +47,13 @@ function ns.read(fn, ...)
     return nil
 end
 
-function ns.say(text)
+function ns.print(text)
     print(L.PREFIX .. text)
+end
+
+-- The ## Version of Instinct.toc: tells which version is loaded in game.
+function ns.addonVersion()
+    return ns.read(C_AddOns.GetAddOnMetadata, ADDON_NAME, "Version") or "?"
 end
 
 -- A percentage (0 to 1) to an opacity, which the game evaluates even for a
@@ -65,7 +70,7 @@ end
 -- /inst (or /instinct) commands
 ---------------------------------------------------------------------------
 
-local DRUID_COMMANDS = { test = true, sound = true, debug = true }
+local DRUID_COMMANDS = { test = true, sound = true }
 -- The game may refuse to move the bars in combat: the spell buttons hang on them.
 local OUT_OF_COMBAT_COMMANDS = { unlock = true, lock = true, reset = true }
 
@@ -79,40 +84,44 @@ SlashCmdList.INSTINCT = function(message)
     if not ns.db then return end -- not logged in yet
     local command = (message or ""):lower():match("^%s*(%S*)")
     if DRUID_COMMANDS[command] and not ns.isDruid then
-        ns.say(L.DRUID_ONLY)
+        ns.print(L.DRUID_ONLY)
     elseif OUT_OF_COMBAT_COMMANDS[command] and InCombatLockdown() then
-        ns.say(L.MOVE_IN_COMBAT)
+        ns.print(L.MOVE_IN_COMBAT)
     elseif command == "unlock" then
         ns.bars.setUnlocked(true)
-        ns.say(L.UNLOCKED)
+        ns.print(L.UNLOCKED)
     elseif command == "lock" then
         ns.bars.setUnlocked(false)
-        ns.say(L.LOCKED)
+        ns.print(L.LOCKED)
     elseif command == "reset" then
         resetPosition()
         ns.bars.place()
-        ns.say(L.RESET)
+        ns.print(L.RESET)
     elseif command == "test" then
         ns.clearcasting.test()
     elseif command == "sound" then
         ns.db.sound = not ns.db.sound
-        ns.say(ns.db.sound and L.SOUND_ON or L.SOUND_OFF)
+        ns.print(ns.db.sound and L.SOUND_ON or L.SOUND_OFF)
     elseif command == "" or command == "options" then
         if InCombatLockdown() then
-            ns.say(L.OPTIONS_IN_COMBAT) -- the game restricts opening its options
+            ns.print(L.OPTIONS_IN_COMBAT) -- the game restricts opening its options
         else
             ns.options.open()
         end
-    elseif command == "debug" then
-        ns.debug = not ns.debug
-        ns.say(ns.debug and L.DEBUG_ON or L.DEBUG_OFF)
-        if ns.debug then
+    elseif command == "diag" then
+        ns.diag = not ns.diag
+        if ns.diag then
+            ns.print(L.DIAG_ON:format(ns.addonVersion()))
             ns.bars.diagnose()
-            ns.clearcasting.diagnose()
-            ns.spellButtons.diagnose()
+            if ns.isDruid then
+                ns.clearcasting.diagnose()
+                ns.spellButtons.diagnose()
+            end
+        else
+            ns.print(L.DIAG_OFF)
         end
     else
-        ns.say(L.USAGE)
+        ns.print(L.USAGE)
     end
 end
 
@@ -125,7 +134,7 @@ end
 local function turnOffBlizzardBars()
     if InCombatLockdown() or not GetCVarBool("nameplateShowSelf") then return end
     SetCVar("nameplateShowSelf", "0")
-    ns.say(L.BLIZZARD_BARS_OFF:format(DISPLAY_PERSONAL_RESOURCE or "Personal Resource Display"))
+    ns.print(L.BLIZZARD_BARS_OFF:format(DISPLAY_PERSONAL_RESOURCE or "Personal Resource Display"))
 end
 
 -- Edit Mode still shows Blizzard's display with its option off, as its own
@@ -137,7 +146,7 @@ local function hideBlizzardBarsFromEditMode()
     for _, info in ipairs(C_EditMode.GetAccountSettings()) do
         if info.setting == setting and info.value ~= 0 then
             C_EditMode.SetAccountSetting(setting, 0)
-            ns.say(L.BLIZZARD_EDIT_MODE_OFF)
+            ns.print(L.BLIZZARD_EDIT_MODE_OFF)
         end
     end
 end

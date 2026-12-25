@@ -2,7 +2,7 @@
 -- the bars' size and texts, and their hiding out of combat. The game saves each
 -- value in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and the bars apply it
 -- at once.
-local addonName, ns = ...
+local ADDON_NAME, ns = ...
 local L = ns.L
 
 local options = {}
@@ -17,7 +17,7 @@ local function onChange()
 end
 
 local function register(key, name, variableType)
-    local setting = Settings.RegisterAddOnSetting(category, addonName .. "_" .. key, key, ns.db,
+    local setting = Settings.RegisterAddOnSetting(category, ADDON_NAME .. "_" .. key, key, ns.db,
         variableType, name, ns.DEFAULTS[key])
     setting:SetValueChangedCallback(onChange)
     return setting
@@ -40,7 +40,7 @@ end
 
 function options.init()
     local layout
-    category, layout = Settings.RegisterVerticalLayoutCategory(addonName)
+    category, layout = Settings.RegisterVerticalLayoutCategory(ADDON_NAME)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_BARS))
     addSlider("width", L.OPTION_WIDTH, 120, 400, 10)

@@ -1,0 +1,715 @@
+-- Simulated WoW API, just enough to load and drive Instinct outside the game.
+-- It enforces the rules of the Midnight client that matter to the addon:
+--   secret values: Lua may store them and pass them to widgets and to
+--   string.format, but comparing, computing with, concatenating or printing one
+--   raises an error;
+--   secure buttons: in combat, what the game forbids addons is not done, and
+--   recorded in W.blocked (the game's "action blocked" message).
+-- Every call from the game into the addon (events, scripts, timers, commands,
+-- callbacks) is protected: an error is recorded in W.errors, as the game shows it
+-- and goes on.
+local M = {}
+
+local KNOWN_EVENTS = {
+    PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_TARGET_CHANGED = true,
+    COMBO_TARGET_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
+    UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true, UNIT_PORTRAIT_UPDATE = true,
+    UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
+    SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true,
+}
+
+---------------------------------------------------------------------------
+-- Secret values: a table holding the value, which refuses everything but
+-- being stored and passed on. M.reveal reads it back, for the widgets.
+---------------------------------------------------------------------------
+
+local Secret = {}
+local function refuse(what) return function() error(what .. " a secret value", 2) end end
+Secret.__index = refuse("indexing")
+Secret.__lt, Secret.__le = refuse("comparing"), refuse("comparing")
+Secret.__add, Secret.__sub, Secret.__mul = refuse("arithmetic on"), refuse("arithmetic on"), refuse("arithmetic on")
+Secret.__div, Secret.__mod, Secret.__pow = refuse("arithmetic on"), refuse("arithmetic on"), refuse("arithmetic on")
+Secret.__unm, Secret.__len = refuse("arithmetic on"), refuse("length of")
+Secret.__concat, Secret.__tostring = refuse("concatenating"), refuse("converting to text")
+
+local function isSecret(value) return getmetatable(value) == Secret end
+function M.secret(value) return setmetatable({ value }, Secret) end
+function M.reveal(value)
+    if isSecret(value) then return rawget(value, 1) end
+    return value
+end
+M.isSecret = isSecret
+
+-- string.format accepts secrets, and its result is secret then. Strings share
+-- one metatable: ("%d"):format(x) goes through string.format too.
+local format = string.format
+string.format = function(pattern, ...) -- luacheck: ignore 122
+    local n, args, secret = select("#", ...), { ... }, false
+    for i = 1, n do
+        if isSecret(args[i]) then secret, args[i] = true, rawget(args[i], 1) end
+    end
+    local text = format(pattern, unpack(args, 1, n))
+    if secret then return M.secret(text) end
+    return text
+end
+
+local function deepcopy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = deepcopy(v) end
+    return c
+end
+M.deepcopy = deepcopy
+
+---------------------------------------------------------------------------
+-- The addon's files
+---------------------------------------------------------------------------
+
+-- Files listed in the addon's .toc, in load order.
+function M.tocFiles(addonDir)
+    local files = {}
+    for line in io.lines(addonDir .. "/Instinct.toc") do
+        line = line:gsub("\r$", ""):match("^%s*(.-)%s*$")
+        if line ~= "" and not line:find("^#") then
+            files[#files + 1] = addonDir .. "/" .. line:gsub("\\", "/")
+        end
+    end
+    return files
+end
+
+-- A "## Field: value" line of the .toc.
+function M.tocField(addonDir, field)
+    for line in io.lines(addonDir .. "/Instinct.toc") do
+        local value = line:gsub("\r$", ""):match("^## " .. field:gsub("%-", "%%-") .. ":%s*(.-)%s*$")
+        if value then return value end
+    end
+end
+
+-- Runs a Lua file the way WoW runs an addon file: in env, with (addonName, ns) as `...`.
+function M.loadAddonFile(path, env, ns)
+    local chunk = assert(loadfile(path))
+    setfenv(chunk, env)
+    chunk("Instinct", ns)
+end
+
+---------------------------------------------------------------------------
+-- A world: the game, a character and the addon in it.
+-- opts: locale, inCombat (logged in in combat), secret (health and powers are
+-- secret), class ("WARRIOR"...), missingFiles (paths the game doesn't see yet),
+-- and the saved state of an earlier session: db, cvars, editMode.
+---------------------------------------------------------------------------
+
+function M.newWorld(opts)
+    opts = opts or {}
+    local env = setmetatable({}, { __index = _G })
+    env._G = env -- in WoW, _G is the addon's global environment
+    local W = {
+        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {},
+        timers = {}, frames = {}, callbacks = {},
+        now = 1000, inCombat = opts.inCombat or false, secret = opts.secret or false,
+        missingFiles = opts.missingFiles or {},
+        cvars = opts.cvars or { nameplateShowSelf = "1" },
+        settings = {},
+    }
+    local PRD_SETTING = 25 -- Enum.EditModeAccountSetting.ShowPersonalResourceDisplay
+    W.editMode = opts.editMode or { [PRD_SETTING] = 1, [3] = 1 }
+    W.PRD_SETTING = PRD_SETTING
+
+    -- Health and powers of the character, combo points on the target.
+    W.player = {
+        class = opts.class or "DRUID", className = opts.class and "Warrior" or "Druid",
+        health = 800, healthMax = 1000,
+        powerType = 0, -- Enum.PowerType: 0 mana, 1 rage, 3 energy
+        power = { [0] = 600, [1] = 0, [3] = 100 },
+        powerMax = { [0] = 1000, [1] = 100, [3] = 100 },
+        comboPoints = 0,
+    }
+    W.target = nil -- { health, healthMax, reaction, dead, tapDenied }
+    -- Spells: known or not, cost (Clearcasting's probe), cooldown.
+    W.spells = {
+        [22812] = { name = "Barkskin", known = true, texture = "barkskin.blp" },
+        [29166] = { name = "Innervate", known = true, texture = "innervate.blp" },
+        [5185] = { name = "Healing Touch", known = true, cost = 50 },
+        [774] = { name = "Rejuvenation", known = true, cost = 40 },
+        [8921] = { name = "Moonfire", known = true, cost = 30 },
+        [16864] = { name = "Omen of Clarity", known = true },
+        [16870] = { name = "Clearcasting", texture = "clearcasting.blp" },
+    }
+
+    local function hide(value) -- what the game gives addons
+        if W.secret then return M.secret(value) end
+        return value
+    end
+
+    -- Calls from the game into the addon.
+    function W.call(fn, ...)
+        if not fn then return end
+        local ok, err = pcall(fn, ...)
+        if not ok then W.errors[#W.errors + 1] = tostring(err) end
+    end
+
+    -- Output, locale, time ----------------------------------------------------
+    env.print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        W.printed[#W.printed + 1] = table.concat(parts, " ")
+    end
+    env.type = function(value) -- secrets are numbers or strings in the game
+        if isSecret(value) then return type(rawget(value, 1)) end
+        return type(value)
+    end
+    env.issecretvalue = isSecret
+    env.GetLocale = function() return opts.locale or "enUS" end
+    env.GetTime = function() return W.now end
+    env.CopyTable = deepcopy
+    env.InCombatLockdown = function() return W.inCombat end
+
+    local function addTimer(delay, fn, interval)
+        local timer = { at = W.now + delay, fn = fn, interval = interval }
+        W.timers[#W.timers + 1] = timer
+        return { Cancel = function() timer.cancelled = true end }
+    end
+    env.C_Timer = {
+        After = function(delay, fn) addTimer(delay, fn) end,
+        NewTimer = function(delay, fn) return addTimer(delay, fn) end,
+        NewTicker = function(interval, fn) return addTimer(interval, fn, interval) end,
+    }
+    -- Moves time forward, running due timers in order.
+    function W.advance(seconds)
+        local target = W.now + seconds + 1e-9
+        while true do
+            local best, index
+            for i, t in ipairs(W.timers) do
+                if not t.cancelled and t.at <= target and (not best or t.at < best.at) then best, index = t, i end
+            end
+            if not best then break end
+            table.remove(W.timers, index)
+            if best.at > W.now then W.now = best.at end
+            if best.interval then
+                best.at = best.at + best.interval
+                W.timers[#W.timers + 1] = best
+            end
+            W.call(best.fn)
+        end
+        W.now = target - 1e-9
+    end
+
+    -- Units ------------------------------------------------------------------
+    local POWER_TOKENS = { [0] = "MANA", [1] = "RAGE", [3] = "ENERGY" }
+    local function unit(name)
+        if name == "player" then return W.player end
+        if name == "target" then return W.target end
+    end
+    env.UnitClass = function(name)
+        assert(name == "player")
+        return W.player.className, W.player.class, W.player.class == "DRUID" and 11 or 1
+    end
+    env.UnitExists = function(name) return unit(name) ~= nil end
+    env.UnitIsDead = function(name) return unit(name) and unit(name).dead or false end
+    env.UnitIsTapDenied = function(name) return unit(name) and unit(name).tapDenied or false end
+    env.UnitReaction = function(name, other)
+        assert(other == "player")
+        return unit(name) and unit(name).reaction
+    end
+    env.UnitHealth = function(name) return hide(unit(name) and unit(name).health or 0) end
+    env.UnitHealthMax = function(name) return hide(unit(name) and unit(name).healthMax or 0) end
+    -- Curves: given, the game evaluates the percentage (0 to 1) through it.
+    env.UnitHealthPercent = function(name, _, curve)
+        local u = unit(name)
+        local percent = u and u.health / u.healthMax or 0
+        return hide(curve and curve:value(percent) or percent)
+    end
+    env.UnitPowerType = function(name)
+        assert(name == "player")
+        return W.player.powerType, POWER_TOKENS[W.player.powerType]
+    end
+    env.UnitPower = function(name, powerType)
+        assert(name == "player")
+        return hide(W.player.power[powerType or W.player.powerType])
+    end
+    env.UnitPowerMax = function(name, powerType)
+        assert(name == "player")
+        return hide(W.player.powerMax[powerType or W.player.powerType])
+    end
+    env.UnitPowerPercent = function(name, powerType, _, curve)
+        assert(name == "player")
+        powerType = powerType or W.player.powerType
+        local percent = W.player.power[powerType] / W.player.powerMax[powerType]
+        return hide(curve and curve:value(percent) or percent)
+    end
+    env.GetComboPoints = function(name, on)
+        assert(name == "player" and on == "target")
+        return hide(W.target and W.player.comboPoints or 0)
+    end
+    env.C_Secrets = { GetPowerTypeSecrecy = function() return 1 end }
+
+    -- Spells -----------------------------------------------------------------
+    local function known(id) return W.spells[id] ~= nil and W.spells[id].known == true end
+    env.IsPlayerSpell = known
+    env.C_SpellBook = { IsSpellKnown = known }
+    env.C_Spell = {
+        GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
+        GetSpellTexture = function(id) return W.spells[id] and W.spells[id].texture end,
+        -- W.secretCosts: the game hides costs (it never did in game).
+        GetSpellPowerCost = function(id)
+            local spell = W.spells[id]
+            if not spell or spell.cost == nil then return {} end
+            return { { type = 0, cost = W.secretCosts and M.secret(spell.cost) or spell.cost } }
+        end,
+        GetSpellCooldown = function(id)
+            local spell = W.spells[id]
+            return spell and spell.cooldown or { isActive = false, isOnGCD = false }
+        end,
+    }
+    env.SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889 }
+    env.PlaySound = function(id) W.sounds[#W.sounds + 1] = id end
+
+    -- Game settings ----------------------------------------------------------
+    env.GetCVarBool = function(name) return W.cvars[name] == "1" end
+    env.SetCVar = function(name, value)
+        if W.inCombat then W.blocked[#W.blocked + 1] = "SetCVar " .. name; return end
+        W.cvars[name] = tostring(value)
+    end
+    env.C_EditMode = {
+        GetAccountSettings = function()
+            local list = {}
+            for setting, value in pairs(W.editMode) do list[#list + 1] = { setting = setting, value = value } end
+            return list
+        end,
+        SetAccountSetting = function(setting, value) W.editMode[setting] = value end,
+    }
+    env.C_AddOns = {
+        GetAddOnMetadata = function(name, field)
+            assert(name == "Instinct")
+            return M.tocField(M.ADDON_DIR, field)
+        end,
+    }
+    env.DISPLAY_PERSONAL_RESOURCE = "Personal Resource Display"
+
+    -- Constants ----------------------------------------------------------------
+    env.Enum = {
+        PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3, ComboPoints = 4 },
+        LuaCurveType = { Linear = 0, Step = 1 },
+        StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
+        EditModeAccountSetting = { ShowPersonalResourceDisplay = PRD_SETTING },
+    }
+    env.PowerBarColor = {
+        MANA = { r = 0, g = 0, b = 1 }, RAGE = { r = 1, g = 0, b = 0 }, ENERGY = { r = 1, g = 1, b = 0 },
+    }
+    env.PowerBarColor[0], env.PowerBarColor[1], env.PowerBarColor[3] =
+        env.PowerBarColor.MANA, env.PowerBarColor.RAGE, env.PowerBarColor.ENERGY
+    env.CreateColor = function(r, g, b, a)
+        return { r = r, g = g, b = b, a = a, GetRGB = function(self) return self.r, self.g, self.b end }
+    end
+
+    -- Curves: linear between their points, flat beyond them. The game evaluates
+    -- them for secret values; Evaluate, the addons' way, refuses them.
+    local Curve = {}
+    Curve.__index = Curve
+    function Curve:SetType(curveType) self.curveType = curveType end
+    function Curve:AddPoint(x, y)
+        self.points[#self.points + 1] = { x, y }
+        table.sort(self.points, function(a, b) return a[1] < b[1] end)
+    end
+    function Curve:Evaluate(x)
+        assert(not isSecret(x), "Evaluate: secret value")
+        return self:value(x)
+    end
+    function Curve:value(x)
+        local p = self.points
+        if x <= p[1][1] then return p[1][2] end
+        for i = 2, #p do
+            if x <= p[i][1] then
+                local a, b = p[i - 1], p[i]
+                return a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1])
+            end
+        end
+        return p[#p][2]
+    end
+    local function newCurve() return setmetatable({ points = {} }, Curve) end
+    env.C_CurveUtil = { CreateCurve = newCurve }
+    local scaleTo100 = newCurve()
+    scaleTo100:AddPoint(0, 0)
+    scaleTo100:AddPoint(1, 100)
+    env.CurveConstants = { ScaleTo100 = scaleTo100 }
+
+    ---------------------------------------------------------------------------
+    -- Widgets. Each one records what it was given, secrets revealed.
+    ---------------------------------------------------------------------------
+
+    -- What the game forbids in combat: for a secure button, showing, hiding,
+    -- moving, sizing or setting it; for a frame a secure button is anchored to,
+    -- moving it.
+    local PROTECTED = {
+        Show = true, Hide = true, SetPoint = true, ClearAllPoints = true, SetAllPoints = true,
+        SetSize = true, SetWidth = true, SetHeight = true, EnableMouse = true, SetAttribute = true,
+        RegisterForClicks = true,
+    }
+    local MOVES = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, StartMoving = true }
+    local function blocked(region, method)
+        if not W.inCombat then return false end
+        if (region.protected and PROTECTED[method]) or (region.anchoredBySecure and MOVES[method]) then
+            W.blocked[#W.blocked + 1] = (region.name or region.objectType) .. ":" .. method
+            return true
+        end
+        return false
+    end
+
+    local function runScript(frame, name, ...)
+        W.call(frame.scripts and frame.scripts[name], frame, ...)
+        for _, hook in ipairs(frame.hooks and frame.hooks[name] or {}) do W.call(hook, frame, ...) end
+    end
+
+    -- A frame's child frames are in its `children`, its textures and texts in
+    -- its `regions`, in the order of their creation.
+    local Region = {}
+    Region.__index = Region
+    local function newRegion(class, objectType, parent, list)
+        local region = setmetatable({
+            objectType = objectType, parent = parent, points = {}, shown = true, alpha = 1,
+            width = 0, height = 0, children = {}, regions = {},
+        }, class)
+        if parent then table.insert(parent[list], region) end
+        return region
+    end
+    function Region:GetParent() return self.parent end
+    function Region:Show() if not blocked(self, "Show") then self.shown = true end end
+    function Region:Hide() if not blocked(self, "Hide") then self.shown = false end end
+    function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
+    function Region:IsShown() return self.shown end
+    function Region:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+    function Region:SetAlpha(alpha) self.alpha = M.reveal(alpha) end
+    function Region:GetAlpha() return self.alpha end
+    -- SetPoint(point [, relativeTo [, relativePoint]] [, x, y]), stored as
+    -- { point, relativeTo, relativePoint, x, y }. The same point is replaced.
+    function Region:SetPoint(point, a, b, c, d)
+        if blocked(self, "SetPoint") then return end
+        local relativeTo, relativePoint, x, y
+        if type(a) == "table" then
+            relativeTo = a
+            if type(b) == "string" then relativePoint, x, y = b, c, d else relativePoint, x, y = point, b, c end
+        else
+            relativeTo, relativePoint, x, y = self.parent, point, a, b
+        end
+        for i, p in ipairs(self.points) do
+            if p[1] == point then table.remove(self.points, i); break end
+        end
+        self.points[#self.points + 1] = { point, relativeTo, relativePoint, x or 0, y or 0 }
+        if self.protected and relativeTo and relativeTo ~= W.UIParent then relativeTo.anchoredBySecure = true end
+    end
+    function Region:SetAllPoints(relativeTo)
+        if blocked(self, "SetAllPoints") then return end
+        self.points = { { "ALL", relativeTo or self.parent } }
+    end
+    function Region:ClearAllPoints() if not blocked(self, "ClearAllPoints") then self.points = {} end end
+    function Region:GetPoint(i) return unpack(self.points[i or 1]) end
+    -- Test helper: the anchor of a point ({ point, relativeTo, relativePoint, x, y }).
+    function Region:anchor(point)
+        for _, p in ipairs(self.points) do if p[1] == point then return p end end
+    end
+    function Region:resize(width, height)
+        local changed = width ~= self.width or height ~= self.height
+        self.width, self.height = width, height
+        if changed then runScript(self, "OnSizeChanged", width, height) end
+    end
+    function Region:SetSize(width, height) if not blocked(self, "SetSize") then self:resize(width, height) end end
+    function Region:SetWidth(width) if not blocked(self, "SetWidth") then self:resize(width, self.height) end end
+    function Region:SetHeight(height) if not blocked(self, "SetHeight") then self:resize(self.width, height) end end
+    function Region:GetWidth() return self.width end
+    function Region:GetHeight() return self.height end
+
+    local Texture = setmetatable({}, { __index = Region })
+    Texture.__index = Texture
+    function Texture:SetTexture(path) self.texture = path end
+    function Texture:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
+    function Texture:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
+    function Texture:SetTexCoord(...) self.texCoord = { ... } end
+    function Texture:SetDesaturated(desaturated) self.desaturated = desaturated end
+    function Texture:IsDesaturated() return self.desaturated or false end
+
+    local FontString = setmetatable({}, { __index = Region })
+    FontString.__index = FontString
+    -- False for a file the game doesn't see yet (added since it started).
+    function FontString:SetFont(path, size, flags)
+        if W.missingFiles[path] then return false end
+        self.font = { path, size, flags }
+        return true
+    end
+    function FontString:GetFont() return unpack(self.font) end
+    function FontString:SetShadowOffset(x, y) self.shadowOffset = { x, y } end
+    function FontString:SetShadowColor(r, g, b, a) self.shadowColor = { r, g, b, a } end
+    function FontString:SetText(text)
+        self.textSecret = isSecret(text)
+        self.text = M.reveal(text)
+    end
+    function FontString:GetText() return self.text end
+
+    local Frame = setmetatable({}, { __index = Region })
+    Frame.__index = Frame
+    function Frame:CreateTexture(_, layer, _, subLevel)
+        local texture = newRegion(Texture, "Texture", self, "regions")
+        texture.layer, texture.subLevel = layer, subLevel
+        return texture
+    end
+    function Frame:CreateFontString(_, layer)
+        local text = newRegion(FontString, "FontString", self, "regions")
+        text.layer = layer
+        return text
+    end
+    function Frame:SetFrameLevel(level) self.level = level end
+    function Frame:GetFrameLevel() return self.level end
+    function Frame:EnableMouse(enabled) if not blocked(self, "EnableMouse") then self.mouse = enabled end end
+    function Frame:SetScript(name, fn) self.scripts[name] = fn end
+    function Frame:GetScript(name) return self.scripts[name] end
+    function Frame:HookScript(name, fn)
+        self.hooks[name] = self.hooks[name] or {}
+        table.insert(self.hooks[name], fn)
+    end
+    function Frame:RegisterEvent(event)
+        assert(KNOWN_EVENTS[event], "unknown event " .. event)
+        self.events[event] = true
+    end
+    function Frame:RegisterUnitEvent(event, ...)
+        assert(KNOWN_EVENTS[event], "unknown event " .. event)
+        self.events[event] = { ... }
+    end
+    function Frame:SetClampedToScreen(clamped) self.clamped = clamped end
+    function Frame:SetMovable(movable) self.movable = movable end
+    function Frame:RegisterForDrag(button) self.dragButton = button end
+    function Frame:StartMoving() if not blocked(self, "StartMoving") then self.moving = true end end
+    function Frame:StopMovingOrSizing() self.moving = false end
+    local Animation = {}
+    Animation.__index = Animation
+    function Animation:SetScaleFrom(x, y) self.from = { x, y } end
+    function Animation:SetScaleTo(x, y) self.to = { x, y } end
+    function Animation:SetDuration(duration) self.duration = duration end
+    function Animation:SetOrder(order) self.order = order end
+    local AnimationGroup = {}
+    AnimationGroup.__index = AnimationGroup
+    function AnimationGroup:CreateAnimation(animationType)
+        local animation = setmetatable({ animationType = animationType }, Animation)
+        self.animations[#self.animations + 1] = animation
+        return animation
+    end
+    function AnimationGroup:Play() self.plays = self.plays + 1 end
+    function Frame.CreateAnimationGroup()
+        return setmetatable({ plays = 0, animations = {} }, AnimationGroup)
+    end
+
+    local StatusBar = setmetatable({}, { __index = Frame })
+    StatusBar.__index = StatusBar
+    function StatusBar:SetStatusBarTexture(path) self.barTexture = path end
+    function StatusBar:SetStatusBarColor(r, g, b) self.color = { r, g, b } end
+    function StatusBar:GetStatusBarColor() return unpack(self.color) end
+    function StatusBar:SetMinMaxValues(min, max) self.min, self.max = M.reveal(min), M.reveal(max) end
+    function StatusBar:GetMinMaxValues() return self.min, self.max end
+    function StatusBar:SetValue(value, interpolation)
+        self.value, self.interpolation = M.reveal(value), interpolation
+    end
+    function StatusBar:GetValue() return self.value end
+
+    local Button = setmetatable({}, { __index = Frame })
+    Button.__index = Button
+    function Button:RegisterForClicks(...)
+        if not blocked(self, "RegisterForClicks") then self.clicks = { ... } end
+    end
+    function Button:SetAttribute(name, value)
+        if not blocked(self, "SetAttribute") then self.attributes[name] = value end
+    end
+    function Button:GetAttribute(name) return self.attributes[name] end
+    function Button:SetHighlightTexture(path, blendMode) self.highlight = { path, blendMode } end
+
+    local Cooldown = setmetatable({}, { __index = Frame })
+    Cooldown.__index = Cooldown
+    function Cooldown:SetCooldown(start, duration) self.cooldown = { start, duration } end
+    function Cooldown:SetReverse(reverse) self.reverse = reverse end
+    function Cooldown:SetHideCountdownNumbers(hideNumbers) self.hideNumbers = hideNumbers end
+
+    local FRAME_TYPES = { Frame = Frame, StatusBar = StatusBar, Button = Button, Cooldown = Cooldown }
+    local function newFrame(frameType, name, parent, template)
+        local class = assert(FRAME_TYPES[frameType], "unknown frame type " .. frameType)
+        local frame = newRegion(class, frameType, parent, "children")
+        frame.name, frame.template = name, template
+        frame.scripts, frame.hooks, frame.events, frame.attributes = {}, {}, {}, {}
+        frame.level = parent and parent.level + 1 or 0
+        if name then env[name] = frame end
+        W.frames[#W.frames + 1] = frame
+        return frame
+    end
+    W.UIParent = newFrame("Frame", "UIParent")
+    env.CreateFrame = function(frameType, name, parent, template)
+        if template == "SecureActionButtonTemplate" and W.inCombat then
+            W.blocked[#W.blocked + 1] = "CreateFrame " .. tostring(name)
+        end
+        local frame = newFrame(frameType, name, parent, template)
+        if template == "SecureActionButtonTemplate" then
+            frame.protected = true
+            -- A frame with a secure child becomes secure too.
+            if parent and parent ~= W.UIParent then parent.protected = true end
+        end
+        return frame
+    end
+    env.SetPortraitTexture = function(texture, unitName, disableMasking)
+        texture.portrait, texture.masked = unitName, not disableMasking
+    end
+    env.NumberFont_Outline_Med = { GetFont = function() return "Fonts\\ARIALN.TTF", 14, "OUTLINE" end }
+
+    -- Events, to the frames registered for them, in the order of their creation.
+    -- A unit event only goes to the frames registered for that unit.
+    function W.fire(event, ...)
+        assert(KNOWN_EVENTS[event], "unknown event " .. event)
+        local unitName = ...
+        for _, frame in ipairs(W.frames) do
+            local registration = frame.events[event]
+            local wanted = registration == true
+            if type(registration) == "table" then
+                for _, u in ipairs(registration) do wanted = wanted or u == unitName end
+            end
+            if wanted then W.call(frame.scripts.OnEvent, frame, event, ...) end
+        end
+    end
+    -- Callbacks of Blizzard's EventRegistry ("EditMode.Enter"...).
+    env.EventRegistry = {
+        RegisterCallback = function(_, event, fn, owner)
+            W.callbacks[event] = W.callbacks[event] or {}
+            table.insert(W.callbacks[event], { fn, owner })
+        end,
+    }
+    function W.trigger(event, ...)
+        for _, callback in ipairs(W.callbacks[event] or {}) do W.call(callback[1], callback[2], ...) end
+    end
+
+    -- The options' panel ----------------------------------------------------------
+    env.Settings = {
+        VarType = { Number = "number", Boolean = "boolean" },
+        RegisterVerticalLayoutCategory = function(name)
+            local category = { name = name, id = 77, initializers = {} }
+            function category:GetID() return self.id end
+            W.category = category
+            local layout = {
+                AddInitializer = function(_, initializer) table.insert(category.initializers, initializer) end,
+            }
+            return category, layout
+        end,
+        RegisterAddOnSetting = function(category, variable, key, tbl, varType, name, default)
+            assert(category == W.category, "setting outside the category")
+            assert(type(tbl[key]) == varType, "setting " .. key .. " is not a " .. varType)
+            local setting = { variable = variable, key = key, varType = varType, name = name, default = default }
+            function setting:SetValueChangedCallback(fn) self.callback = fn end
+            -- The player changes the value in the panel.
+            function setting:SetValue(value)
+                tbl[key] = value
+                W.call(self.callback, self, value)
+            end
+            W.settings[key] = setting
+            return setting
+        end,
+        CreateSliderOptions = function(min, max, step)
+            local options = { min = min, max = max, step = step, formatters = {} }
+            function options:SetLabelFormatter(labelType, fn) self.formatters[labelType] = fn end
+            return options
+        end,
+        CreateSlider = function(category, setting, options)
+            local initializer = { kind = "slider", setting = setting, options = options }
+            function initializer:SetParentInitializer(parent, modifier) self.parent, self.modifier = parent, modifier end
+            setting.initializer = initializer
+            table.insert(category.initializers, initializer)
+            return initializer
+        end,
+        CreateCheckbox = function(category, setting)
+            local initializer = { kind = "checkbox", setting = setting }
+            setting.initializer = initializer
+            table.insert(category.initializers, initializer)
+            return initializer
+        end,
+        RegisterAddOnCategory = function(category) W.registeredCategory = category end,
+        OpenToCategory = function(id) W.openedCategory = id end,
+    }
+    env.MinimalSliderWithSteppersMixin = { Label = { Right = 3 } }
+    env.CreateSettingsListSectionHeaderInitializer = function(text) return { kind = "header", text = text } end
+
+    -- Commands: W.slash("/inst diag").
+    env.SlashCmdList = {}
+    function W.slash(line)
+        local command, message = line:match("^(%S+)%s*(.*)$")
+        for key, fn in pairs(env.SlashCmdList) do
+            for i = 1, 9 do
+                if env["SLASH_" .. key .. i] == command then return W.call(fn, message) end
+            end
+        end
+        error("unknown command " .. command)
+    end
+
+    ---------------------------------------------------------------------------
+    -- Driving the game
+    ---------------------------------------------------------------------------
+
+    -- Loads the addon's files, with the saved variables.
+    function W.load()
+        if opts.db then env.InstinctDB = deepcopy(opts.db) end
+        for _, path in ipairs(M.tocFiles(M.ADDON_DIR)) do M.loadAddonFile(path, env, W.ns) end
+        W.loaded = true
+    end
+    function W.login()
+        if not W.loaded then W.load() end
+        W.fire("PLAYER_LOGIN")
+        W.fire("PLAYER_ENTERING_WORLD", true, false)
+    end
+    -- The next session (/reload): the saved variables and game settings stay.
+    function W.reload()
+        return M.newWorld({ db = env.InstinctDB, cvars = W.cvars, editMode = W.editMode,
+                            locale = opts.locale, class = opts.class, secret = opts.secret })
+    end
+    -- Entering combat: PLAYER_REGEN_DISABLED comes just before the restrictions,
+    -- PLAYER_REGEN_ENABLED just after them.
+    function W.enterCombat()
+        W.fire("PLAYER_REGEN_DISABLED")
+        W.inCombat = true
+    end
+    function W.leaveCombat()
+        W.inCombat = false
+        W.fire("PLAYER_REGEN_ENABLED")
+    end
+    -- Shapeshifting: 0 mana (caster), 1 rage (bear), 3 energy (cat).
+    function W.shift(powerType)
+        W.player.powerType = powerType
+        W.fire("UNIT_DISPLAYPOWER", "player")
+    end
+    function W.setPower(powerType, value)
+        W.player.power[powerType] = value
+        W.fire("UNIT_POWER_FREQUENT", "player", POWER_TOKENS[powerType])
+    end
+    function W.setHealth(value)
+        W.player.health = value
+        W.fire("UNIT_HEALTH", "player")
+    end
+    function W.setTarget(target)
+        W.target = target
+        W.fire("PLAYER_TARGET_CHANGED")
+    end
+    function W.setComboPoints(points)
+        W.player.comboPoints = points
+        W.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    end
+    -- Dragging a frame with the mouse to a new place, if it takes the mouse.
+    function W.drag(frame, point, x, y)
+        if not frame.mouse then return end
+        runScript(frame, "OnDragStart", "LeftButton")
+        if frame.moving then frame.points = { { point, W.UIParent, point, x, y } } end
+        runScript(frame, "OnDragStop")
+    end
+
+    -- The addon's frames: the bars' frame holds the target's, health, power and
+    -- mana bars (in that order), then the highlight. The portrait and the combo
+    -- points' row are on the target's bar, after its texts.
+    function W.bars()
+        local frame = env.InstinctResourceBars
+        local c = frame.children
+        return { frame = frame, target = c[1], health = c[2], power = c[3], mana = c[4], highlight = c[5],
+                 portrait = c[1].children[2], combo = c[1].children[3] }
+    end
+
+    return W
+end
+
+return M
