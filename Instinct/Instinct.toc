@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Instinct
+## Author: j3r
+## Notes: Health, power and mana bars under the character, the target's health with combo points, and for druids a Clearcasting (Omen of Clarity) alert and Barkskin and Innervate buttons.
+## Notes-frFR: Barres de vie, de ressource et de mana sous le personnage, vie de la cible avec les points de combo, et pour les druides l'alerte d'Idées claires (Augure de clarté) et des boutons d'Écorce et d'Innervation.
+## Version: 0.6.0
+## SavedVariablesPerCharacter: InstinctDB
+
+Locales\enUS.lua
+Locales\frFR.lua
+Core.lua
+Bars.lua
+Clearcasting.lua
+SpellButtons.lua
+Options.lua
