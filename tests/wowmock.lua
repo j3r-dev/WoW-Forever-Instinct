@@ -14,6 +14,7 @@ local KNOWN_EVENTS = {
     PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_TARGET_CHANGED = true,
     COMBO_TARGET_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
     UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true, UNIT_PORTRAIT_UPDATE = true,
+    UNIT_CLASSIFICATION_CHANGED = true,
     UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
     SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true,
 }
@@ -104,11 +105,11 @@ function M.newWorld(opts)
     local env = setmetatable({}, { __index = _G })
     env._G = env -- in WoW, _G is the addon's global environment
     local W = {
-        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {},
+        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {},
         timers = {}, frames = {}, callbacks = {},
         now = 1000, inCombat = opts.inCombat or false, secret = opts.secret or false,
         missingFiles = opts.missingFiles or {},
-        cvars = opts.cvars or { nameplateShowSelf = "1" },
+        cvars = opts.cvars or { nameplateShowSelf = "1", ActionButtonUseKeyDown = "1" },
         settings = {},
     }
     local PRD_SETTING = 25 -- Enum.EditModeAccountSetting.ShowPersonalResourceDisplay
@@ -127,8 +128,8 @@ function M.newWorld(opts)
     W.target = nil -- { health, healthMax, reaction, dead, tapDenied }
     -- Spells: known or not, cost (Clearcasting's probe), cooldown.
     W.spells = {
-        [22812] = { name = "Barkskin", known = true, texture = "barkskin.blp" },
-        [29166] = { name = "Innervate", known = true, texture = "innervate.blp" },
+        [22812] = { name = "Barkskin", known = true },
+        [29166] = { name = "Innervate", known = true },
         [5185] = { name = "Healing Touch", known = true, cost = 50 },
         [774] = { name = "Rejuvenation", known = true, cost = 40 },
         [8921] = { name = "Moonfire", known = true, cost = 30 },
@@ -207,6 +208,8 @@ function M.newWorld(opts)
     env.UnitExists = function(name) return unit(name) ~= nil end
     env.UnitIsDead = function(name) return unit(name) and unit(name).dead or false end
     env.UnitIsTapDenied = function(name) return unit(name) and unit(name).tapDenied or false end
+    env.UnitClassification = function(name) return unit(name) and unit(name).classification or "normal" end
+    env.UnitIsBossMob = function(name) return unit(name) and unit(name).boss or false end
     env.UnitReaction = function(name, other)
         assert(other == "player")
         return unit(name) and unit(name).reaction
@@ -258,7 +261,7 @@ function M.newWorld(opts)
         end,
         GetSpellCooldown = function(id)
             local spell = W.spells[id]
-            return spell and spell.cooldown or { isActive = false, isOnGCD = false }
+            return spell and (spell.cooldown or { isActive = false, isOnGCD = false })
         end,
     }
     env.SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889 }
@@ -292,6 +295,8 @@ function M.newWorld(opts)
         LuaCurveType = { Linear = 0, Step = 1 },
         StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
         EditModeAccountSetting = { ShowPersonalResourceDisplay = PRD_SETTING },
+        CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3,
+                                                   CustomAsset = 4 },
     }
     env.PowerBarColor = {
         MANA = { r = 0, g = 0, b = 1 }, RAGE = { r = 1, g = 0, b = 0 }, ENERGY = { r = 1, g = 1, b = 0 },
@@ -328,6 +333,19 @@ function M.newWorld(opts)
     end
     local function newCurve() return setmetatable({ points = {} }, Curve) end
     env.C_CurveUtil = { CreateCurve = newCurve }
+    -- The game's atlases the addon uses, nil for the others. Their sizes on
+    -- WoW Forever aren't known: made up.
+    local ATLASES = {
+        ["UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold"] = { 99, 96 },
+        ["UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged"] = { 120, 100 },
+        ["UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged"] = { 110, 98 },
+    }
+    env.C_Texture = {
+        GetAtlasInfo = function(name)
+            local a = ATLASES[name]
+            return a and { width = a[1], height = a[2] }
+        end,
+    }
     local scaleTo100 = newCurve()
     scaleTo100:AddPoint(0, 0)
     scaleTo100:AddPoint(1, 100)
@@ -343,7 +361,7 @@ function M.newWorld(opts)
     local PROTECTED = {
         Show = true, Hide = true, SetPoint = true, ClearAllPoints = true, SetAllPoints = true,
         SetSize = true, SetWidth = true, SetHeight = true, EnableMouse = true, SetAttribute = true,
-        RegisterForClicks = true,
+        RegisterForClicks = true, SetFrameLevel = true, SetPassThroughButtons = true,
     }
     local MOVES = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, StartMoving = true }
     local function blocked(region, method)
@@ -424,8 +442,7 @@ function M.newWorld(opts)
     function Texture:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
     function Texture:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function Texture:SetTexCoord(...) self.texCoord = { ... } end
-    function Texture:SetDesaturated(desaturated) self.desaturated = desaturated end
-    function Texture:IsDesaturated() return self.desaturated or false end
+    function Texture:SetAtlas(name) self.atlas = name end
 
     local FontString = setmetatable({}, { __index = Region })
     FontString.__index = FontString
@@ -456,7 +473,12 @@ function M.newWorld(opts)
         text.layer = layer
         return text
     end
-    function Frame:SetFrameLevel(level) self.level = level end
+    function Frame:SetScale(scale) self.scale = scale end
+    function Frame:GetScale() return self.scale or 1 end
+    function Frame:SetFrameLevel(level) if not blocked(self, "SetFrameLevel") then self.level = level end end
+    function Frame:SetPassThroughButtons(...)
+        if not blocked(self, "SetPassThroughButtons") then self.passThrough = { ... } end
+    end
     function Frame:GetFrameLevel() return self.level end
     function Frame:EnableMouse(enabled) if not blocked(self, "EnableMouse") then self.mouse = enabled end end
     function Frame:SetScript(name, fn) self.scripts[name] = fn end
@@ -517,7 +539,25 @@ function M.newWorld(opts)
         if not blocked(self, "SetAttribute") then self.attributes[name] = value end
     end
     function Button:GetAttribute(name) return self.attributes[name] end
-    function Button:SetHighlightTexture(path, blendMode) self.highlight = { path, blendMode } end
+    -- Test helper: a left click with the mouse, press then release, as the game
+    -- gives it to a secure action button (SecureActionButton_OnClick): it acts
+    -- on the press if "useOnKeyDown" (or else the CVar ActionButtonUseKeyDown)
+    -- says so, on the release otherwise, and only on what it is registered for.
+    -- W.casts: { spell, unit } of each spell cast.
+    function Button:click()
+        if not self:IsVisible() then return end -- a hidden button can't be clicked
+        local registered = {}
+        for _, kind in ipairs(self.clicks or {}) do registered[kind] = true end
+        local useOnKeyDown = self.attributes.useOnKeyDown
+        if useOnKeyDown == nil then useOnKeyDown = W.cvars.ActionButtonUseKeyDown == "1" end
+        for _, down in ipairs({ true, false }) do
+            local suffix = down and "Down" or "Up"
+            if (registered["LeftButton" .. suffix] or registered["Any" .. suffix]) and down == useOnKeyDown
+                and self.attributes.type == "spell" then
+                W.casts[#W.casts + 1] = { self.attributes.spell, self.attributes.unit }
+            end
+        end
+    end
 
     local Cooldown = setmetatable({}, { __index = Frame })
     Cooldown.__index = Cooldown
@@ -537,11 +577,83 @@ function M.newWorld(opts)
         return frame
     end
     W.UIParent = newFrame("Frame", "UIParent")
+
+    -- Blizzard's aura container for addons (CustomAuraContainerTemplate). For
+    -- each group, the game creates icons in batches of 10 and lets the addon
+    -- build their parts (initializeFrame); then it fills them itself, so the
+    -- auras aren't simulated. Like the game, it refuses parts of the wrong type
+    -- or outside the icon, and unknown aura filters.
+    local AURA_BATCH = 10
+    local AURA_FILTERS = {
+        HELPFUL = true, HARMFUL = true, PLAYER = true, RAID = true, CANCELABLE = true,
+        INCLUDE_NAME_PLATE_ONLY = true, CROWD_CONTROL = true, DISPELLABLE = true, IMPORTANT = true,
+    }
+    local function isDescendant(region, ancestor)
+        local parent = region.parent
+        while parent do
+            if parent == ancestor then return true end
+            parent = parent.parent
+        end
+        return false
+    end
+    -- An icon's part the game fills: button.bound[field], its options in button.boundOptions.
+    local function bind(button, part, objectType, field, options)
+        assert(type(part) == "table" and part.objectType == objectType, field .. ": expected a " .. objectType)
+        assert(isDescendant(part, button), field .. ": must be a descendant of the aura button")
+        button.bound[field], button.boundOptions[field] = part, options
+    end
+    local AuraButton = setmetatable({}, { __index = Frame })
+    AuraButton.__index = AuraButton
+    function AuraButton:SetIcon(texture) bind(self, texture, "Texture", "icon") end
+    function AuraButton:SetDurationCooldown(cooldown) bind(self, cooldown, "Cooldown", "cooldown") end
+    function AuraButton:SetApplicationCount(text, options) bind(self, text, "FontString", "count", options) end
+    function AuraButton:SetDurationText(text, options) bind(self, text, "FontString", "duration", options) end
+    function AuraButton:AddDispelTypeTexture(texture, options) bind(self, texture, "Texture", "dispel", options) end
+
+    local AuraContainer = setmetatable({}, { __index = Frame })
+    AuraContainer.__index = AuraContainer
+    function AuraContainer:SetUnit(unitToken) self.unit = unitToken end
+    function AuraContainer:GetUnit() return self.unit end
+    function AuraContainer:UpdateAllAuras() self.refreshes = self.refreshes + 1 end
+    local function checkFilter(filterString)
+        for component in filterString:gmatch("[^| ]+") do
+            assert(AURA_FILTERS[component:gsub("^!", "")], "unknown aura filter " .. component)
+        end
+    end
+    function AuraContainer:AddAuraGroup(key, filterString, options)
+        assert(type(key) == "string" and key ~= "" and not self.groupsByKey[key], "AddAuraGroup: bad or used key")
+        checkFilter(filterString)
+        local group = { key = key, filter = filterString, options = options or {}, frames = {} }
+        for _ = 1, AURA_BATCH do
+            local button = newFrame("AuraButton", nil, self, "CustomAuraButtonTemplate")
+            button.shown, button.bound, button.boundOptions = false, {}, {} -- until an aura is assigned
+            W.call(group.options.initializeFrame, button)
+            group.frames[#group.frames + 1] = button
+        end
+        self.groups[#self.groups + 1] = group
+        self.groupsByKey[key] = group
+    end
+    -- Like the game: a known group, a valid filter, and a refresh if it changed.
+    function AuraContainer:SetAuraGroupFilterString(key, filterString)
+        local group = assert(self.groupsByKey[key], "SetAuraGroupFilterString: unknown group")
+        checkFilter(filterString)
+        if group.filter ~= filterString then
+            group.filter = filterString
+            self:UpdateAllAuras()
+        end
+    end
+    FRAME_TYPES.AuraButton, FRAME_TYPES.AuraContainer = AuraButton, AuraContainer
+
     env.CreateFrame = function(frameType, name, parent, template)
+        assert(frameType ~= "AuraButton", "aura buttons are created by their container")
         if template == "SecureActionButtonTemplate" and W.inCombat then
             W.blocked[#W.blocked + 1] = "CreateFrame " .. tostring(name)
         end
         local frame = newFrame(frameType, name, parent, template)
+        if frameType == "AuraContainer" then
+            assert(template == "CustomAuraContainerTemplate", "an aura container needs its template")
+            frame.groups, frame.groupsByKey, frame.refreshes = {}, {}, 0
+        end
         if template == "SecureActionButtonTemplate" then
             frame.protected = true
             -- A frame with a secure child becomes secure too.

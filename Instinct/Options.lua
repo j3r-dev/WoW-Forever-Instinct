@@ -1,7 +1,7 @@
 -- The addon's page in the game's options (Options > AddOns > Instinct, or /inst):
--- the bars' size and texts, and their hiding out of combat. The game saves each
--- value in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and the bars apply it
--- at once.
+-- the bars' size and texts, their hiding out of combat, and the target's
+-- debuffs. The game saves each value in InstinctDB (ns.db, see ns.DEFAULTS in
+-- Core.lua), and it applies at once.
 local ADDON_NAME, ns = ...
 local L = ns.L
 
@@ -11,15 +11,14 @@ ns.options = options
 local category
 local changed = false -- an Instinct setting changed while the options were open
 
-local function onChange()
-    changed = true
-    ns.bars.applySettings()
-end
-
-local function register(key, name, variableType)
+-- apply: what changes with the value (default: the bars).
+local function register(key, name, variableType, apply)
     local setting = Settings.RegisterAddOnSetting(category, ADDON_NAME .. "_" .. key, key, ns.db,
         variableType, name, ns.DEFAULTS[key])
-    setting:SetValueChangedCallback(onChange)
+    setting:SetValueChangedCallback(function()
+        changed = true
+        if apply then apply() else ns.bars.applySettings() end
+    end)
     return setting
 end
 
@@ -30,8 +29,8 @@ local function addSlider(key, name, minValue, maxValue, step, format)
     return Settings.CreateSlider(category, register(key, name, Settings.VarType.Number), sliderOptions)
 end
 
-local function addCheckbox(key, name)
-    return Settings.CreateCheckbox(category, register(key, name, Settings.VarType.Boolean))
+local function addCheckbox(key, name, apply)
+    return Settings.CreateCheckbox(category, register(key, name, Settings.VarType.Boolean, apply))
 end
 
 function options.open()
@@ -54,6 +53,9 @@ function options.init()
     local delay = addSlider("idleDelay", L.OPTION_HIDE_DELAY, 5, 120, 5,
         function(value) return L.SECONDS:format(value) end)
     delay:SetParentInitializer(hide, function() return ns.db.hideWhenIdle end) -- greyed out when off
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_TARGET))
+    addCheckbox("onlyMyDebuffs", L.OPTION_ONLY_MY_DEBUFFS, function() ns.targetAuras.applySettings() end)
 
     Settings.RegisterAddOnCategory(category)
 

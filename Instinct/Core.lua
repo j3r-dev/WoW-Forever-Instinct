@@ -6,9 +6,10 @@
 --   Core.lua          helpers, saved variables (per character), /inst commands
 --   Bars.lua          health, power and mana bars, combo points, in place of
 --                     Blizzard's personal resource display; the target's health
+--   TargetAuras.lua   the target's debuffs and buffs, right of its bar
 --   Clearcasting.lua  Clearcasting proc alert on the bars (druids)
---   SpellButtons.lua  buttons right of the bars to cast Barkskin and Innervate on
---                     oneself (druids)
+--   SpellButtons.lua  a click on the health or mana bar casts Barkskin or
+--                     Innervate on oneself (druids)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
 local ADDON_NAME, ns = ...
 local L = ns.L
@@ -25,6 +26,7 @@ ns.DEFAULTS = {
     showValue = true,
     hideWhenIdle = true, -- each bar at rest hides, out of combat
     idleDelay = 30, -- seconds out of combat before that
+    onlyMyDebuffs = false, -- on the target, the player's debuffs only
 }
 
 ---------------------------------------------------------------------------
@@ -171,4 +173,7 @@ loader:SetScript("OnEvent", function()
         ns.spellButtons.init()
     end
     ns.options.init()
+    -- Last: Blizzard's aura container is the newest API the addon uses, an
+    -- error there spares the rest.
+    ns.targetAuras.init()
 end)

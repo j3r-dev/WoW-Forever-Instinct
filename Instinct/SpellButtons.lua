@@ -1,84 +1,129 @@
--- Icons right of the bars that cast a druid spell on oneself when clicked (the
--- game leaves cat or bear form itself if the spell needs it), each next to the
--- bar it helps:
---   Barkskin ("Écorce", level 44), next to the health bar;
---   Innervate ("Innervation", level 40), next to the power bar, pale unless
---   mana is under 15%.
--- An icon shows once its spell is known, and is grey while it is on cooldown.
+-- A left click on a bar casts a druid spell on oneself (the game leaves cat or
+-- bear form itself if the spell needs it):
+--   Barkskin ("Écorce", level 44) on the health bar, the bars' top row;
+--   Innervate ("Innervation", level 40) on the mana's: the power bar, or the
+--   mana bar in cat and bear forms, which takes its row (Bars.lua): the bars'
+--   bottom row in every form.
+-- Each one is a button over its bar, which shows through it, lit under the
+-- mouse. It is on once its spell is known, while the bars all show: not while
+-- they are hidden at rest, so that nothing invisible catches clicks under the
+-- character, nor while they are unlocked to be moved. Right clicks go through
+-- it to the world (camera, interacting).
+-- While Innervate is ready and mana is under 15%, a golden border lines the
+-- mana's row: a click there casts it.
 --
 -- A button that casts a spell is a secure button: in combat, the game lets
--- addons neither show, hide, move it nor stop it from being clicked, only change
--- its opacity. Mana is secret, so the game turns it into that opacity through a
--- curve. Everything else is set out of combat. Whether a spell is on cooldown is
--- never secret.
+-- addons neither show, hide, move nor resize it. So the buttons are set up out
+-- of combat: they turn on as combat starts (PLAYER_REGEN_DISABLED comes just
+-- before the restrictions), and the bars all show in combat. The border isn't
+-- secure: it follows in combat too. Mana is secret, so the game turns it into
+-- the border's opacity through a curve; whether a spell is on cooldown is never
+-- secret.
 local _, ns = ...
 local read = ns.read
 
-local GAP = 8 -- from the bars, like Clearcasting's icon on the other side
 local LOW_MANA = 0.15
-local PALE = 0.25 -- Innervate's opacity while mana is at 15% or more
-local LOW_MANA_OPACITY = ns.createCurve({ { 0, 1 }, { LOW_MANA - 0.0001, 1 }, { LOW_MANA, PALE }, { 1, PALE } })
+local LOW_MANA_SHOWN = ns.createCurve({ { 0, 1 }, { LOW_MANA - 0.0001, 1 }, { LOW_MANA, 0 }, { 1, 0 } })
+local BORDER_COLOR = { r = 1, g = 0.82, b = 0 } -- the gold of the game's proc glows
+local BORDER_SIZE = 2
+local BORDER_GAP = 1 -- the bar's own black border, which stays inside it
 
--- side: the edge of the bars' frame it is next to: its top bar (health) or its
--- bottom one (power). icon: if the game gives none.
+-- side: the bars' row the button covers.
 local SPELLS = {
-    { id = 22812, level = 44, frameName = "InstinctBarkskin", side = "TOP",
-        icon = "Interface\\Icons\\Spell_Nature_StoneClawTotem" },
-    { id = 29166, level = 40, frameName = "InstinctInnervate", side = "BOTTOM", lowManaOnly = true,
-        icon = "Interface\\Icons\\Spell_Nature_Lightning" },
+    { id = 22812, level = 44, frameName = "InstinctBarkskinOnHealth", side = "TOP", barName = "health bar" },
+    { id = 29166, level = 40, frameName = "InstinctInnervateOnMana", side = "BOTTOM", barName = "mana bar" },
 }
 
 local spellButtons = {}
 ns.spellButtons = spellButtons
 
-local buttons -- created out of combat
+local INNERVATE = SPELLS[2]
 
--- Innervate: the game turns mana into opacity, in combat too.
-local function updateOpacity()
+local buttons -- created out of combat, in the order of SPELLS
+local readyBorder -- around the mana's row while Innervate is ready
+
+local function known(spell)
+    return read(IsPlayerSpell, spell.id) == true
+end
+
+-- On once known, while the bars all show and stay in place. Out of combat only.
+local function updateShown()
+    if InCombatLockdown() then return end
+    local active = ns.bars.allShown() and not ns.bars.isUnlocked()
     for _, button in ipairs(buttons) do
-        if button.spell.lowManaOnly then
-            button:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, LOW_MANA_OPACITY))
-        end
+        button:SetShown(active and known(button.spell))
     end
 end
 
--- Grey while on cooldown, not for the global cooldown alone.
-local function updateCooldowns()
-    for _, button in ipairs(buttons) do
-        local info = read(C_Spell.GetSpellCooldown, button.spell.id)
-        button.icon:SetDesaturated(info ~= nil and info.isActive and not info.isOnGCD)
-    end
-end
-
--- Shown once known, as high as a bar (its height follows the options).
--- Out of combat only: done again when combat ends.
+-- As high as a bar (its height follows the options). Out of combat only: done
+-- again when combat ends.
 local function setUp()
     if InCombatLockdown() then return end
     for _, button in ipairs(buttons) do
-        button:SetSize(ns.db.barHeight, ns.db.barHeight)
-        button:SetShown(read(IsPlayerSpell, button.spell.id) == true)
+        button:SetHeight(ns.db.barHeight)
     end
+    updateShown()
 end
 
+-- Over its row of the bars. Not a child of the bars: they would become secure
+-- too, and could no longer change in combat.
 local function createButton(spell)
     local bars = ns.bars.frame
-    -- Not a child of the bars: they would become secure too, and could no longer
-    -- change in combat.
     local button = CreateFrame("Button", spell.frameName, UIParent, "SecureActionButtonTemplate")
-    button:SetPoint(spell.side .. "LEFT", bars, spell.side .. "RIGHT", GAP, 0)
-    button:RegisterForClicks("LeftButtonUp")
+    button:SetPoint(spell.side .. "LEFT", bars, spell.side .. "LEFT")
+    button:SetPoint(spell.side .. "RIGHT", bars, spell.side .. "RIGHT")
+    button:SetFrameLevel(bars:GetFrameLevel() + 20) -- its light over the bar's texts
+    -- The game casts on the press or on the release, as its option "Cast on
+    -- key down" says (CVar ActionButtonUseKeyDown, on by default): both are
+    -- needed, the release alone casts nothing while it is on.
+    button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    button:SetPassThroughButtons("RightButton")
     button:SetAttribute("type", "spell")
     button:SetAttribute("spell", spell.id)
     button:SetAttribute("unit", "player")
     button.spell = spell
-    ns.bars.addBorder(button)
 
-    button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetAllPoints()
-    button.icon:SetTexture(read(C_Spell.GetSpellTexture, spell.id) or spell.icon)
-    button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- crops the icon's own border
-    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD") -- under the mouse
+    local light = button:CreateTexture(nil, "HIGHLIGHT")
+    light:SetAllPoints()
+    light:SetColorTexture(1, 1, 1, 0.15)
     return button
+end
+
+-- A line along one edge of the border.
+local function addEdge(frame, point1, point2, width, height)
+    local edge = frame:CreateTexture(nil, "OVERLAY")
+    edge:SetPoint(point1)
+    edge:SetPoint(point2)
+    if width then edge:SetWidth(width) else edge:SetHeight(height) end
+    edge:SetColorTexture(BORDER_COLOR.r, BORDER_COLOR.g, BORDER_COLOR.b, 1)
+end
+
+-- Around the bars' bottom row, outside its black border. A child of the bars,
+-- which stay free to change in combat: it isn't secure.
+local function createReadyBorder()
+    local bars = ns.bars.frame
+    local out = BORDER_GAP + BORDER_SIZE
+    local border = CreateFrame("Frame", "InstinctInnervateReady", bars)
+    border:SetPoint("BOTTOMLEFT", bars, "BOTTOMLEFT", -out, -out)
+    border:SetPoint("BOTTOMRIGHT", bars, "BOTTOMRIGHT", out, -out)
+    addEdge(border, "TOPLEFT", "TOPRIGHT", nil, BORDER_SIZE)
+    addEdge(border, "BOTTOMLEFT", "BOTTOMRIGHT", nil, BORDER_SIZE)
+    addEdge(border, "TOPLEFT", "BOTTOMLEFT", BORDER_SIZE, nil)
+    addEdge(border, "TOPRIGHT", "BOTTOMRIGHT", BORDER_SIZE, nil)
+    return border
+end
+
+-- As high as a bar and its two edges (the options' height).
+local function sizeReadyBorder()
+    readyBorder:SetHeight(ns.db.barHeight + 2 * (BORDER_GAP + BORDER_SIZE))
+end
+
+-- Shown while Innervate is known and off cooldown (the global cooldown alone
+-- doesn't count), as opaque as the game says from the mana: only under 15%.
+local function updateReadyBorder()
+    local cooldown = read(C_Spell.GetSpellCooldown, INNERVATE.id)
+    readyBorder:SetShown(known(INNERVATE) and not (cooldown and cooldown.isActive and not cooldown.isOnGCD))
+    readyBorder:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, LOW_MANA_SHOWN))
 end
 
 local function create()
@@ -86,23 +131,19 @@ local function create()
     for _, spell in ipairs(SPELLS) do
         buttons[#buttons + 1] = createButton(spell)
     end
+    ns.bars.onVisibilityChanged = updateShown -- hidden at rest, unlocked
     ns.bars.frame:HookScript("OnSizeChanged", setUp) -- options
     setUp()
-    updateOpacity()
-    updateCooldowns()
 end
 
+-- PLAYER_REGEN_ENABLED: what waited for the end of combat, the buttons
+-- themselves after a login in combat. SPELLS_CHANGED: a spell learned.
+-- SPELL_UPDATE_COOLDOWN, UNIT_POWER_FREQUENT, UNIT_MAXPOWER: Innervate's border.
 local function onEvent(_, event, unit, powerToken)
-    if not buttons then
-        if event == "PLAYER_REGEN_ENABLED" then create() end -- logged in or reloaded in combat
-        return
-    end
-    if event == "PLAYER_REGEN_ENABLED" or event == "SPELLS_CHANGED" then
-        setUp()
-    elseif event == "SPELL_UPDATE_COOLDOWN" then
-        updateCooldowns()
-    elseif unit == "player" and powerToken == "MANA" then -- UNIT_POWER_FREQUENT, UNIT_MAXPOWER
-        updateOpacity()
+    if unit == "player" and powerToken ~= "MANA" then return end -- another power
+    updateReadyBorder()
+    if (event == "PLAYER_REGEN_ENABLED" or event == "SPELLS_CHANGED") and not InCombatLockdown() then
+        if buttons then setUp() else create() end
     end
 end
 
@@ -110,19 +151,32 @@ end
 -- Called by Core.lua
 ---------------------------------------------------------------------------
 
--- /inst diag: whether each spell is known.
+-- /inst diag: whether each spell is known, and whether its bar casts it.
 function spellButtons.diagnose()
+    ns.print("bar clicks cast on the " .. (GetCVarBool("ActionButtonUseKeyDown") and "press" or "release"))
     for i, spell in ipairs(SPELLS) do
-        local known = read(IsPlayerSpell, spell.id)
+        local isKnown = read(IsPlayerSpell, spell.id)
         local button = buttons and buttons[i]
-        ns.print(("%s (%d): %s, button %s"):format(tostring(read(C_Spell.GetSpellName, spell.id)), spell.id,
-            known == true and "known" or known == false and ("NOT KNOWN (druid trainer, level %d)"):format(spell.level)
+        ns.print(("%s (%d): %s, on the %s: %s"):format(tostring(read(C_Spell.GetSpellName, spell.id)), spell.id,
+            isKnown == true and "known"
+                or isKnown == false and ("NOT KNOWN (druid trainer, level %d)"):format(spell.level)
                 or "unknown",
-            button and (button:IsShown() and "shown" or "hidden") or "waiting for the end of combat"))
+            spell.barName,
+            not button and "waiting for the end of combat"
+                or button:IsShown() and "active" or "off (bars hidden at rest, or unlocked)"))
     end
+    local cooldown = read(C_Spell.GetSpellCooldown, INNERVATE.id)
+    ns.print("Innervate's border (under 15% mana): " .. (not known(INNERVATE) and "not known"
+        or readyBorder:IsShown() and "ready" or "on cooldown")
+        .. (cooldown and (", cooldown active: %s, global: %s"):format(tostring(cooldown.isActive),
+            tostring(cooldown.isOnGCD)) or ", no cooldown info"))
 end
 
 function spellButtons.init()
+    readyBorder = createReadyBorder() -- not secure: in combat too
+    sizeReadyBorder()
+    ns.bars.frame:HookScript("OnSizeChanged", sizeReadyBorder) -- options, in combat too
+    updateReadyBorder()
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)
     events:RegisterEvent("PLAYER_REGEN_ENABLED")

@@ -9,17 +9,18 @@ First published version.
 ### Bars in place of Blizzard's personal resource display
 
 - **Health and power bars** under your character: flat bars with a thin black border, the percentage on the left and the value on the right, in Liberation Sans Bold with a thin shadow.
-- The power bar follows your form: mana, energy (dark gold) or rage. In cat and bear forms, a **mana bar** shows below (druids).
-- Above them, set apart: the **target's health**, colored by its reaction (red, gold or green, grey when it is dead or tapped by someone else), with its **portrait** on the left.
+- The power bar follows your form: mana, energy (dark gold) or rage. In cat and bear forms, a **mana bar** takes its place, under the health bar, and the energy or rage shows below it (druids).
+- Above them, set apart: the **target's health**, colored by its reaction (red, gold or green, grey when it is dead or tapped by someone else), with its **portrait** on the left: for an **elite**, a boss or a **rare**, round, framed by the dragon of Blizzard's target frame, over it (gold, gold and winged for a boss, or silver and winged).
+- Right of the target's bar, its **debuffs and buffs**: debuffs first, yours before the others' (or yours only, in the settings), then buffs, 8 of each at most, with the stacks, and the time left under each icon. A debuff's border shows its dispel type. Hover an icon for its tooltip.
 - In cat form, your **combo points** on the target: red segments along the bottom of its bar, only those it has.
 - Out of combat for 30 seconds, each bar **hides while at rest**: full, or empty for rage.
-- **Settings** in Options > AddOns > Instinct: width, height, text size, percentage and value, hiding and its delay.
+- **Settings** in Options > AddOns > Instinct: width, height, text size, percentage and value, hiding and its delay, only your debuffs on the target.
 - **Move the bars** in Blizzard's Edit Mode, or with `/inst unlock`. Blizzard's own display is turned off, in its option and in Edit Mode.
 
 ### Druids
 
 - **Clearcasting** (Omen of Clarity): the power bar turns light blue and an icon left of the bars shows the time left. Each new proc makes the icon pulse and plays a sound.
-- **Barkskin and Innervate** buttons right of the bars cast the spell on yourself with a click. Innervate stays pale while your mana is at 15% or more.
+- **Barkskin and Innervate**: a left click on the **health bar** casts Barkskin on yourself, one on the **mana bar** Innervate. The bar lights up under the mouse. While Innervate is ready and your mana is under 15%, a **golden border** lines the mana bar.
 
 ### Commands
 

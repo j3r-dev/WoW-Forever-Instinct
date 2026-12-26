@@ -32,6 +32,8 @@ for key, text in pairs({
     SECTION_HIDING = "Hors combat",
     OPTION_HIDE = "Cacher les barres pleines hors combat",
     OPTION_HIDE_DELAY = "Délai après le combat",
+    SECTION_TARGET = "Cible",
+    OPTION_ONLY_MY_DEBUFFS = "N'afficher que mes altérations",
     SECONDS = "%d s",
 }) do
     L[key] = text

@@ -72,7 +72,7 @@ W.login()
 clean(W, "login")
 local b = W.bars()
 local names = { [W.UIParent] = "UIParent", [b.frame] = "bars", [b.health] = "health", [b.power] = "power",
-                [b.target] = "target" }
+                [b.mana] = "mana", [b.target] = "target" }
 eq(W.env.InstinctDB.width, 260, "login: default width saved")
 eq(W.env.InstinctDB.idleDelay, 30, "login: default delay saved")
 eq(anchor(b.frame, "CENTER", names), "CENTER UIParent CENTER 0 -120", "login: bars at their default place")
@@ -125,12 +125,15 @@ eq(Old.env.InstinctDB.barHeight, 18, "old settings: new ones by default")
 eq(Old.env.InstinctDB.position.y, -120, "old settings: default place")
 
 -- 2. Forms: cat (energy), bear (rage), and the mana bar ----------------------------------
+-- In forms, the mana bar takes the power bar's row, next to Innervate's button
+-- (section 11), and the power bar goes below it.
 W.shift(3)
 rgb(b.power.color, 0.8, 0.65, 0, "cat: energy dark gold")
 eq(b.power.leftText.text, "", "cat: no percentage for energy, like Blizzard's")
 eq(b.power.rightText.text, "100", "cat: energy")
 check(b.mana.shown, "cat: mana bar shown")
-eq(anchor(b.mana, "TOP", names), "TOP power BOTTOM 0 -4", "cat: mana bar under the power bar")
+eq(anchor(b.mana, "TOP", names), "TOP health BOTTOM 0 -4", "cat: mana bar under the health bar")
+eq(anchor(b.power, "TOP", names), "TOP mana BOTTOM 0 -4", "cat: energy under the mana bar")
 eq(b.mana.leftText.text, "60%", "cat: mana percentage")
 eq(b.mana.rightText.text, "600", "cat: mana value")
 rgb(b.mana.color, 0.1, 0.25, 1, "cat: mana bar blue")
@@ -143,9 +146,12 @@ W.shift(1)
 rgb(b.power.color, 1, 0, 0, "bear: the game's rage color")
 eq(b.power.rightText.text, "0", "bear: rage")
 check(b.mana.shown, "bear: mana bar shown")
+eq(anchor(b.mana, "TOP", names), "TOP health BOTTOM 0 -4", "bear: mana bar under the health bar")
+eq(anchor(b.power, "TOP", names), "TOP mana BOTTOM 0 -4", "bear: rage under the mana bar")
 check(not b.combo.shown, "bear: no combo points")
 W.shift(0)
 check(not b.mana.shown, "caster: no mana bar")
+eq(anchor(b.power, "TOP", names), "TOP health BOTTOM 0 -4", "caster: power bar back under the health bar")
 eq(b.power.leftText.text, "55%", "caster: mana on the power bar")
 clean(W, "forms")
 -- Other classes have no mana bar, whatever their power.
@@ -154,6 +160,8 @@ Warrior.player.powerType = 1
 Warrior.login()
 clean(Warrior, "warrior")
 check(not Warrior.bars().mana.shown, "warrior: no mana bar")
+eq(Warrior.env.InstinctInnervateOnMana or Warrior.env.InstinctBarkskinOnHealth, nil, "warrior: no click on the bars")
+eq(Warrior.env.InstinctInnervateReady, nil, "warrior: no Innervate border")
 
 -- 3. The target's health -------------------------------------------------------------------
 local T = M.newWorld()
@@ -171,6 +179,7 @@ eq(anchor(tb.target, "BOTTOM", tnames), "BOTTOM health TOP 0 12", "target: 12 px
 eq(size(tb.target), "260x24", "target: 6 px higher than the other bars")
 eq(tb.portrait.texture.portrait, "target", "portrait: the target's")
 eq(tb.portrait.texture.masked, false, "portrait: square, without the round mask")
+eq(table.concat(tb.portrait.texture.texCoord or {}, " "), "0.1 0.9 0.1 0.9", "portrait: closer to its face")
 eq(size(tb.portrait), "48x48", "portrait: twice as high as the target's bar")
 eq(anchor(tb.portrait, "BOTTOMRIGHT", tnames), "BOTTOMRIGHT target BOTTOMLEFT -8 0",
     "portrait: left of the target's bar, rising from its bottom edge")
@@ -198,6 +207,62 @@ eq(tb.target.leftText.text, "25%", "target: max health follows")
 tb.portrait.texture.portrait = nil
 T.fire("UNIT_PORTRAIT_UPDATE", "target")
 eq(tb.portrait.texture.portrait, "target", "target: portrait updated when its look changes")
+-- Its rank: Blizzard's dragon over a round portrait, placed as Blizzard's
+-- target frame places it on this client, scaled to our portrait (Blizzard's is 58 px).
+local dragon, face = tb.portrait.dragon, tb.portrait.texture
+local function squarePortrait(msg)
+    check(not dragon.shown, msg .. ": no dragon")
+    eq(face.masked, false, msg .. ": square portrait")
+    eq(table.concat(face.texCoord or {}, " "), "0.1 0.9 0.1 0.9", msg .. ": cropped closer to its face")
+    check(tb.portrait.border.shown ~= false, msg .. ": black border")
+end
+squarePortrait("rank: a normal target")
+eq(dragon.layer .. " " .. tb.portrait.texture.layer, "OVERLAY ARTWORK", "dragon: over the portrait")
+local GOLD, WINGED, SILVER = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold",
+    "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged", "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged"
+local scale = 48 / 58
+for _, case in ipairs({
+    { { classification = "elite" }, GOLD, 99, 96, 26, 20, "elite, gold" },
+    { { classification = "elite", boss = true }, WINGED, 120, 100, 37, 15, "dungeon's boss, gold and winged" },
+    { { classification = "worldboss" }, WINGED, 120, 100, 37, 15, "world boss, gold and winged" },
+    { { classification = "rare" }, SILVER, 110, 98, 34, 12, "rare, silver" },
+    { { classification = "rareelite" }, SILVER, 110, 98, 34, 12, "rare elite, silver" },
+}) do
+    local msg = "dragon: " .. case[7]
+    local unitData = { health = 1000, healthMax = 1000, reaction = 2 }
+    for key, value in pairs(case[1]) do unitData[key] = value end
+    T.setTarget(unitData)
+    check(dragon.shown, msg .. ", shown")
+    eq(dragon.atlas, case[2], msg .. ": Blizzard's atlas, as Blizzard draws it")
+    near(dragon.width, case[3] * scale, msg .. ": width, scaled")
+    near(dragon.height, case[4] * scale, msg .. ": height, scaled")
+    local a = dragon:anchor("TOPRIGHT") or {}
+    eq(a[2] == tb.portrait and a[3], "TOPRIGHT", msg .. ": from the portrait's top right corner")
+    near(a[4], case[5] * scale, msg .. ": as far right as Blizzard's")
+    near(a[5], case[6] * scale, msg .. ": as high as Blizzard's")
+    eq(face.masked, true, msg .. ": round portrait")
+    eq(table.concat(face.texCoord or {}, " "), "0 1 0 1", msg .. ": whole round portrait")
+    check(not tb.portrait.border.shown, msg .. ": no black square")
+end
+for _, classification in ipairs({ "normal", "trivial", "minus" }) do
+    T.setTarget({ health = 1000, healthMax = 1000, reaction = 2, classification = classification })
+    squarePortrait("rank: a " .. classification .. " target")
+end
+T.target.classification = "elite"
+T.fire("UNIT_CLASSIFICATION_CHANGED", "target")
+check(dragon.shown, "dragon: follows a change of classification")
+T.settings.barHeight:SetValue(24)
+near(dragon.width, 99 * 60 / 58, "dragon: scaled with the portrait (options)")
+T.settings.barHeight:SetValue(18)
+T.target.classification = M.secret("elite")
+T.fire("UNIT_CLASSIFICATION_CHANGED", "target")
+squarePortrait("rank: hidden by the game")
+local getAtlasInfo = T.env.C_Texture.GetAtlasInfo
+T.env.C_Texture.GetAtlasInfo = function() return nil end
+T.target.classification = "elite"
+T.fire("UNIT_CLASSIFICATION_CHANGED", "target")
+squarePortrait("rank: an atlas missing from the game")
+T.env.C_Texture.GetAtlasInfo = getAtlasInfo
 eq(b.health.value, 800, "target: the player's health untouched")
 T.setTarget(nil)
 check(not tb.target.shown, "target: hidden without a target")
@@ -252,7 +317,7 @@ eq(alphas(sb), "1 1 1", "secret: energy spent, the bar shows")
 S.enterCombat()
 S.setHealth(500)
 S.setPower(0, 100)
-near(S.env.InstinctInnervate.alpha, 1, "secret: Innervate vivid under 15% mana")
+near(S.env.InstinctInnervateReady.alpha, 1, "secret: Innervate's border under 15% mana, through the game's curve")
 S.leaveCombat()
 S.slash("/inst diag")
 contains(S.printed, "combo points on the target: secret", "secret: diag says the points are secret")
@@ -321,10 +386,12 @@ for _, initializer in ipairs(O.category.initializers) do
     layout[#layout + 1] = initializer.kind == "header" and initializer.text or initializer.setting.key
 end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, "
-    .. "Out of combat, hideWhenIdle, idleDelay", "options: their order")
+    .. "Out of combat, hideWhenIdle, idleDelay, Target, onlyMyDebuffs", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
 eq(O.settings.idleDelay.name, "Delay after combat", "options: delay's name")
+eq(O.settings.onlyMyDebuffs.name, "Show only my debuffs", "options: debuffs' name")
+eq(O.settings.onlyMyDebuffs.default, false, "options: all debuffs by default")
 eq(O.settings.width.default, 260, "options: defaults")
 local function range(key)
     local options = O.settings[key].initializer.options
@@ -351,8 +418,8 @@ eq(ob.frame.height, 52, "options: the frame follows the height")
 eq(ob.target.height, 30, "options: the target's bar stays 6 px higher")
 eq(size(ob.portrait), "60x60", "options: the portrait follows")
 eq(size(O.env.InstinctClearcasting), "52x52", "options: Clearcasting's icon follows")
-eq(size(O.env.InstinctBarkskin), "24x24", "options: Barkskin's button follows")
-eq(size(O.env.InstinctInnervate), "24x24", "options: Innervate's button follows")
+eq(O.env.InstinctBarkskinOnHealth.height .. " " .. O.env.InstinctInnervateOnMana.height, "24 24",
+    "options: the bar clicks follow")
 O.settings.fontSize:SetValue(15)
 eq(select(2, ob.power.rightText:GetFont()), 15, "options: text size applied at once")
 eq(select(2, ob.target.leftText:GetFont()), 15, "options: text size of the target's bar")
@@ -458,11 +525,27 @@ contains(C.printed, "diagnostics on (version " .. VERSION .. ")", "diag: the add
 contains(C.printed, "power secrecy (0 never, 1 always, 2 depending on the situation): Mana 1, Energy 1, Rage 1, ComboPoints 1",
     "diag: power secrecy")
 contains(C.printed, "combo points on the target: 0", "diag: combo points")
+contains(C.printed, "target: normal, boss: false, dragon: none", "diag: the target's classification")
 contains(C.printed, "hiding: on: yes, 30 s out of combat: no, locked: yes, no Clearcasting: yes", "diag: hiding")
 contains(C.printed, "Omen of Clarity (16864): learned", "diag: Omen of Clarity")
 contains(C.printed, "Healing Touch (5185) cost: 50 (0 while the buff is up)", "diag: Clearcasting's probe")
-contains(C.printed, "Barkskin (22812): known, button shown", "diag: Barkskin")
-contains(C.printed, "Innervate (29166): known, button shown", "diag: Innervate")
+contains(C.printed, "Barkskin (22812): known, on the health bar: active", "diag: Barkskin")
+contains(C.printed, "Innervate (29166): known, on the mana bar: active", "diag: Innervate")
+contains(C.printed, "bar clicks cast on the press", "diag: when a click casts")
+contains(C.printed, "Innervate's border (under 15% mana): ready, cooldown active: false, global: false",
+    "diag: Innervate's border")
+C.slash("/inst diag")
+C.target = { health = 1000, healthMax = 1000, reaction = 2, classification = "elite" }
+C.printed = {}
+C.slash("/inst diag")
+contains(C.printed, "target: elite, boss: false, dragon: UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold 99x96",
+    "diag: an elite's dragon and its size")
+C.env.C_Texture.GetAtlasInfo = function() return nil end
+C.slash("/inst diag")
+C.slash("/inst diag")
+contains(C.printed, "target: elite, boss: false, dragon: MISSING from the game (UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold)",
+    "diag: a dragon missing from the game")
+C.target = nil
 C.slash("/inst diag")
 contains(C.printed, "diagnostics off.", "diag: off again")
 clean(C, "commands")
@@ -479,7 +562,6 @@ contains(Warrior.printed, "this command is for druids.", "warrior: no Clearcasti
 Warrior.slash("/inst sound")
 eq(Warrior.env.InstinctDB.sound, true, "warrior: no sound command")
 eq(Warrior.env.InstinctClearcasting, nil, "warrior: no Clearcasting icon")
-eq(Warrior.env.InstinctBarkskin, nil, "warrior: no spell button")
 Warrior.slash("/inst diag")
 contains(Warrior.printed, "diagnostics on (version " .. VERSION .. ")", "warrior: diag")
 lacks(Warrior.printed, "Omen of Clarity", "warrior: diag without druid spells")
@@ -579,85 +661,171 @@ KU.advance(0.1)
 check(not KU.env.InstinctClearcasting.shown, "no cost at all: no proc")
 clean(KU, "unreadable cost")
 
--- 11. Barkskin and Innervate buttons (druids) ---------------------------------------------------------
+-- 11. Barkskin and Innervate on the bars (druids) ---------------------------------------------------------
+-- A click on a bar casts its spell: Barkskin on the health bar (the bars' top
+-- row), Innervate on the mana's (their bottom row, the mana's in every form).
 local B = M.newWorld()
 B.login()
 local bb = B.bars()
-local bark, innervate = B.env.InstinctBarkskin, B.env.InstinctInnervate
-for _, case in ipairs({ { bark, 22812, "Barkskin", "barkskin.blp" }, { innervate, 29166, "Innervate", "innervate.blp" } }) do
-    local button, id, name = case[1], case[2], case[3]
-    check(button.parent == B.UIParent, name .. ": not a child of the bars, which stay free in combat")
+local bnames = { [bb.frame] = "bars" }
+local NO_BUTTON = { attributes = {}, regions = {}, points = {}, anchor = function() end, click = function() end }
+local onHealth = B.env.InstinctBarkskinOnHealth or NO_BUTTON
+local onMana = B.env.InstinctInnervateOnMana or NO_BUTTON
+for _, case in ipairs({ { onHealth, 22812, "TOP", "Barkskin" }, { onMana, 29166, "BOTTOM", "Innervate" } }) do
+    local button, id, side, name = case[1], case[2], case[3], case[4]
     eq(button.template, "SecureActionButtonTemplate", name .. ": a secure button")
-    check(button.shown, name .. ": shown once known")
-    eq(size(button), "18x18", name .. ": as high as a bar")
-    eq(button:GetAttribute("type"), "spell", name .. ": casts a spell")
-    eq(button:GetAttribute("spell"), id, name .. ": its spell")
-    eq(button:GetAttribute("unit"), "player", name .. ": on oneself")
-    eq(table.concat(button.clicks, " "), "LeftButtonUp", name .. ": left click")
-    eq(button.highlight[1], "Interface\\Buttons\\ButtonHilight-Square", name .. ": highlighted under the mouse")
-    eq(texture(button, "ARTWORK").texture, case[4], name .. ": the spell's icon")
+    check(button.parent == B.UIParent, name .. ": not a child of the bars, which stay free in combat")
+    eq(anchor(button, side .. "LEFT", bnames), side .. "LEFT bars " .. side .. "LEFT 0 0", name .. ": over its row")
+    eq(anchor(button, side .. "RIGHT", bnames), side .. "RIGHT bars " .. side .. "RIGHT 0 0", name .. ": the whole row's width")
+    eq(button.height, 18, name .. ": as high as a bar")
+    check(button.level and button.level > bb.mana.leftText.parent.level, name .. ": its light over the bars' texts")
+    eq(table.concat(button.passThrough or {}, " "), "RightButton", name .. ": right clicks go to the world")
+    eq(table.concat((texture(button, "HIGHLIGHT") or {}).color or {}, " "), "1 1 1 0.15", name .. ": lit under the mouse")
+    eq(tostring(button:GetAttribute("type")) .. " " .. tostring(button:GetAttribute("spell")) .. " "
+        .. tostring(button:GetAttribute("unit")), "spell " .. id .. " player", name .. ": casts its spell on oneself")
+    eq(table.concat(button.clicks or {}, " "), "LeftButtonDown LeftButtonUp", name .. ": left click, press and release")
+    check(button.shown, name .. ": on once known, the bars all show after login")
+    -- The game casts on the press with "Cast on key down" (its default), else on the release.
+    for _, keyDown in ipairs({ "1", "0" }) do
+        B.cvars.ActionButtonUseKeyDown = keyDown
+        B.casts = {}
+        button:click()
+        eq(#B.casts == 1 and table.concat(B.casts[1], " "), id .. " player",
+            name .. ": a click casts it once on oneself (key down " .. keyDown .. ")")
+    end
+    B.cvars.ActionButtonUseKeyDown = "1"
 end
-eq(anchor(bark, "TOPLEFT", { [bb.frame] = "bars" }), "TOPLEFT bars TOPRIGHT 8 0", "Barkskin: next to the health bar")
-eq(anchor(innervate, "BOTTOMLEFT", { [bb.frame] = "bars" }), "BOTTOMLEFT bars BOTTOMRIGHT 8 0",
-    "Innervate: next to the power bar")
-check(not bb.frame.protected, "buttons: the bars' frame stays free to change in combat")
-near(innervate.alpha, 0.25, "Innervate: pale at 60% mana")
-eq(bark.alpha, 1, "Barkskin: never pale")
-B.setPower(0, 100)
-near(innervate.alpha, 1, "Innervate: vivid at 10% mana")
-B.setPower(0, 150)
-near(innervate.alpha, 0.25, "Innervate: pale at 15% mana")
-B.setPower(0, 149)
-near(innervate.alpha, 1, "Innervate: vivid under 15% mana")
-B.player.powerMax[0] = 500
-B.fire("UNIT_MAXPOWER", "player", "MANA")
-near(innervate.alpha, 0.25, "Innervate: max mana follows")
+check(not bb.frame.protected, "bar clicks: the bars' frame stays free to change in combat")
+-- The rows: 18 px each, 4 px apart, in a 40 px frame: the health bar is the top
+-- one, the mana's the bottom one, in caster form as in cat form, in combat too.
+eq(size(bb.frame), "260x40", "bar clicks: the frame holds two rows")
+eq(anchor(bb.health, "TOP", bnames), "TOP bars TOP 0 0", "Barkskin: the health bar is the top row")
 B.enterCombat()
 B.shift(3)
-B.setPower(0, 50)
-near(innervate.alpha, 1, "Innervate: follows mana in combat, in cat form")
-local barkIcon, innervateIcon = texture(bark, "ARTWORK"), texture(innervate, "ARTWORK")
-B.spells[22812].cooldown = { isActive = true, isOnGCD = false }
-B.spells[29166].cooldown = { isActive = true, isOnGCD = true }
-B.fire("SPELL_UPDATE_COOLDOWN")
-check(barkIcon:IsDesaturated(), "cooldown: grey while on cooldown")
-check(not innervateIcon:IsDesaturated(), "cooldown: not grey for the global cooldown alone")
-B.spells[22812].cooldown = nil
-B.fire("SPELL_UPDATE_COOLDOWN")
-check(not barkIcon:IsDesaturated(), "cooldown: back in color when ready")
+local rnames = { [bb.health] = "health", [bb.mana] = "mana" }
+eq(anchor(bb.mana, "TOP", rnames), "TOP health BOTTOM 0 -4", "Innervate: the mana bar on its row in cat form, in combat")
+eq(anchor(bb.power, "TOP", rnames), "TOP mana BOTTOM 0 -4", "Innervate: energy below, in combat")
 B.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
 B.setComboPoints(2)
 B.leaveCombat()
-clean(B, "spell buttons")
--- A spell learned later: its button shows then; in combat, once combat ends.
+clean(B, "bar clicks")
+-- Innervate ready and mana under 15%: a golden border around the mana's row.
+local RB = M.newWorld()
+RB.login()
+local rb = RB.bars()
+local ready = RB.env.InstinctInnervateReady or { regions = {}, points = {}, anchor = function() end }
+check(ready.parent == rb.frame, "ready border: on the bars, not secure")
+eq(anchor(ready, "BOTTOMLEFT", { [rb.frame] = "bars" }), "BOTTOMLEFT bars BOTTOMLEFT -3 -3",
+    "ready border: around the bottom row, outside its black border")
+eq(anchor(ready, "BOTTOMRIGHT", { [rb.frame] = "bars" }), "BOTTOMRIGHT bars BOTTOMRIGHT 3 -3",
+    "ready border: the whole row's width")
+eq(ready.height, 24, "ready border: the row and its two edges")
+local edges = {}
+for _, region in ipairs(ready.regions) do
+    edges[#edges + 1] = ("%s %s %s"):format(region.layer, table.concat(region.color or {}, " "),
+        region.width == 2 and "side" or region.height == 2 and "top or bottom" or "?")
+end
+table.sort(edges)
+eq(table.concat(edges, ", "), "OVERLAY 1 0.82 0 1 side, OVERLAY 1 0.82 0 1 side, "
+    .. "OVERLAY 1 0.82 0 1 top or bottom, OVERLAY 1 0.82 0 1 top or bottom", "ready border: four golden edges, 2 px")
+check(ready.shown, "ready border: Innervate ready")
+near(ready.alpha, 0, "ready border: invisible at 60% mana")
+RB.setPower(0, 100)
+near(ready.alpha, 1, "ready border: shown at 10% mana")
+RB.setPower(0, 150)
+near(ready.alpha, 0, "ready border: invisible at 15% mana")
+RB.setPower(0, 149)
+near(ready.alpha, 1, "ready border: shown under 15% mana")
+RB.player.powerMax[0] = 500
+RB.fire("UNIT_MAXPOWER", "player", "MANA")
+near(ready.alpha, 0, "ready border: max mana follows")
+RB.enterCombat()
+RB.shift(3)
+RB.setPower(0, 40)
+near(ready.alpha, 1, "ready border: follows the mana in combat, in cat form")
+RB.setPower(3, 20)
+near(ready.alpha, 1, "ready border: energy changes nothing")
+RB.spells[29166].cooldown = { isActive = true, isOnGCD = false }
+RB.fire("SPELL_UPDATE_COOLDOWN")
+check(not ready.shown, "ready border: hidden while Innervate is on cooldown, in combat too")
+RB.spells[29166].cooldown = { isActive = true, isOnGCD = true }
+RB.fire("SPELL_UPDATE_COOLDOWN")
+check(ready.shown, "ready border: not hidden by the global cooldown alone")
+RB.spells[29166].cooldown = nil
+RB.fire("SPELL_UPDATE_COOLDOWN")
+check(ready.shown, "ready border: back once Innervate is ready")
+RB.settings.barHeight:SetValue(24)
+eq(ready.height, 30, "ready border: follows the bars' height, in combat too")
+RB.leaveCombat()
+clean(RB, "ready border")
+-- On while the bars all show and stay in place.
+local MB = M.newWorld()
+MB.login()
+local function bothShown()
+    return MB.env.InstinctBarkskinOnHealth.shown and MB.env.InstinctInnervateOnMana.shown
+end
+local function noneShown()
+    return not MB.env.InstinctBarkskinOnHealth.shown and not MB.env.InstinctInnervateOnMana.shown
+end
+MB.shift(3)
+check(bothShown(), "bar clicks: on in cat form")
+MB.slash("/inst unlock")
+check(noneShown(), "bar clicks: off while the bars can be dragged")
+MB.slash("/inst lock")
+check(bothShown(), "bar clicks: on again once locked")
+MB.advance(30)
+check(noneShown(), "bar clicks: off while the bars hide at rest")
+MB.casts = {}
+MB.env.InstinctBarkskinOnHealth:click()
+MB.env.InstinctInnervateOnMana:click()
+eq(#MB.casts, 0, "bar clicks: nothing cast where the bars are hidden")
+MB.enterCombat()
+check(bothShown(), "bar clicks: on in combat")
+MB.leaveCombat()
+check(bothShown(), "bar clicks: on after combat, while the bars show")
+MB.advance(30)
+check(noneShown(), "bar clicks: off at rest again")
+MB.settings.hideWhenIdle:SetValue(false)
+check(bothShown(), "bar clicks: on when the bars never hide")
+MB.settings.hideWhenIdle:SetValue(true)
+check(noneShown(), "bar clicks: off when they hide again")
+clean(MB, "bar clicks on and off")
+-- A spell learned later: its bar casts it then; in combat, once combat ends.
 local LS = M.newWorld()
 LS.spells[22812].known, LS.spells[29166].known = false, false
 LS.login()
-check(not LS.env.InstinctBarkskin.shown and not LS.env.InstinctInnervate.shown, "not known: hidden")
+check(not LS.env.InstinctInnervateOnMana.shown and not LS.env.InstinctBarkskinOnHealth.shown,
+    "not known: no click on the bars")
+check(not LS.env.InstinctInnervateReady.shown, "not known: no ready border")
 LS.spells[29166].known = true
 LS.fire("SPELLS_CHANGED")
-check(LS.env.InstinctInnervate.shown, "learned: shown")
+check(LS.env.InstinctInnervateOnMana.shown, "learned: the mana bar casts it")
+check(LS.env.InstinctInnervateReady.shown, "learned: its ready border")
+check(not LS.env.InstinctBarkskinOnHealth.shown, "learned: only the learned spell's bar")
 LS.enterCombat()
 LS.spells[22812].known = true
 LS.fire("SPELLS_CHANGED")
-check(not LS.env.InstinctBarkskin.shown, "learned in combat: not yet")
+check(not LS.env.InstinctBarkskinOnHealth.shown, "learned in combat: not yet")
 LS.leaveCombat()
-check(LS.env.InstinctBarkskin.shown, "learned in combat: shown when combat ends")
+check(LS.env.InstinctBarkskinOnHealth.shown, "learned in combat: the health bar casts it when combat ends")
 LS.enterCombat()
 LS.settings.barHeight:SetValue(22)
-eq(LS.env.InstinctBarkskin.height, 18, "height changed in combat: buttons wait")
+eq(LS.env.InstinctBarkskinOnHealth.height, 18, "height changed in combat: buttons wait")
 LS.leaveCombat()
-eq(LS.env.InstinctBarkskin.height, 22, "height changed in combat: buttons follow after it")
+eq(LS.env.InstinctBarkskinOnHealth.height .. " " .. LS.env.InstinctInnervateOnMana.height, "22 22",
+    "height changed in combat: buttons follow after it")
 clean(LS, "spells learned")
 -- Logged in (or /reload) in combat: the buttons come at the end of combat.
 local IC = M.newWorld({ inCombat = true })
 IC.login()
-eq(IC.env.InstinctBarkskin, nil, "logged in in combat: no button yet")
+eq(IC.env.InstinctBarkskinOnHealth, nil, "logged in in combat: no button yet")
+check(IC.env.InstinctInnervateReady and IC.env.InstinctInnervateReady.shown, "logged in in combat: the ready border at once")
 eq(IC.cvars.nameplateShowSelf, "1", "logged in in combat: Blizzard's option left alone")
 check(IC.bars().health.shown, "logged in in combat: bars shown")
 IC.leaveCombat()
-check(IC.env.InstinctBarkskin and IC.env.InstinctBarkskin.shown, "logged in in combat: Barkskin after combat")
-check(IC.env.InstinctInnervate and IC.env.InstinctInnervate.shown, "logged in in combat: Innervate after combat")
+check(IC.env.InstinctInnervateOnMana and IC.env.InstinctInnervateOnMana.shown
+    and IC.env.InstinctBarkskinOnHealth and IC.env.InstinctBarkskinOnHealth.shown,
+    "logged in in combat: the bar clicks after combat")
 clean(IC, "logged in in combat")
 
 -- 12. French client ---------------------------------------------------------------------------------------
@@ -667,6 +835,7 @@ contains(F.printed, "|cffff7d0aInstinct|r : les barres d'Instinct remplacent cel
     .. "« Personal Resource Display » a été désactivé (Options > Combat).", "frFR: login message")
 eq(F.settings.width.name, "Largeur des barres", "frFR: options")
 eq(F.category.initializers[1].text, "Barres", "frFR: options' sections")
+eq(F.settings.onlyMyDebuffs.name, "N'afficher que mes altérations", "frFR: debuffs' option")
 F.slash("/inst diag")
 contains(F.printed, "diagnostic activé (version " .. VERSION .. ")", "frFR: diag")
 clean(F, "frFR")
@@ -734,6 +903,95 @@ local nfFile, nfSize = NF.bars().health.leftText:GetFont()
 eq(nfFile, "Fonts\\ARIALN.TTF", "font: the game's number font until a restart")
 eq(nfSize, 13, "font: its size from the options")
 clean(NF, "font not seen yet")
+
+-- 14. The target's debuffs and buffs, right of its bar ---------------------------------------------------
+-- The game fills the icons itself (Blizzard's aura container): the tests check
+-- what the addon sets up, not the auras.
+local A = M.newWorld()
+A.login()
+local ab = A.bars()
+local auras = A.env.InstinctTargetAuras
+check(auras ~= nil and auras.objectType == "AuraContainer", "auras: Blizzard's aura container")
+eq(auras.template, "CustomAuraContainerTemplate", "auras: the template made for addons")
+check(auras.parent == ab.target, "auras: on the target's bar, hidden with it")
+eq(auras:GetUnit(), "target", "auras: the target's")
+eq(#auras.groups, 2, "auras: two groups")
+-- A group, or an empty one if it is missing: the checks below fail instead of stopping the tests.
+local function auraGroup(i)
+    return auras.groups[i] or { key = "?", filter = "?", options = { layout = {} }, frames = {} }
+end
+eq(auraGroup(1).key .. " " .. auraGroup(1).filter, "debuffs HARMFUL", "auras: debuffs first")
+eq(auraGroup(2).key .. " " .. auraGroup(2).filter, "buffs HELPFUL", "auras: then buffs")
+for _, group in ipairs(auras.groups) do
+    eq(group.options.maxFrameCount, 8, "auras: 8 " .. group.key .. " at most")
+    eq(group.options.layout.elementSpacing, 4, "auras: 4 px between the " .. group.key)
+    eq(group.options.sortMethod, nil, "auras: the game's order, yours first, for the " .. group.key)
+end
+eq(auraGroup(2).options.layout.groupSpacing, 8, "auras: 8 px between debuffs and buffs")
+eq(anchor(auras, "TOPLEFT", { [ab.target] = "target" }), "TOPLEFT target TOPRIGHT 8 0", "auras: right of the target's bar")
+eq(auras:GetScale(), 1, "auras: as high as the target's bar")
+-- Each icon: the parts the game fills.
+local auraIcon = auraGroup(1).frames[1] or { width = 0, height = 0, bound = {}, boundOptions = {}, regions = {} }
+eq(size(auraIcon), "24x24", "aura icon: size before scaling")
+local bound = auraIcon.bound
+local auraTexture, auraCooldown, count = bound.icon or {}, bound.cooldown or {}, bound.count
+local dispel = auraIcon.boundOptions.dispel or {}
+eq(auraTexture.layer, "ARTWORK", "aura icon: its icon")
+eq(table.concat(auraTexture.texCoord or {}, " "), "0.08 0.92 0.08 0.92", "aura icon: its own border cropped")
+check(auraCooldown.reverse, "aura icon: time left, emptying")
+eq(auraCooldown.template, "CooldownFrameTemplate", "aura icon: the game's countdown")
+check(auraCooldown.hideNumbers, "aura icon: without the countdown's numbers, too big for it")
+check(count ~= nil, "aura icon: stacks")
+local countFile, countSize = (count and count.font or {})[1], (count and count.font or {})[2]
+eq(countFile, "Interface\\AddOns\\Instinct\\Fonts\\LiberationSans-Bold.ttf", "aura icon: stacks in the bars' font")
+eq(countSize, 11, "aura icon: stacks' size")
+check(count and auraCooldown.level and count.parent.level > auraCooldown.level, "aura icon: stacks above the cooldown's shade")
+local duration = bound.duration or { font = {}, anchor = function() end }
+eq(anchor(duration, "TOP", { [auraIcon] = "icon" }), "TOP icon BOTTOM 0 -1", "aura icon: time left under it")
+eq(duration.font[1], countFile, "aura icon: time left in the bars' font")
+eq(duration.font[2], 10, "aura icon: time left's size")
+eq(auraIcon.boundOptions.duration, nil, "aura icon: time left in the game's format")
+check(duration.parent and auraCooldown.level and duration.parent.level > auraCooldown.level,
+    "aura icon: time left above the cooldown's shade")
+eq(dispel.style, A.env.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+    "aura icon: the dispel type colors the border")
+check(dispel.showWithoutDispelType, "aura icon: debuffs without a dispel type too")
+eq(table.concat((texture(auraIcon, "BACKGROUND") or {}).color or {}, " "), "0 0 0 1", "aura icon: black border under it")
+for _, group in ipairs(auras.groups) do
+    for i, frame in ipairs(group.frames) do
+        check(frame.bound.icon and frame.bound.cooldown and frame.bound.count and frame.bound.dispel
+            and frame.bound.duration,
+            "aura icon: " .. group.key .. " " .. i .. " set up")
+    end
+end
+-- A new target: the container shows its auras when told.
+local refreshes = auras.refreshes
+A.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
+eq(auras.refreshes, refreshes + 1, "auras: refreshed for a new target")
+A.setTarget({ health = 500, healthMax = 1000, reaction = 5 })
+eq(auras.refreshes, refreshes + 2, "auras: refreshed for each target")
+-- They follow the height of the target's bar.
+A.settings.barHeight:SetValue(24)
+eq(auras:GetScale(), 30 / 24, "auras: scaled with the target's bar")
+near((auras:anchor("TOPLEFT") or {})[4], 8 * 24 / 30, "auras: still 8 px from the bar, in their scale")
+-- Only the player's debuffs, in the options: the buffs stay all shown.
+refreshes = auras.refreshes
+A.settings.onlyMyDebuffs:SetValue(true)
+eq(auraGroup(1).filter, "HARMFUL|PLAYER", "only my debuffs: the player's")
+eq(auraGroup(2).filter, "HELPFUL", "only my debuffs: all buffs still")
+eq(auras.refreshes, refreshes + 1, "only my debuffs: shown at once")
+A.enterCombat()
+A.settings.onlyMyDebuffs:SetValue(false)
+eq(auraGroup(1).filter, "HARMFUL", "only my debuffs: off again, in combat too")
+A.leaveCombat()
+A.settings.onlyMyDebuffs:SetValue(true)
+clean(A, "target auras")
+local A2 = A.reload()
+A2.login()
+eq(A2.env.InstinctTargetAuras.groups[1].filter, "HARMFUL|PLAYER", "only my debuffs: kept after a reload")
+clean(A2, "target auras reloaded")
+-- For every class.
+check(Warrior.env.InstinctTargetAuras ~= nil, "auras: for every class")
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

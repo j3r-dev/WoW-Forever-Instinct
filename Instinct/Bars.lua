@@ -3,9 +3,11 @@
 -- left, the value on the right, in Liberation Sans Bold (Fonts/) with a thin
 -- shadow.
 -- Above them, while there is a target: its health, colored by its reaction,
--- and its portrait on the left to tell what it is.
--- Below them, like Blizzard's display: the mana bar in cat and bear forms
--- (druids). While the power is energy (cat form), the combo points on the
+-- and its portrait on the left to tell what it is, in Blizzard's dragon for an
+-- elite, a boss or a rare.
+-- In cat and bear forms (druids), a mana bar too: under the health bar, where
+-- a click casts Innervate (SpellButtons.lua), and the form's power (energy,
+-- rage) below it. While the power is energy (cat form), the combo points on the
 -- target are thin segments along the bottom of its bar, only those it has.
 -- Out of combat for a while (30 seconds by default), each bar hides while it is
 -- at rest, unless the options turn that off. The target's bar stays.
@@ -49,6 +51,20 @@ local FRIENDLY_COLOR = { r = 0, g = 0.6, b = 0.1 }
 local REACTION_COLORS = { HOSTILE_COLOR, HOSTILE_COLOR, HOSTILE_COLOR, NEUTRAL_COLOR,
     FRIENDLY_COLOR, FRIENDLY_COLOR, FRIENDLY_COLOR, FRIENDLY_COLOR }
 local GREY = { r = 0.5, g = 0.5, b = 0.5 } -- dead, or tapped by someone else: no loot nor experience
+-- Blizzard's dragon around the target's portrait, as its target frame draws it
+-- on this client (Blizzard_UnitFrame/Camelot/TargetFrameUtils.lua): gold for
+-- elites, gold and winged for bosses, silver and winged for rares, elite or
+-- not. x, y: where the dragon's top right corner is from the portrait's, which
+-- is 58 px wide there; scaled to ours.
+local BLIZZARD_PORTRAIT_SIZE = 58
+local BOSS_DRAGON = { atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged", x = 37, y = 15 }
+local SILVER_DRAGON = { atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged", x = 34, y = 12 }
+local DRAGONS = {
+    elite = { atlas = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold", x = 26, y = 20 },
+    worldboss = BOSS_DRAGON,
+    rare = SILVER_DRAGON,
+    rareelite = SILVER_DRAGON,
+}
 
 -- A bar's opacity from its percentage, evaluated by the game.
 local HIDE_WHEN_FULL = ns.createCurve({ { 0, 1 }, { 0.9999, 1 }, { 1, 0 } }) -- one point missing shows it
@@ -71,6 +87,7 @@ local function addBorder(region)
     border:SetPoint("TOPLEFT", -1, 1)
     border:SetPoint("BOTTOMRIGHT", 1, -1)
     border:SetColorTexture(0, 0, 0, 1)
+    return border
 end
 
 -- No outline: a thin drop shadow keeps the white text readable on light bars.
@@ -117,14 +134,15 @@ end
 
 -- The target's portrait, a square left of its bar, with the same border. It
 -- rises from the bar's bottom edge: it stays clear of Clearcasting's icon below.
--- Its size comes from applyLayout.
+-- Its size comes from applyLayout, its look from updatePortrait.
 local function createPortrait()
     local icon = CreateFrame("Frame", nil, target)
     icon:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -ICON_GAP, 0)
-    addBorder(icon)
+    icon.border = addBorder(icon)
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
     icon.texture:SetAllPoints()
-    icon.texture:SetTexCoord(PORTRAIT_CROP, 1 - PORTRAIT_CROP, PORTRAIT_CROP, 1 - PORTRAIT_CROP)
+    icon.dragon = icon:CreateTexture(nil, "OVERLAY") -- over the portrait, as Blizzard draws it
+    icon.dragon:Hide()
     return icon
 end
 
@@ -161,7 +179,7 @@ end
 -- The options' sizes and texts (ns.db), applied to every bar.
 local function applyLayout()
     local db = ns.db
-    frame:SetSize(db.width, db.barHeight * 2 + PADDING) -- the health and power bars
+    frame:SetSize(db.width, db.barHeight * 2 + PADDING) -- the health bar and the one under it
     for _, bar in ipairs({ target, health, power, mana }) do
         bar:SetSize(db.width, db.barHeight)
         setFont(bar.leftText, db.fontSize)
@@ -195,6 +213,31 @@ local function updateHealth()
     setHealthValues(health, "player")
 end
 
+-- The target's dragon, if any: a dungeon's boss is classified as an elite, the
+-- game tells it apart (as Blizzard's target frame does).
+local function targetDragon()
+    if read(UnitIsBossMob, "target") then return BOSS_DRAGON end
+    return DRAGONS[read(UnitClassification, "target")]
+end
+
+-- An elite, a boss or a rare: round, with Blizzard's dragon over it, which
+-- is drawn around a round portrait. The others: square, cropped closer to their face.
+-- ns.read: neither the classification nor being a boss is secret, per the game's docs.
+local function updatePortrait()
+    local dragon = targetDragon()
+    local atlas = dragon and read(C_Texture.GetAtlasInfo, dragon.atlas)
+    SetPortraitTexture(portrait.texture, "target", not atlas) -- round in the dragon
+    local crop = atlas and 0 or PORTRAIT_CROP
+    portrait.texture:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
+    portrait.border:SetShown(not atlas)
+    portrait.dragon:SetShown(atlas ~= nil)
+    if not atlas then return end
+    local scale = portrait:GetHeight() / BLIZZARD_PORTRAIT_SIZE
+    portrait.dragon:SetAtlas(dragon.atlas)
+    portrait.dragon:SetSize(atlas.width * scale, atlas.height * scale)
+    portrait.dragon:SetPoint("TOPRIGHT", portrait, "TOPRIGHT", dragon.x * scale, dragon.y * scale)
+end
+
 -- Whether the target is dead or tapped can change with its health: both are
 -- checked again on each update. ns.read: neither is secret, per the game's docs.
 local function updateTarget()
@@ -204,7 +247,7 @@ local function updateTarget()
     end
     target:Show()
     setHealthValues(target, "target")
-    SetPortraitTexture(portrait.texture, "target", true) -- square: no round mask
+    updatePortrait()
     local color = (read(UnitIsDead, "target") or read(UnitIsTapDenied, "target")) and GREY
         or REACTION_COLORS[read(UnitReaction, "target", "player")]
         or NEUTRAL_COLOR
@@ -250,10 +293,20 @@ local function updatePowerColor()
     power:SetStatusBarColor(color.r, color.g, color.b)
 end
 
--- The extra bars depend on the form.
+-- The extra bars depend on the form. In cat and bear forms, the mana bar takes
+-- the power bar's row, under Innervate's button, which can't move in combat:
+-- the power bar goes below it. Each bar is cleared before being anchored: never
+-- a loop between them.
 local function updateLayout()
     local _, powerToken = UnitPowerType("player")
-    mana:SetShown(ns.isDruid and powerToken ~= "MANA")
+    local showMana = ns.isDruid and powerToken ~= "MANA"
+    local second, third = power, mana
+    if showMana then second, third = mana, power end
+    second:ClearAllPoints()
+    second:SetPoint("TOP", health, "BOTTOM", 0, -PADDING)
+    third:ClearAllPoints()
+    third:SetPoint("TOP", second, "BOTTOM", 0, -PADDING)
+    mana:SetShown(showMana)
     combo:SetShown(powerToken == "ENERGY")
 end
 
@@ -262,8 +315,13 @@ end
 -- they cannot be combined to hide the bars all together. All bars stay shown
 -- while being placed or while a feature shows something on them (Clearcasting's
 -- color), and always when the options turn the hiding off.
+local function allShown()
+    return not idle or not ns.db.hideWhenIdle or unlocked or powerColorOverride ~= nil
+end
+
 local function updateVisibility()
-    if not idle or not ns.db.hideWhenIdle or unlocked or powerColorOverride then
+    if bars.onVisibilityChanged then bars.onVisibilityChanged() end -- SpellButtons.lua
+    if allShown() then
         health:SetAlpha(1)
         power:SetAlpha(1)
         mana:SetAlpha(1)
@@ -291,7 +349,9 @@ local function startIdleTimer()
 end
 
 local function onEvent(_, event, unit)
-    if unit == "target" then -- UNIT_HEALTH, UNIT_MAXHEALTH, UNIT_FACTION, UNIT_PORTRAIT_UPDATE
+    -- The target's: UNIT_HEALTH, UNIT_MAXHEALTH, UNIT_FACTION, UNIT_PORTRAIT_UPDATE,
+    -- UNIT_CLASSIFICATION_CHANGED.
+    if unit == "target" then
         updateTarget()
     elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         updateHealth()
@@ -320,10 +380,20 @@ end
 -- Used by Core.lua and the other features
 ---------------------------------------------------------------------------
 
--- bars.frame: the frame holding the health and power bars, which can be dragged
--- (the target's bar above it and the mana bar below it follow).
+-- bars.frame: the frame holding the health bar and the one under it (power, or
+-- mana in cat and bear forms), which can be dragged (the target's bar above it
+-- and the third bar below it follow).
+-- bars.target: the target's bar, hidden without a target.
 -- bars.addBorder(frame): the bars' thin black border, for what is shown next to them.
+-- bars.setFont(fontString, size): the bars' font, with its shadow.
+-- bars.allShown(): whether every bar shows, whatever its value: not hidden at
+-- rest. Always true in combat.
+-- bars.isUnlocked(): whether the bars can be dragged.
+-- bars.onVisibilityChanged: called when either of them may have changed.
 bars.addBorder = addBorder
+bars.setFont = setFont
+bars.allShown = allShown
+function bars.isUnlocked() return unlocked end
 
 function bars.place()
     local position = ns.db.position
@@ -343,6 +413,7 @@ end
 -- next fight, or from closing the options (bars.wake).
 function bars.applySettings()
     applyLayout()
+    updateTarget() -- the dragon's scale
     updateVisibility()
 end
 
@@ -369,6 +440,12 @@ function bars.diagnose()
     ns.print("power secrecy (0 never, 1 always, 2 depending on the situation): " .. table.concat(parts, ", "))
     local points = GetComboPoints("player", "target")
     ns.print("combo points on the target: " .. (isSecret(points) and "secret" or tostring(points)))
+    local dragon = targetDragon()
+    local atlas = dragon and read(C_Texture.GetAtlasInfo, dragon.atlas)
+    ns.print(("target: %s, boss: %s, dragon: %s"):format(tostring(read(UnitClassification, "target")),
+        tostring(read(UnitIsBossMob, "target")), not dragon and "none"
+        or atlas and ("%s %gx%g"):format(dragon.atlas, atlas.width, atlas.height)
+        or "MISSING from the game (" .. dragon.atlas .. ")"))
 
     -- What keeps all bars shown: each part must be "yes" for a bar at rest to hide.
     local function yesNo(value) return value and "yes" or "no" end
@@ -394,6 +471,7 @@ function bars.init()
     target = createBar()
     target:Hide()
     portrait = createPortrait()
+    bars.target = target
 
     health = createBar()
     health:SetPoint("TOP")
@@ -401,11 +479,9 @@ function bars.init()
     -- Blizzard's display's green
     health:SetStatusBarColor((PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR or CreateColor(0, 0.8, 0)):GetRGB())
 
-    power = createBar()
-    power:SetPoint("TOP", health, "BOTTOM", 0, -PADDING)
+    power = createBar() -- placed by updateLayout, like the mana bar
 
     mana = createBar()
-    mana:SetPoint("TOP", power, "BOTTOM", 0, -PADDING)
     mana:SetStatusBarColor(MANA_COLOR.r, MANA_COLOR.g, MANA_COLOR.b)
     mana:Hide()
 
@@ -433,6 +509,7 @@ function bars.init()
     frame:RegisterUnitEvent("UNIT_MAXHEALTH", "player", "target")
     frame:RegisterUnitEvent("UNIT_FACTION", "target") -- its reaction or tapped state changed
     frame:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "target") -- its look changed
+    frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target") -- became elite or rare, or no longer
     for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
         frame:RegisterUnitEvent(event, "player")
     end

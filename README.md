@@ -5,9 +5,9 @@
 An addon for **World of Warcraft: Forever** that helps in combat, with features by class (druids for now):
 
 - **health and power bars** under your character, in place of Blizzard's personal resource display, with a **mana bar** in cat and bear forms;
-- the **target's health** above them, colored by its reaction, with its portrait and your **combo points**;
+- the **target's health** above them, colored by its reaction, with its portrait (in Blizzard's dragon for an **elite**, a boss or a **rare**), its **debuffs and buffs**, and your **combo points**;
 - bars that **hide at rest** out of combat;
-- for druids, a **Clearcasting** (Omen of Clarity) alert, and **Barkskin** and **Innervate** buttons to cast them on yourself in one click.
+- for druids, a **Clearcasting** (Omen of Clarity) alert, and **Barkskin** and **Innervate** cast on yourself with a click on the health and mana bars.
 
 Current version: **1.0.0**. Available in English and French (used automatically on a French client). The settings are saved per character.
 
@@ -30,19 +30,21 @@ When updating, a `/reload` is enough if only `.lua` files changed. If `Instinct.
 
 ## What it shows
 
+In cat form:
+
 ```
 +------+
-|      | +----------------------------------+
-| face | | 25%          target         300 |    the target and its portrait
-|      | | ===== =====                      |    combo points (cat form)
+|      | +----------------------------------+ +--++--+  +--+
+| face | | 25%          target         300 | |De||De|  |Bu|  its debuffs, then buffs
+|      | | ===== =====                      | +--++--+  +--+  combo points (cat form)
 +------+ +----------------------------------+
 
-+----+   +----------------------------------+  +--+
-|    |   | 80%          health         800 |  |Bs|  Barkskin
-| CC |   +----------------------------------+  +--+
-|    |   |              energy         100 |  |In|  Innervate
-+----+   +----------------------------------+  +--+
-         | 60%           mana          600 |        mana (cat and bear forms)
++----+   +----------------------------------+
+|    |   | 80%          health         800 |  click: Barkskin
+| CC |   +----------------------------------+
+|    |   | 60%           mana          600 |  click: Innervate (gold border: ready, mana < 15%)
++----+   +----------------------------------+
+         |              energy         100 |  energy, or rage in bear form
          +----------------------------------+
 ```
 
@@ -50,11 +52,13 @@ When updating, a `/reload` is enough if only `.lua` files changed. If `Instinct.
 
 Two flat bars with a thin black border, which glide to their new value. The percentage is on the left, the value on the right, in Liberation Sans Bold (size 13 by default), with a thin shadow to stay readable on light colors.
 
-The power bar follows your form: mana (blue), energy (dark gold, darker than Blizzard's yellow) or rage. Like Blizzard's display, only mana shows a percentage. In cat and bear forms, a mana bar shows below (druids).
+The power bar follows your form: mana (blue), energy (dark gold, darker than Blizzard's yellow) or rage. Like Blizzard's display, only mana shows a percentage. In cat and bear forms (druids), a mana bar takes the power bar's place, under the health bar, and the energy or rage shows below it.
 
 ### The target
 
-Above the bars, set apart, a bar shows the target's health while you have one, 6 px higher than the others. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. This bar doesn't hide out of combat.
+Above the bars, set apart, a bar shows the target's health while you have one, 6 px higher than the others. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). This bar doesn't hide out of combat.
+
+Right of it, in a row of icons as high as the bar: the target's debuffs first, yours before the others' (or yours only, in the settings), then its buffs, 8 of each at most. Each icon shows the stacks, and the time left under it in small type ("57 m", "8 s"). A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
 
 ### Combo points
 
@@ -77,12 +81,16 @@ Each new proc makes the icon pulse and plays a sound (`/inst sound` turns it off
 
 ### Barkskin and Innervate (druids)
 
-Right of the bars, two icons cast a spell on yourself with a left click (the game leaves cat or bear form itself if the spell needs it):
+A left click on a bar casts a spell on yourself (the game leaves cat or bear form itself if the spell needs it), and the bar lights up under the mouse:
 
-- **Barkskin**, next to the health bar;
-- **Innervate**, next to the power bar: pale while your mana is at 15% or more, vivid below.
+- on the **health bar**, Barkskin;
+- on the **mana bar**, Innervate: the power bar in caster form, the mana bar in cat and bear forms, always the row under the health bar.
 
-An icon is grey while its spell is on cooldown, and only shows once you have learned the spell from the druid trainer (Innervate at level 40, Barkskin at level 44).
+Like the action bars, they cast on the press or on the release, as the game's "Cast on key down" option says. A bar casts its spell once you have learned it from the druid trainer (Innervate at level 40, Barkskin at level 44).
+
+While Innervate is ready (its cooldown is over) and your mana is under 15%, a **golden border** lines the mana bar: one click there casts it.
+
+These clicks are off while the bars are hidden at rest, so that nothing invisible catches your clicks under your character, and while they are unlocked to be moved. Right clicks go through the bars, to the camera and the world.
 
 ---
 
@@ -99,7 +107,7 @@ An icon is grey while its spell is on cooldown, and only shows once you have lea
 | `/inst reset` | Puts the bars back in their default place (out of combat) |
 | `/inst test` | Shows a fake Clearcasting proc for 15 s (druids) |
 | `/inst sound` | Turns the sound of the procs on or off (druids) |
-| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, why the bars stay shown; for druids, Omen of Clarity, Barkskin and Innervate. Then logs the procs in the chat, until `/inst diag` again |
+| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, the target's classification and its dragon, why the bars stay shown; for druids, Omen of Clarity, Barkskin and Innervate, whether a click casts on the press or the release, whether the clicks on the health and mana bars are on, and Innervate's border with its cooldown. Then logs the procs in the chat, until `/inst diag` again |
 
 When something doesn't work, paste the output of `/inst diag` in an issue: it isn't translated, so that the developer can read it.
 
@@ -118,10 +126,11 @@ In **Options > AddOns > Instinct**, or with `/inst` (out of combat):
 | Show the value | on | right of each bar |
 | Hide the full bars out of combat | on | see [Hiding at rest](#hiding-at-rest) |
 | Delay after combat | 30 s | 5 to 120 s |
+| Show only my debuffs | off | on the target; its buffs all show |
 
 They apply at once. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
 
-To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button on the health or power bar, like the rest of the interface. The target's and the mana bars follow. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset` puts them back in their default place.
+To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button on the health bar or the one under it, like the rest of the interface. The target's bar and the third bar follow. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset` puts them back in their default place.
 
 ---
 
@@ -138,13 +147,14 @@ If you disable Instinct, turn the option back on in Options > Combat, then the c
 WoW Forever runs on the Midnight client. The game hides some values from addons ("secret values"): an addon may pass them on, but neither compare them nor compute with them.
 
 - **Health and power** are always secret, even out of combat. They go as they are to the bars and their texts, which accept them: the bars work in combat too. To hide a full bar, the game itself turns its value into the bar's opacity, through a curve.
-- **Mana for Innervate**: likewise, the game turns the mana into the icon's opacity.
+- **Mana for Innervate's border**: likewise, the game turns the mana into the border's opacity. Whether Innervate is on cooldown is never secret.
 - **Combo points** can be secret too. Each segment is a small bar that the game fills itself from their number, without the addon reading it.
+- **The target's debuffs and buffs** are secret in combat: the addon can't read them. Blizzard's aura container, made for addons (`CustomAuraContainerTemplate`), reads them itself. The addon only builds each icon's parts (its border, the icon, the countdown's shade, the stacks, the time left) when the game creates it, and the game fills them. Afterwards, the game forbids the addon to touch them while auras are secret, so the icons follow the height of the target's bar through the container's scale.
 - **Clearcasting**: in combat, the game hides auras from addons. But spell costs stay visible, and Clearcasting makes the next spell free: the buff is up while Healing Touch costs nothing (Rejuvenation or Moonfire if Healing Touch isn't known). Costs change without an event of their own, so they are checked every 0.1 s. The time left starts from 15 s at the proc.
 
 ### Secure buttons in combat
 
-A button that casts a spell is a secure button: in combat, the game lets addons neither show, hide, move it nor stop it from being clicked, only change its opacity. So the icons are set up out of combat, and only Innervate's opacity follows the mana in combat. A spell learned in combat shows at the end of the fight; after a `/reload` in combat, the buttons come at the end of the fight.
+Clicking a bar to cast a spell goes through a secure button over it: in combat, the game lets addons neither show, hide, move nor resize it. So the clicks are set up out of combat: they turn on as combat starts (the game still allows it then), and only turn off out of combat. Innervate's border isn't a secure button: it follows the mana and the cooldown in combat too. A spell learned in combat is cast from its bar at the end of the fight; after a `/reload` in combat, the clicks come at the end of the fight.
 
 The buttons hang on the bars, so the game may refuse to move the bars in combat too: `/inst unlock`, `/inst lock`, `/inst reset` and dragging only work out of combat.
 
@@ -184,21 +194,22 @@ WoW-Forever-Instinct/
 │   │   └── frFR.lua          ← French translation
 │   ├── Core.lua              ← helpers, saved variables, /inst commands, Blizzard's display
 │   ├── Bars.lua              ← health, power, mana and target bars, combo points, hiding
+│   ├── TargetAuras.lua       ← the target's debuffs and buffs
 │   ├── Clearcasting.lua      ← Clearcasting alert (druids)
-│   ├── SpellButtons.lua      ← Barkskin and Innervate buttons (druids)
+│   ├── SpellButtons.lua      ← Barkskin and Innervate on a click on the bars (druids)
 │   └── Options.lua           ← settings panel
 └── tests/                    ← tests outside the game (simulated WoW API)
     ├── wowmock.lua
     └── test_instinct.lua
 ```
 
-The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command and the named frames (`InstinctResourceBars`, `InstinctClearcasting`, `InstinctBarkskin`, `InstinctInnervate`).
+The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctClearcasting`, `InstinctBarkskinOnHealth`, `InstinctInnervateOnMana`, `InstinctInnervateReady`).
 
 **A feature for another class**: a file of its own, like `Clearcasting.lua`, added to `Instinct.toc` and started in `Core.lua` for that class only (`ns.isDruid` for the druid's). It may add its information on the bars through `ns.bars` (see the end of `Bars.lua`).
 
 **Translations**: every displayed string is in `Locales/enUS.lua`. A translation is a file that only applies on its client language (`GetLocale()`) and replaces the strings it defines; missing strings stay in English. Add the file to `Instinct.toc` after `enUS.lua`. The output of `/inst diag` stays in English.
 
-**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, target (reactions, dead, tapped, portrait), combo points, secret values, hiding at rest (delay, combat, rage, Edit Mode, option), settings panel, moving the bars (Edit Mode, commands, dragging, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Barkskin and Innervate (secure buttons, opacity, cooldowns, spells learned, in combat, login in combat), other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
+**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, target (reactions, dead, tapped, portrait, dragon of elites and rares), the target's auras (Blizzard's aura container: groups, icons' parts, time left under them, size, new target, only yours), combo points, secret values, hiding at rest (delay, combat, rage, Edit Mode, option), settings panel, moving the bars (Edit Mode, commands, dragging, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Barkskin and Innervate on the bars (secure buttons, press or release, on and off with the bars, Innervate's border by mana and cooldown, spells learned, in combat, login in combat), other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
 
 Install Lua 5.1 with `sudo apt install lua5.1`, then run them from the repository root:
 
@@ -232,9 +243,13 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] Settings panel: each setting applies at once; the bars show again when it closes after a change.
 - [ ] Edit Mode: only Instinct's bars show, not Blizzard's block (after one `/reload` at most).
 - [ ] Liberation Sans Bold: the texts show in this font after a restart of the game.
-- [ ] Target's bar: reaction colors, grey when tapped by another player, portrait twice as high as the bar.
+- [ ] Target's bar: reaction colors, grey when tapped by another player, portrait twice as high as the bar; for an elite, a boss or a rare, round, Blizzard's dragon over it, centered on it, without covering the bar (`/inst diag` says if the game lacks the dragon).
 - [ ] Combo points: lit on the target's bar in cat form, in and out of combat.
-- [ ] Barkskin (22812) and Innervate (29166): the spell IDs of Classic, to check on WoW Forever; the buttons cast them on yourself, from cat or bear form; Innervate pale at 15% mana or more; grey on cooldown.
+- [ ] The target's debuffs and buffs: Blizzard's aura container fills the icons in and out of combat, with the time left readable under each icon, the stacks, the dispel type's border and the tooltip; they follow a new target and the height of the bar; "Show only my debuffs" keeps yours only.
+- [ ] Cat and bear forms: the mana bar under the health bar, the energy or rage below it, also when shifting in combat.
+- [ ] Barkskin on the health bar and Innervate on the mana bar: a left click casts them, in caster, cat and bear forms; lit under the mouse; right clicks still turn the camera; off while the bars are hidden at rest or unlocked.
+- [ ] Innervate's golden border: around the mana bar under 15% mana while Innervate is ready, gone on cooldown, in caster, cat and bear forms.
+- [ ] Barkskin (22812) and Innervate (29166): the spell IDs of Classic, to check on WoW Forever; cast on yourself with "Cast on key down" on or off, from cat or bear form.
 - [ ] Icon of the AddOns list: shows after a restart of the game.
 
 ---

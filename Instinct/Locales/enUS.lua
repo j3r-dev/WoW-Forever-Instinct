@@ -34,5 +34,7 @@ ns.L = {
     SECTION_HIDING = "Out of combat",
     OPTION_HIDE = "Hide the full bars out of combat",
     OPTION_HIDE_DELAY = "Delay after combat",
+    SECTION_TARGET = "Target",
+    OPTION_ONLY_MY_DEBUFFS = "Show only my debuffs",
     SECONDS = "%d s",
 }

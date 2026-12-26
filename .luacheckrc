@@ -14,10 +14,10 @@ files["Instinct/"] = {
         -- Game functions
         "CreateFrame", "GetTime", "GetLocale", "issecretvalue", "CopyTable", "InCombatLockdown",
         "GetCVarBool", "SetCVar", "PlaySound", "SetPortraitTexture", "IsPlayerSpell",
-        "UnitClass", "UnitExists", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
+        "UnitClass", "UnitClassification", "UnitExists", "UnitIsBossMob", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
         "UnitHealth", "UnitHealthMax", "UnitHealthPercent",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
-        "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_Timer",
+        "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_Texture", "C_Timer",
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
         "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry",
