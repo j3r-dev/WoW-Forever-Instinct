@@ -18,7 +18,8 @@
 -- before the restrictions), and the bars all show in combat. The border isn't
 -- secure: it follows in combat too. Mana is secret, so the game turns it into
 -- the border's opacity through a curve; whether a spell is on cooldown is never
--- secret.
+-- secret. But the game tells whether it is the global cooldown only during
+-- SPELL_UPDATE_COOLDOWN (nil otherwise): the border keeps what it said last.
 local _, ns = ...
 local read = ns.read
 
@@ -41,6 +42,7 @@ local INNERVATE = SPELLS[2]
 
 local buttons -- created out of combat, in the order of SPELLS
 local readyBorder -- around the mana's row while Innervate is ready
+local innervateReady = false -- off cooldown, as the game said last
 
 local function known(spell)
     return read(IsPlayerSpell, spell.id) == true
@@ -120,9 +122,16 @@ end
 
 -- Shown while Innervate is known and off cooldown (the global cooldown alone
 -- doesn't count), as opaque as the game says from the mana: only under 15%.
-local function updateReadyBorder()
+-- A cooldown on its end is seen at once; whether a cooldown is the global one
+-- only during SPELL_UPDATE_COOLDOWN.
+local function updateReadyBorder(event)
     local cooldown = read(C_Spell.GetSpellCooldown, INNERVATE.id)
-    readyBorder:SetShown(known(INNERVATE) and not (cooldown and cooldown.isActive and not cooldown.isOnGCD))
+    if not (cooldown and cooldown.isActive) then
+        innervateReady = true
+    elseif event == "SPELL_UPDATE_COOLDOWN" then
+        innervateReady = cooldown.isOnGCD == true
+    end
+    readyBorder:SetShown(known(INNERVATE) and innervateReady)
     readyBorder:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, LOW_MANA_SHOWN))
 end
 
@@ -141,7 +150,7 @@ end
 -- SPELL_UPDATE_COOLDOWN, UNIT_POWER_FREQUENT, UNIT_MAXPOWER: Innervate's border.
 local function onEvent(_, event, unit, powerToken)
     if unit == "player" and powerToken ~= "MANA" then return end -- another power
-    updateReadyBorder()
+    updateReadyBorder(event)
     if (event == "PLAYER_REGEN_ENABLED" or event == "SPELLS_CHANGED") and not InCombatLockdown() then
         if buttons then setUp() else create() end
     end
@@ -168,8 +177,7 @@ function spellButtons.diagnose()
     local cooldown = read(C_Spell.GetSpellCooldown, INNERVATE.id)
     ns.print("Innervate's border (under 15% mana): " .. (not known(INNERVATE) and "not known"
         or readyBorder:IsShown() and "ready" or "on cooldown")
-        .. (cooldown and (", cooldown active: %s, global: %s"):format(tostring(cooldown.isActive),
-            tostring(cooldown.isOnGCD)) or ", no cooldown info"))
+        .. (cooldown and (", cooldown active: %s"):format(tostring(cooldown.isActive)) or ", no cooldown info"))
 end
 
 function spellButtons.init()

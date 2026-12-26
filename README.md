@@ -56,7 +56,7 @@ The power bar follows your form: mana (blue), energy (dark gold, darker than Bli
 
 ### The target
 
-Above the bars, set apart, a bar shows the target's health while you have one, 6 px higher than the others. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). This bar doesn't hide out of combat.
+Above the bars, set apart, a bar shows the target's health while you have one, 6 px higher than the others. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). The bar doesn't catch the clicks: they still reach the world. This bar doesn't hide out of combat.
 
 Right of it, in a row of icons as high as the bar: the target's debuffs first, yours before the others' (or yours only, in the settings), then its buffs, 8 of each at most. Each icon shows the stacks, and the time left under it in small type ("57 m", "8 s"). A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
 
@@ -126,7 +126,7 @@ In **Options > AddOns > Instinct**, or with `/inst` (out of combat):
 | Show the value | on | right of each bar |
 | Hide the full bars out of combat | on | see [Hiding at rest](#hiding-at-rest) |
 | Delay after combat | 30 s | 5 to 120 s |
-| Show only my debuffs | off | on the target; its buffs all show |
+| Show only my debuffs | off | on the target, hides the debuffs you didn't put on it; its buffs all show |
 
 They apply at once. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
 
@@ -147,7 +147,7 @@ If you disable Instinct, turn the option back on in Options > Combat, then the c
 WoW Forever runs on the Midnight client. The game hides some values from addons ("secret values"): an addon may pass them on, but neither compare them nor compute with them.
 
 - **Health and power** are always secret, even out of combat. They go as they are to the bars and their texts, which accept them: the bars work in combat too. To hide a full bar, the game itself turns its value into the bar's opacity, through a curve.
-- **Mana for Innervate's border**: likewise, the game turns the mana into the border's opacity. Whether Innervate is on cooldown is never secret.
+- **Mana for Innervate's border**: likewise, the game turns the mana into the border's opacity. Whether Innervate is on cooldown is never secret. But the game only tells whether it is the global cooldown during the `SPELL_UPDATE_COOLDOWN` event: the border keeps what it said last, so a spell cast under 15% mana doesn't make it blink.
 - **Combo points** can be secret too. Each segment is a small bar that the game fills itself from their number, without the addon reading it.
 - **The target's debuffs and buffs** are secret in combat: the addon can't read them. Blizzard's aura container, made for addons (`CustomAuraContainerTemplate`), reads them itself. The addon only builds each icon's parts (its border, the icon, the countdown's shade, the stacks, the time left) when the game creates it, and the game fills them. Afterwards, the game forbids the addon to touch them while auras are secret, so the icons follow the height of the target's bar through the container's scale.
 - **Clearcasting**: in combat, the game hides auras from addons. But spell costs stay visible, and Clearcasting makes the next spell free: the buff is up while Healing Touch costs nothing (Rejuvenation or Moonfire if Healing Touch isn't known). Costs change without an event of their own, so they are checked every 0.1 s. The time left starts from 15 s at the proc.
@@ -209,7 +209,7 @@ The files share the addon table (`local ADDON_NAME, ns = ...`) and only create t
 
 **Translations**: every displayed string is in `Locales/enUS.lua`. A translation is a file that only applies on its client language (`GetLocale()`) and replaces the strings it defines; missing strings stay in English. Add the file to `Instinct.toc` after `enUS.lua`. The output of `/inst diag` stays in English.
 
-**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, target (reactions, dead, tapped, portrait, dragon of elites and rares), the target's auras (Blizzard's aura container: groups, icons' parts, time left under them, size, new target, only yours), combo points, secret values, hiding at rest (delay, combat, rage, Edit Mode, option), settings panel, moving the bars (Edit Mode, commands, dragging, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Barkskin and Innervate on the bars (secure buttons, press or release, on and off with the bars, Innervate's border by mana and cooldown, spells learned, in combat, login in combat), other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
+**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, target (reactions, dead, tapped, portrait, dragon of elites and rares, total under the mouse), the target's auras (Blizzard's aura container: groups, icons' parts, time left under them, size, new target, only yours), combo points, secret values, hiding at rest (delay, combat, rage, Edit Mode, option), settings panel, moving the bars (Edit Mode, commands, dragging, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Barkskin and Innervate on the bars (secure buttons, press or release, on and off with the bars, Innervate's border by mana and cooldown, spells learned, in combat, login in combat), other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
 
 Install Lua 5.1 with `sudo apt install lua5.1`, then run them from the repository root:
 
@@ -243,12 +243,12 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] Settings panel: each setting applies at once; the bars show again when it closes after a change.
 - [ ] Edit Mode: only Instinct's bars show, not Blizzard's block (after one `/reload` at most).
 - [ ] Liberation Sans Bold: the texts show in this font after a restart of the game.
-- [ ] Target's bar: reaction colors, grey when tapped by another player, portrait twice as high as the bar; for an elite, a boss or a rare, round, Blizzard's dragon over it, centered on it, without covering the bar (`/inst diag` says if the game lacks the dragon).
+- [ ] Target's bar: reaction colors, grey when tapped by another player, portrait twice as high as the bar; for an elite, a boss or a rare, round, Blizzard's dragon over it, centered on it, without covering the bar (`/inst diag` says if the game lacks the dragon); under the mouse, its health out of its total while it isn't full, and clicks through the bar still reach the world.
 - [ ] Combo points: lit on the target's bar in cat form, in and out of combat.
 - [ ] The target's debuffs and buffs: Blizzard's aura container fills the icons in and out of combat, with the time left readable under each icon, the stacks, the dispel type's border and the tooltip; they follow a new target and the height of the bar; "Show only my debuffs" keeps yours only.
 - [ ] Cat and bear forms: the mana bar under the health bar, the energy or rage below it, also when shifting in combat.
 - [ ] Barkskin on the health bar and Innervate on the mana bar: a left click casts them, in caster, cat and bear forms; lit under the mouse; right clicks still turn the camera; off while the bars are hidden at rest or unlocked.
-- [ ] Innervate's golden border: around the mana bar under 15% mana while Innervate is ready, gone on cooldown, in caster, cat and bear forms.
+- [ ] Innervate's golden border: around the mana bar under 15% mana while Innervate is ready, gone on cooldown, kept during the global cooldown of other spells, in caster, cat and bear forms.
 - [ ] Barkskin (22812) and Innervate (29166): the spell IDs of Classic, to check on WoW Forever; cast on yourself with "Cast on key down" on or off, from cat or bear form.
 - [ ] Icon of the AddOns list: shows after a restart of the game.
 

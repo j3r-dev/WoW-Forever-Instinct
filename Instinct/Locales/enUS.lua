@@ -36,5 +36,6 @@ ns.L = {
     OPTION_HIDE_DELAY = "Delay after combat",
     SECTION_TARGET = "Target",
     OPTION_ONLY_MY_DEBUFFS = "Show only my debuffs",
+    OPTION_ONLY_MY_DEBUFFS_TOOLTIP = "On the target, hides the debuffs you didn't put on it. Its buffs all still show.",
     SECONDS = "%d s",
 }

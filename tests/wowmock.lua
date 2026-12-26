@@ -259,9 +259,13 @@ function M.newWorld(opts)
             if not spell or spell.cost == nil then return {} end
             return { { type = 0, cost = W.secretCosts and M.secret(spell.cost) or spell.cost } }
         end,
+        -- Like the game: isOnGCD only during SPELL_UPDATE_COOLDOWN, nil otherwise.
         GetSpellCooldown = function(id)
             local spell = W.spells[id]
-            return spell and (spell.cooldown or { isActive = false, isOnGCD = false })
+            if not spell then return nil end
+            local cooldown = spell.cooldown or { isActive = false, isOnGCD = false }
+            local onGCD = W.firing == "SPELL_UPDATE_COOLDOWN" and cooldown.isOnGCD or nil
+            return { isActive = cooldown.isActive, isOnGCD = onGCD }
         end,
     }
     env.SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889 }
@@ -481,6 +485,7 @@ function M.newWorld(opts)
     end
     function Frame:GetFrameLevel() return self.level end
     function Frame:EnableMouse(enabled) if not blocked(self, "EnableMouse") then self.mouse = enabled end end
+    function Frame:SetMouseMotionEnabled(enabled) self.mouseMotion = enabled end
     function Frame:SetScript(name, fn) self.scripts[name] = fn end
     function Frame:GetScript(name) return self.scripts[name] end
     function Frame:HookScript(name, fn)
@@ -671,6 +676,8 @@ function M.newWorld(opts)
     function W.fire(event, ...)
         assert(KNOWN_EVENTS[event], "unknown event " .. event)
         local unitName = ...
+        local outer = W.firing
+        W.firing = event
         for _, frame in ipairs(W.frames) do
             local registration = frame.events[event]
             local wanted = registration == true
@@ -679,6 +686,7 @@ function M.newWorld(opts)
             end
             if wanted then W.call(frame.scripts.OnEvent, frame, event, ...) end
         end
+        W.firing = outer
     end
     -- Callbacks of Blizzard's EventRegistry ("EditMode.Enter"...).
     env.EventRegistry = {
@@ -728,8 +736,8 @@ function M.newWorld(opts)
             table.insert(category.initializers, initializer)
             return initializer
         end,
-        CreateCheckbox = function(category, setting)
-            local initializer = { kind = "checkbox", setting = setting }
+        CreateCheckbox = function(category, setting, tooltip)
+            local initializer = { kind = "checkbox", setting = setting, tooltip = tooltip }
             setting.initializer = initializer
             table.insert(category.initializers, initializer)
             return initializer
@@ -802,6 +810,11 @@ function M.newWorld(opts)
     function W.setComboPoints(points)
         W.player.comboPoints = points
         W.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    end
+    -- The mouse entering a frame, or leaving it, if it takes the mouse's motion.
+    function W.hover(frame, entering)
+        if not (frame.mouse or frame.mouseMotion) then return end
+        runScript(frame, entering and "OnEnter" or "OnLeave")
     end
     -- Dragging a frame with the mouse to a new place, if it takes the mouse.
     function W.drag(frame, point, x, y)

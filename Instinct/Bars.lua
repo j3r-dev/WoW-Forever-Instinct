@@ -4,7 +4,8 @@
 -- shadow.
 -- Above them, while there is a target: its health, colored by its reaction,
 -- and its portrait on the left to tell what it is, in Blizzard's dragon for an
--- elite, a boss or a rare.
+-- elite, a boss or a rare. Under the mouse, while it isn't full, its value
+-- gives way to its health out of its total ("1500/3000").
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
 -- a click casts Innervate (SpellButtons.lua), and the form's power (energy,
 -- rage) below it. While the power is energy (cat form), the combo points on the
@@ -68,6 +69,7 @@ local DRAGONS = {
 
 -- A bar's opacity from its percentage, evaluated by the game.
 local HIDE_WHEN_FULL = ns.createCurve({ { 0, 1 }, { 0.9999, 1 }, { 1, 0 } }) -- one point missing shows it
+local SHOW_WHEN_FULL = ns.createCurve({ { 0, 0 }, { 0.9999, 0 }, { 1, 1 } })
 local HIDE_WHEN_EMPTY = ns.createCurve({ { 0, 0 }, { 0.001, 1 }, { 1, 1 } }) -- rage, which empties out of combat
 
 local bars = {}
@@ -79,6 +81,7 @@ local powerColorOverride -- replaces the power type's color (set by Clearcasting
 local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
 local unlocked = false
+local targetHovered = false
 
 -- A black square one pixel larger than the frame on each side, under it: a thin
 -- black border, and black wherever nothing covers the frame.
@@ -187,6 +190,7 @@ local function applyLayout()
         bar.leftText:SetShown(db.showPercent)
         bar.rightText:SetShown(db.showValue)
     end
+    setFont(target.totalText, db.fontSize)
     local targetHeight = db.barHeight + TARGET_EXTRA_HEIGHT
     target:SetHeight(targetHeight)
     portrait:SetSize(targetHeight * PORTRAIT_SCALE, targetHeight * PORTRAIT_SCALE)
@@ -211,6 +215,21 @@ end
 
 local function updateHealth()
     setHealthValues(health, "player")
+end
+
+-- Hovered: the target's health out of its total, in place of its value while
+-- it isn't full. Health is secret: the game shows one text or the other
+-- through curves.
+local function updateTargetTotal()
+    local total = target.totalText
+    total:SetShown(targetHovered)
+    if not targetHovered then
+        target.rightText:SetAlpha(1)
+        return
+    end
+    total:SetText(("%d/%d"):format(UnitHealth("target"), UnitHealthMax("target")))
+    total:SetAlpha(UnitHealthPercent("target", false, HIDE_WHEN_FULL))
+    target.rightText:SetAlpha(UnitHealthPercent("target", false, SHOW_WHEN_FULL))
 end
 
 -- The target's dragon, if any: a dungeon's boss is classified as an elite, the
@@ -247,6 +266,7 @@ local function updateTarget()
     end
     target:Show()
     setHealthValues(target, "target")
+    updateTargetTotal()
     updatePortrait()
     local color = (read(UnitIsDead, "target") or read(UnitIsTapDenied, "target")) and GREY
         or REACTION_COLORS[read(UnitReaction, "target", "player")]
@@ -470,6 +490,17 @@ function bars.init()
 
     target = createBar()
     target:Hide()
+    target.totalText = createText(target.rightText:GetParent(), "RIGHT", -6)
+    target.totalText:Hide()
+    target:SetMouseMotionEnabled(true) -- hovered, without catching the clicks
+    target:SetScript("OnEnter", function()
+        targetHovered = true
+        updateTarget()
+    end)
+    target:SetScript("OnLeave", function()
+        targetHovered = false
+        updateTarget()
+    end)
     portrait = createPortrait()
     bars.target = target
 

@@ -10,7 +10,7 @@ First published version.
 
 - **Health and power bars** under your character: flat bars with a thin black border, the percentage on the left and the value on the right, in Liberation Sans Bold with a thin shadow.
 - The power bar follows your form: mana, energy (dark gold) or rage. In cat and bear forms, a **mana bar** takes its place, under the health bar, and the energy or rage shows below it (druids).
-- Above them, set apart: the **target's health**, colored by its reaction (red, gold or green, grey when it is dead or tapped by someone else), with its **portrait** on the left: for an **elite**, a boss or a **rare**, round, framed by the dragon of Blizzard's target frame, over it (gold, gold and winged for a boss, or silver and winged).
+- Above them, set apart: the **target's health**, colored by its reaction (red, gold or green, grey when it is dead or tapped by someone else), with its **portrait** on the left: for an **elite**, a boss or a **rare**, round, framed by the dragon of Blizzard's target frame, over it (gold, gold and winged for a boss, or silver and winged). Hover the bar to see its health out of its total (1500/3000) while it isn't full.
 - Right of the target's bar, its **debuffs and buffs**: debuffs first, yours before the others' (or yours only, in the settings), then buffs, 8 of each at most, with the stacks, and the time left under each icon. A debuff's border shows its dispel type. Hover an icon for its tooltip.
 - In cat form, your **combo points** on the target: red segments along the bottom of its bar, only those it has.
 - Out of combat for 30 seconds, each bar **hides while at rest**: full, or empty for rage.

@@ -204,6 +204,27 @@ rgb(tb.target.color, 0.8, 0.3, 0.22, "target: alive again, red")
 T.target.healthMax = 2400
 T.fire("UNIT_MAXHEALTH", "target")
 eq(tb.target.leftText.text, "25%", "target: max health follows")
+-- Under the mouse: its health out of its total while it isn't full.
+local total = tb.target.totalText or { font = {}, anchor = function() end }
+check(tb.target.mouseMotion and not tb.target.mouse, "target: hovered, without catching the clicks")
+check(not total.shown, "target total: hidden without the mouse")
+T.hover(tb.target, true)
+check(total.shown, "target total: shown under the mouse")
+eq(total.text, "600/2400", "target total: health out of total")
+eq(total.alpha .. " " .. tb.target.rightText.alpha, "1 0", "target total: in place of the value")
+eq(anchor(total, "RIGHT", {}), "RIGHT ? RIGHT -6 0", "target total: where the value is")
+eq(total.font[2], tb.target.rightText.font[2], "target total: the value's size")
+T.target.health = 900
+T.fire("UNIT_HEALTH", "target")
+eq(total.text, "900/2400", "target total: follows the health")
+T.target.health = 2400
+T.fire("UNIT_HEALTH", "target")
+eq(total.alpha .. " " .. tb.target.rightText.alpha, "0 1", "target total: the value alone when full")
+T.target.health = 600
+T.fire("UNIT_HEALTH", "target")
+T.hover(tb.target, false)
+check(not total.shown, "target total: hidden once the mouse leaves")
+eq(tb.target.rightText.alpha, 1, "target total: the value back")
 tb.portrait.texture.portrait = nil
 T.fire("UNIT_PORTRAIT_UPDATE", "target")
 eq(tb.portrait.texture.portrait, "target", "target: portrait updated when its look changes")
@@ -309,6 +330,10 @@ S.shift(3)
 S.setTarget({ health = 300, healthMax = 1200, reaction = 2 })
 S.setComboPoints(4)
 eq(sb.target.leftText.text, "25%", "secret: target percentage")
+S.hover(sb.target, true)
+eq(sb.target.totalText.text, "300/1200", "secret: target total through string.format")
+eq(sb.target.totalText.alpha .. " " .. sb.target.rightText.alpha, "1 0", "secret: target total through the game's curves")
+S.hover(sb.target, false)
 eq(comboPoints(sb), "oooo.", "secret: combo points lit by the game")
 S.advance(30)
 eq(alphas(sb), "1 0 1", "secret: full energy hides through the game's curve")
@@ -391,6 +416,8 @@ eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
 eq(O.settings.idleDelay.name, "Delay after combat", "options: delay's name")
 eq(O.settings.onlyMyDebuffs.name, "Show only my debuffs", "options: debuffs' name")
+eq(O.settings.onlyMyDebuffs.initializer.tooltip,
+    "On the target, hides the debuffs you didn't put on it. Its buffs all still show.", "options: debuffs' description")
 eq(O.settings.onlyMyDebuffs.default, false, "options: all debuffs by default")
 eq(O.settings.width.default, 260, "options: defaults")
 local function range(key)
@@ -532,7 +559,7 @@ contains(C.printed, "Healing Touch (5185) cost: 50 (0 while the buff is up)", "d
 contains(C.printed, "Barkskin (22812): known, on the health bar: active", "diag: Barkskin")
 contains(C.printed, "Innervate (29166): known, on the mana bar: active", "diag: Innervate")
 contains(C.printed, "bar clicks cast on the press", "diag: when a click casts")
-contains(C.printed, "Innervate's border (under 15% mana): ready, cooldown active: false, global: false",
+contains(C.printed, "Innervate's border (under 15% mana): ready, cooldown active: false",
     "diag: Innervate's border")
 C.slash("/inst diag")
 C.target = { health = 1000, healthMax = 1000, reaction = 2, classification = "elite" }
@@ -745,15 +772,25 @@ RB.setPower(0, 40)
 near(ready.alpha, 1, "ready border: follows the mana in combat, in cat form")
 RB.setPower(3, 20)
 near(ready.alpha, 1, "ready border: energy changes nothing")
-RB.spells[29166].cooldown = { isActive = true, isOnGCD = false }
-RB.fire("SPELL_UPDATE_COOLDOWN")
-check(not ready.shown, "ready border: hidden while Innervate is on cooldown, in combat too")
+-- The game tells whether it is the global cooldown only during SPELL_UPDATE_COOLDOWN.
 RB.spells[29166].cooldown = { isActive = true, isOnGCD = true }
 RB.fire("SPELL_UPDATE_COOLDOWN")
 check(ready.shown, "ready border: not hidden by the global cooldown alone")
+RB.setPower(0, 35)
+check(ready.shown, "ready border: still shown when mana changes during the global cooldown")
+RB.spells[29166].cooldown = { isActive = true, isOnGCD = false }
+RB.fire("SPELL_UPDATE_COOLDOWN")
+check(not ready.shown, "ready border: hidden while Innervate is on cooldown, in combat too")
+RB.setPower(0, 30)
+check(not ready.shown, "ready border: still hidden when mana changes during Innervate's cooldown")
+RB.spells[29166].cooldown = nil
+RB.setPower(0, 25)
+check(ready.shown, "ready border: back once Innervate is ready, seen on a change of mana")
+RB.spells[29166].cooldown = { isActive = true, isOnGCD = false }
+RB.fire("SPELL_UPDATE_COOLDOWN")
 RB.spells[29166].cooldown = nil
 RB.fire("SPELL_UPDATE_COOLDOWN")
-check(ready.shown, "ready border: back once Innervate is ready")
+check(ready.shown, "ready border: back once Innervate is ready, seen on SPELL_UPDATE_COOLDOWN")
 RB.settings.barHeight:SetValue(24)
 eq(ready.height, 30, "ready border: follows the bars' height, in combat too")
 RB.leaveCombat()
@@ -836,6 +873,8 @@ contains(F.printed, "|cffff7d0aInstinct|r : les barres d'Instinct remplacent cel
 eq(F.settings.width.name, "Largeur des barres", "frFR: options")
 eq(F.category.initializers[1].text, "Barres", "frFR: options' sections")
 eq(F.settings.onlyMyDebuffs.name, "N'afficher que mes altérations", "frFR: debuffs' option")
+eq(F.settings.onlyMyDebuffs.initializer.tooltip, "Masque sur la cible les altérations que vous n'avez pas posées. "
+    .. "Ses améliorations restent toutes affichées.", "frFR: debuffs' option's description")
 F.slash("/inst diag")
 contains(F.printed, "diagnostic activé (version " .. VERSION .. ")", "frFR: diag")
 clean(F, "frFR")

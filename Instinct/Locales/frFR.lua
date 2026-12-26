@@ -34,6 +34,7 @@ for key, text in pairs({
     OPTION_HIDE_DELAY = "Délai après le combat",
     SECTION_TARGET = "Cible",
     OPTION_ONLY_MY_DEBUFFS = "N'afficher que mes altérations",
+    OPTION_ONLY_MY_DEBUFFS_TOOLTIP = "Masque sur la cible les altérations que vous n'avez pas posées. Ses améliorations restent toutes affichées.",
     SECONDS = "%d s",
 }) do
     L[key] = text

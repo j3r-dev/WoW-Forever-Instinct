@@ -29,8 +29,9 @@ local function addSlider(key, name, minValue, maxValue, step, format)
     return Settings.CreateSlider(category, register(key, name, Settings.VarType.Number), sliderOptions)
 end
 
-local function addCheckbox(key, name, apply)
-    return Settings.CreateCheckbox(category, register(key, name, Settings.VarType.Boolean, apply))
+-- tooltip: a description, under the mouse (default: none).
+local function addCheckbox(key, name, apply, tooltip)
+    return Settings.CreateCheckbox(category, register(key, name, Settings.VarType.Boolean, apply), tooltip)
 end
 
 function options.open()
@@ -55,7 +56,8 @@ function options.init()
     delay:SetParentInitializer(hide, function() return ns.db.hideWhenIdle end) -- greyed out when off
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_TARGET))
-    addCheckbox("onlyMyDebuffs", L.OPTION_ONLY_MY_DEBUFFS, function() ns.targetAuras.applySettings() end)
+    addCheckbox("onlyMyDebuffs", L.OPTION_ONLY_MY_DEBUFFS, function() ns.targetAuras.applySettings() end,
+        L.OPTION_ONLY_MY_DEBUFFS_TOOLTIP)
 
     Settings.RegisterAddOnCategory(category)
 
