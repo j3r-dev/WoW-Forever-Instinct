@@ -8,7 +8,7 @@ for key, text in pairs({
     PREFIX = "|cffff7d0aInstinct|r : ",
 
     USAGE = "commandes : /inst (options), /inst unlock (déplacer les barres, ou le mode Édition), /inst lock, "
-        .. "/inst reset (remettre les barres à leur place), /inst test (simuler un proc d'Idées claires), "
+        .. "/inst reset (remettre les barres à leur place), /inst test (simuler les procs d'Idées claires et d'Éclipse), "
         .. "/inst sound (son activé ou non), /inst diag (diagnostic)",
     DRUID_ONLY = "cette commande est réservée aux druides.",
     BLIZZARD_BARS_OFF = "les barres d'Instinct remplacent celles de Blizzard : « %s » a été désactivé (Options > Combat).",

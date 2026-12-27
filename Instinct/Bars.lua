@@ -3,9 +3,11 @@
 -- left, the value on the right, in Liberation Sans Bold (Fonts/) with a thin
 -- shadow.
 -- Above them, while there is a target: its health, colored by its reaction,
--- and its portrait on the left to tell what it is, in Blizzard's dragon for an
--- elite, a boss or a rare. Under the mouse, while it isn't full, its value
--- gives way to its health out of its total ("1500/3000").
+-- on a wider bar centered over theirs, with its level, colored by difficulty,
+-- and its name just above it on the left, and its portrait on the left to tell
+-- what it is, in Blizzard's dragon for an elite, a boss or a rare. Under the
+-- mouse, while it isn't full, its value gives way to its health out of its
+-- total ("1500/3000").
 -- Under 30% health, a red outline lines the health bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
 -- a click casts Innervate (SpellButtons.lua), and the form's power (energy,
@@ -28,6 +30,10 @@ local isSecret, read = ns.isSecret, ns.read
 local PADDING = 8 -- between two bars: their colored outlines (3 px out of each) stay apart
 local TARGET_GAP = 12 -- between the target's bar and the player's: set apart from them
 local TARGET_EXTRA_HEIGHT = 6 -- the target's bar is a little higher than the others
+local TARGET_WIDTH_SCALE = 1.3 -- and wider: told apart at a glance
+local NAME_GAP = 5 -- between the target's bar and its level and name, above it
+local TEXT_INSET = 6 -- from a bar's sides to its texts; the target's name too, in line with its percentage
+local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- a level that can't be attacked, gold as Blizzard's
 local ICON_GAP = 8 -- between a bar and an icon left of it, like a proc's (Procs.lua)
 local PORTRAIT_CROP = 0.1 -- of each edge of the target's portrait: closer to its face
 local PORTRAIT_SCALE = 2 -- the target's portrait is twice as high as its bar: easier to read
@@ -154,8 +160,8 @@ local function createBar()
     local texts = CreateFrame("Frame", nil, bar)
     texts:SetAllPoints()
     texts:SetFrameLevel(bar:GetFrameLevel() + TEXT_LEVEL)
-    bar.leftText = createText(texts, "LEFT", 6)
-    bar.rightText = createText(texts, "RIGHT", -6)
+    bar.leftText = createText(texts, "LEFT", TEXT_INSET)
+    bar.rightText = createText(texts, "RIGHT", -TEXT_INSET)
     return bar
 end
 
@@ -206,6 +212,19 @@ local function createComboPoints()
     return row
 end
 
+-- Like Edit Mode's frames: a blue veil over the frame, texts included, while
+-- the bars can be moved.
+local function createVeil(parent)
+    local veil = CreateFrame("Frame", nil, parent)
+    veil:SetAllPoints()
+    veil:SetFrameLevel(parent:GetFrameLevel() + 2 * TEXT_LEVEL)
+    local texture = veil:CreateTexture(nil, "OVERLAY")
+    texture:SetAllPoints()
+    texture:SetColorTexture(HIGHLIGHT_COLOR.r, HIGHLIGHT_COLOR.g, HIGHLIGHT_COLOR.b, HIGHLIGHT_COLOR.a)
+    veil:Hide()
+    return veil
+end
+
 -- The options' sizes and texts (ns.db), applied to every bar.
 local function applyLayout()
     local db = ns.db
@@ -218,10 +237,12 @@ local function applyLayout()
         bar.rightText:SetShown(db.showValue)
     end
     setFont(target.totalText, db.fontSize)
-    local targetHeight = db.barHeight + TARGET_EXTRA_HEIGHT
-    target:SetHeight(targetHeight)
+    local targetWidth, targetHeight = db.width * TARGET_WIDTH_SCALE, db.barHeight + TARGET_EXTRA_HEIGHT
+    target:SetSize(targetWidth, targetHeight)
+    setFont(target.nameText, db.fontSize)
+    target.nameText:SetWidth(targetWidth - 2 * TEXT_INSET)
     portrait:SetSize(targetHeight * PORTRAIT_SCALE, targetHeight * PORTRAIT_SCALE)
-    local width = (db.width - 2 * COMBO_INSET - (MAX_COMBO_POINTS - 1) * COMBO_SPACING) / MAX_COMBO_POINTS
+    local width = (targetWidth - 2 * COMBO_INSET - (MAX_COMBO_POINTS - 1) * COMBO_SPACING) / MAX_COMBO_POINTS
     for i = 1, MAX_COMBO_POINTS do -- the red point inside, its border around it
         combo[i].outline:SetSize(width + 2, COMBO_HEIGHT + 2)
         combo[i].outline:SetPoint("LEFT", (i - 1) * (width + COMBO_SPACING) - 1, 0)
@@ -260,6 +281,23 @@ local function updateTargetTotal()
     target.rightText:SetAlpha(UnitHealthPercent("target", false, SHOW_WHEN_FULL))
 end
 
+-- Its level, colored by how hard it is for the player as Blizzard's target
+-- frame colors it (gold when it can't be attacked), "??" when too high, then
+-- its name, cut short when too long. The name can be secret: string.format and
+-- the text accept it. ns.read: neither the level nor the difficulty is secret,
+-- per the game's docs.
+local function updateTargetName()
+    local level = read(UnitEffectiveLevel, "target")
+    local color = LEVEL_COLOR
+    if read(UnitCanAttack, "player", "target") then
+        local difficulty = C_PlayerInfo and read(C_PlayerInfo.GetContentDifficultyCreatureForPlayer, "target")
+        color = difficulty and read(GetDifficultyColor, difficulty) or LEVEL_COLOR
+    end
+    local function hex(value) return math.floor(value * 255 + 0.5) end
+    target.nameText:SetText(("|cff%02x%02x%02x%s|r %s"):format(hex(color.r), hex(color.g), hex(color.b),
+        level and level > 0 and level or "??", UnitName("target")))
+end
+
 -- The target's dragon, if any: a dungeon's boss is classified as an elite, the
 -- game tells it apart (as Blizzard's target frame does).
 local function targetDragon()
@@ -294,6 +332,7 @@ local function updateTarget()
     end
     target:Show()
     setHealthValues(target, "target")
+    updateTargetName()
     updateTargetTotal()
     updatePortrait()
     local color = (read(UnitIsDead, "target") or read(UnitIsTapDenied, "target")) and GREY
@@ -410,8 +449,9 @@ end
 
 local function onEvent(_, event, unit)
     -- The target's: UNIT_HEALTH, UNIT_MAXHEALTH, UNIT_FACTION, UNIT_PORTRAIT_UPDATE,
-    -- UNIT_CLASSIFICATION_CHANGED.
-    if unit == "target" then
+    -- UNIT_CLASSIFICATION_CHANGED, UNIT_NAME_UPDATE, UNIT_LEVEL; the player's
+    -- level too, for the target's difficulty.
+    if unit == "target" or event == "UNIT_LEVEL" then
         updateTarget()
     elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         updateHealth()
@@ -441,8 +481,9 @@ end
 ---------------------------------------------------------------------------
 
 -- bars.frame: the frame holding the health bar and the one under it (power, or
--- mana in cat and bear forms), which can be dragged (the target's bar above it
--- and the third bar below it follow).
+-- mana in cat and bear forms), which moves when unlocked, dragged from these
+-- bars or the target's (the target's bar above it and the third bar below it
+-- follow).
 -- bars.target: the target's bar, hidden without a target.
 -- bars.addBorder(frame): the bars' thin black border, for what is shown next to them.
 -- bars.setFont(fontString, size): the bars' font, with its shadow.
@@ -465,11 +506,15 @@ function bars.place()
     frame:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
 end
 
--- /inst unlock and Edit Mode: the bars can be dragged, highlighted, and stay shown.
+-- /inst unlock and Edit Mode: the bars can be dragged, from the target's bar
+-- too, highlighted, and stay shown. Locked, the target's bar lets the clicks
+-- through again, but still knows when it is hovered.
 function bars.setUnlocked(value)
     unlocked = value
     frame:EnableMouse(value)
+    target:SetMouseClickEnabled(value)
     highlight:SetShown(value)
+    target.highlight:SetShown(value)
     updateVisibility()
 end
 
@@ -530,22 +575,32 @@ function bars.init()
     frame = CreateFrame("Frame", "InstinctResourceBars", UIParent)
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        if not InCombatLockdown() then self:StartMoving() end -- the spell buttons hang on the bars
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relativePoint, x, y = self:GetPoint()
+    -- Dragged from the health bar, the one under it or the target's bar.
+    local function startMoving()
+        if not InCombatLockdown() then frame:StartMoving() end -- the spell buttons hang on the bars
+    end
+    local function stopMoving()
+        frame:StopMovingOrSizing()
+        local point, _, relativePoint, x, y = frame:GetPoint()
         ns.db.position = { point = point, relativePoint = relativePoint, x = x, y = y }
-    end)
+    end
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", startMoving)
+    frame:SetScript("OnDragStop", stopMoving)
     bars.frame = frame
 
     target = createBar()
     target:Hide()
-    target.totalText = createText(target.rightText:GetParent(), "RIGHT", -6)
+    target.totalText = createText(target.rightText:GetParent(), "RIGHT", -TEXT_INSET)
     target.totalText:Hide()
-    target:SetMouseMotionEnabled(true) -- hovered, without catching the clicks
+    target.nameText = target.leftText:GetParent():CreateFontString(nil, "OVERLAY")
+    target.nameText:SetPoint("BOTTOMLEFT", target, "TOPLEFT", TEXT_INSET, NAME_GAP) -- on the portrait's side
+    target.nameText:SetJustifyH("LEFT")
+    target.nameText:SetWordWrap(false) -- one line, cut short within the bar's texts
+    target:SetMouseMotionEnabled(true) -- hovered, without catching the clicks, but when unlocked
+    target:RegisterForDrag("LeftButton")
+    target:SetScript("OnDragStart", startMoving)
+    target:SetScript("OnDragStop", stopMoving)
     target:SetScript("OnEnter", function()
         targetHovered = true
         updateTarget()
@@ -576,14 +631,8 @@ function bars.init()
     combo = createComboPoints()
     combo:Hide()
 
-    -- Like Edit Mode's frames: a blue veil over everything, texts included.
-    highlight = CreateFrame("Frame", nil, frame)
-    highlight:SetAllPoints()
-    highlight:SetFrameLevel(frame:GetFrameLevel() + 2 * TEXT_LEVEL)
-    local veil = highlight:CreateTexture(nil, "OVERLAY")
-    veil:SetAllPoints()
-    veil:SetColorTexture(HIGHLIGHT_COLOR.r, HIGHLIGHT_COLOR.g, HIGHLIGHT_COLOR.b, HIGHLIGHT_COLOR.a)
-    highlight:Hide()
+    highlight = createVeil(frame)
+    target.highlight = createVeil(target)
 
     applyLayout()
     bars.place()
@@ -598,6 +647,8 @@ function bars.init()
     frame:RegisterUnitEvent("UNIT_FACTION", "target") -- its reaction or tapped state changed
     frame:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "target") -- its look changed
     frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target") -- became elite or rare, or no longer
+    frame:RegisterUnitEvent("UNIT_NAME_UPDATE", "target")
+    frame:RegisterUnitEvent("UNIT_LEVEL", "player", "target") -- the target's difficulty
     for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
         frame:RegisterUnitEvent(event, "player")
     end

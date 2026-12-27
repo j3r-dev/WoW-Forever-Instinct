@@ -7,7 +7,8 @@ ns.L = {
     PREFIX = "|cffff7d0aInstinct|r: ",
 
     USAGE = "commands: /inst (options), /inst unlock (move the bars, or use Edit Mode), /inst lock, "
-        .. "/inst reset (bars back to their place), /inst test (fake Clearcasting proc), /inst sound (sound on or off), "
+        .. "/inst reset (bars back to their place), /inst test (fake Clearcasting and Eclipse procs), "
+        .. "/inst sound (sound on or off), "
         .. "/inst diag (diagnostics)",
     DRUID_ONLY = "this command is for druids.",
     -- %s: the name of Blizzard's option, as the game writes it

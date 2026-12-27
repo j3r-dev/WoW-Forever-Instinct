@@ -14,7 +14,7 @@ local KNOWN_EVENTS = {
     PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_TARGET_CHANGED = true,
     COMBO_TARGET_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
     UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true, UNIT_PORTRAIT_UPDATE = true,
-    UNIT_CLASSIFICATION_CHANGED = true,
+    UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true,
     UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
     SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true,
 }
@@ -124,8 +124,11 @@ function M.newWorld(opts)
         power = { [0] = 600, [1] = 0, [3] = 100 },
         powerMax = { [0] = 1000, [1] = 100, [3] = 100 },
         comboPoints = 0,
+        name = "Me", level = 40,
     }
-    W.target = nil -- { health, healthMax, reaction, dead, tapDenied }
+    -- { health, healthMax, reaction, dead, tapDenied, name, level, difficulty
+    -- (Enum.RelativeContentDifficulty, Fair by default), canAttack (else by its reaction) }
+    W.target = nil
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
     -- Spells: known or not, cost (Clearcasting's probe), cooldown.
     W.spells = {
@@ -174,7 +177,6 @@ function M.newWorld(opts)
         return { Cancel = function() timer.cancelled = true end }
     end
     env.C_Timer = {
-        After = function(delay, fn) addTimer(delay, fn) end,
         NewTimer = function(delay, fn) return addTimer(delay, fn) end,
         NewTicker = function(interval, fn) return addTimer(interval, fn, interval) end,
     }
@@ -217,6 +219,28 @@ function M.newWorld(opts)
         assert(other == "player")
         return unit(name) and unit(name).reaction
     end
+    -- The name is secret while the game restricts the unit's identity: here, with the other secrets.
+    env.UnitName = function(name) return hide(unit(name) and (unit(name).name or "Wolf")) end
+    env.UnitEffectiveLevel = function(name) return unit(name) and (unit(name).level or 10) or 0 end
+    env.UnitCanAttack = function(name, other)
+        assert(name == "player" and other == "target")
+        local u = unit(other)
+        if not u then return false end
+        if u.canAttack ~= nil then return u.canAttack end
+        return (u.reaction or 4) <= 4 -- hostile or neutral
+    end
+    env.C_PlayerInfo = {
+        GetContentDifficultyCreatureForPlayer = function(name)
+            assert(name == "target")
+            return W.target and W.target.difficulty or 2
+        end,
+    }
+    -- Blizzard's QuestDifficultyColors, by Enum.RelativeContentDifficulty.
+    local DIFFICULTY_COLORS = {
+        [0] = { r = 0.5, g = 0.5, b = 0.5 }, [1] = { r = 0.25, g = 0.75, b = 0.25 }, [2] = { r = 1, g = 0.82, b = 0 },
+        [3] = { r = 1, g = 0.5, b = 0.25 }, [4] = { r = 1, g = 0.1, b = 0.1 },
+    }
+    env.GetDifficultyColor = function(difficulty) return DIFFICULTY_COLORS[difficulty] or DIFFICULTY_COLORS[2] end
     env.UnitHealth = function(name) return hide(unit(name) and unit(name).health or 0) end
     env.UnitHealthMax = function(name) return hide(unit(name) and unit(name).healthMax or 0) end
     -- Curves: given, the game evaluates the percentage (0 to 1) through it.
@@ -356,6 +380,7 @@ function M.newWorld(opts)
         EditModeAccountSetting = { ShowPersonalResourceDisplay = PRD_SETTING },
         CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3,
                                                    CustomAsset = 4 },
+        RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 },
     }
     env.PowerBarColor = {
         MANA = { r = 0, g = 0, b = 1 }, RAGE = { r = 1, g = 0, b = 0 }, ENERGY = { r = 1, g = 1, b = 0 },
@@ -366,18 +391,14 @@ function M.newWorld(opts)
         return { r = r, g = g, b = b, a = a, GetRGB = function(self) return self.r, self.g, self.b end }
     end
 
-    -- Curves: linear between their points, flat beyond them. The game evaluates
-    -- them for secret values; Evaluate, the addons' way, refuses them.
+    -- Curves: linear between their points, or in steps, flat beyond them. The
+    -- game evaluates them (value), secret values included.
     local Curve = {}
     Curve.__index = Curve
     function Curve:SetType(curveType) self.curveType = curveType end
     function Curve:AddPoint(x, y)
         self.points[#self.points + 1] = { x, y }
         table.sort(self.points, function(a, b) return a[1] < b[1] end)
-    end
-    function Curve:Evaluate(x)
-        assert(not isSecret(x), "Evaluate: secret value")
-        return self:value(x)
     end
     function Curve:value(x)
         local p = self.points
@@ -427,7 +448,8 @@ function M.newWorld(opts)
     -- moving it.
     local PROTECTED = {
         Show = true, Hide = true, SetPoint = true, ClearAllPoints = true, SetAllPoints = true,
-        SetSize = true, SetWidth = true, SetHeight = true, EnableMouse = true, SetAttribute = true,
+        SetSize = true, SetWidth = true, SetHeight = true, EnableMouse = true, SetMouseClickEnabled = true,
+        SetAttribute = true,
         RegisterForClicks = true, SetFrameLevel = true, SetPassThroughButtons = true,
     }
     local MOVES = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, StartMoving = true }
@@ -464,7 +486,6 @@ function M.newWorld(opts)
     function Region:IsShown() return self.shown end
     function Region:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
     function Region:SetAlpha(alpha) self.alpha = M.reveal(alpha) end
-    function Region:GetAlpha() return self.alpha end
     -- SetPoint(point [, relativeTo [, relativePoint]] [, x, y]), stored as
     -- { point, relativeTo, relativePoint, x, y }. The same point is replaced.
     function Region:SetPoint(point, a, b, c, d)
@@ -500,7 +521,6 @@ function M.newWorld(opts)
     function Region:SetSize(width, height) if not blocked(self, "SetSize") then self:resize(width, height) end end
     function Region:SetWidth(width) if not blocked(self, "SetWidth") then self:resize(width, self.height) end end
     function Region:SetHeight(height) if not blocked(self, "SetHeight") then self:resize(self.width, height) end end
-    function Region:GetWidth() return self.width end
     function Region:GetHeight() return self.height end
 
     local Texture = setmetatable({}, { __index = Region })
@@ -527,7 +547,8 @@ function M.newWorld(opts)
         self.textSecret = isSecret(text)
         self.text = M.reveal(text)
     end
-    function FontString:GetText() return self.text end
+    function FontString:SetWordWrap(wrap) self.wordWrap = wrap end
+    function FontString:SetJustifyH(justify) self.justifyH = justify end
 
     local Frame = setmetatable({}, { __index = Region })
     Frame.__index = Frame
@@ -550,8 +571,10 @@ function M.newWorld(opts)
     function Frame:GetFrameLevel() return self.level end
     function Frame:EnableMouse(enabled) if not blocked(self, "EnableMouse") then self.mouse = enabled end end
     function Frame:SetMouseMotionEnabled(enabled) self.mouseMotion = enabled end
+    function Frame:SetMouseClickEnabled(enabled)
+        if not blocked(self, "SetMouseClickEnabled") then self.mouseClick = enabled end
+    end
     function Frame:SetScript(name, fn) self.scripts[name] = fn end
-    function Frame:GetScript(name) return self.scripts[name] end
     function Frame:HookScript(name, fn)
         self.hooks[name] = self.hooks[name] or {}
         table.insert(self.hooks[name], fn)
@@ -591,13 +614,10 @@ function M.newWorld(opts)
     StatusBar.__index = StatusBar
     function StatusBar:SetStatusBarTexture(path) self.barTexture = path end
     function StatusBar:SetStatusBarColor(r, g, b) self.color = { r, g, b } end
-    function StatusBar:GetStatusBarColor() return unpack(self.color) end
     function StatusBar:SetMinMaxValues(min, max) self.min, self.max = M.reveal(min), M.reveal(max) end
-    function StatusBar:GetMinMaxValues() return self.min, self.max end
     function StatusBar:SetValue(value, interpolation)
         self.value, self.interpolation = M.reveal(value), interpolation
     end
-    function StatusBar:GetValue() return self.value end
 
     local Button = setmetatable({}, { __index = Frame })
     Button.__index = Button
@@ -896,11 +916,14 @@ function M.newWorld(opts)
         if not (frame.mouse or frame.mouseMotion or frame.objectType == "Button") then return end -- buttons take it
         runScript(frame, entering and "OnEnter" or "OnLeave")
     end
-    -- Dragging a frame with the mouse to a new place, if it takes the mouse.
+    -- Dragging a frame with the mouse, if it takes the clicks: the frame its
+    -- script started moving (itself or another one) goes to a new place.
     function W.drag(frame, point, x, y)
-        if not frame.mouse then return end
+        if not (frame.mouse or frame.mouseClick) then return end
         runScript(frame, "OnDragStart", "LeftButton")
-        if frame.moving then frame.points = { { point, W.UIParent, point, x, y } } end
+        for _, moved in ipairs(W.frames) do
+            if moved.moving then moved.points = { { point, W.UIParent, point, x, y } } end
+        end
         runScript(frame, "OnDragStop")
     end
 
@@ -911,7 +934,7 @@ function M.newWorld(opts)
         local frame = env.InstinctResourceBars
         local c = frame.children
         return { frame = frame, target = c[1], health = c[2], power = c[3], mana = c[4], highlight = c[5],
-                 portrait = c[1].children[2], combo = c[1].children[3] }
+                 portrait = c[1].children[2], combo = c[1].children[3], targetHighlight = c[1].children[4] }
     end
 
     return W

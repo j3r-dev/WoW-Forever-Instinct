@@ -5,7 +5,8 @@
 --   Locales/*.lua     strings of the addon's UI (ns.L)
 --   Core.lua          helpers, saved variables (per character), /inst commands
 --   Bars.lua          health, power and mana bars, combo points, in place of
---                     Blizzard's personal resource display; the target's health
+--                     Blizzard's personal resource display; the target's health,
+--                     level and name
 --   TargetAuras.lua   the target's debuffs and buffs, right of its bar
 --   Procs.lua         proc alerts on the bars: icon, power bar's color, sound
 --   Clearcasting.lua  Clearcasting proc alert on the bars (druids)

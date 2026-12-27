@@ -10,12 +10,12 @@ First published version.
 
 - **Health and power bars** under your character: flat bars with a thin black border, the percentage on the left and the value on the right, in Liberation Sans Bold with a thin shadow. Under 30% health, a **red border** lines the health bar.
 - The power bar follows your form: mana, energy (dark gold) or rage. In cat and bear forms, a **mana bar** takes its place, under the health bar, and the energy or rage shows below it (druids).
-- Above them, set apart: the **target's health**, colored by its reaction (red, gold or green, grey when it is dead or tapped by someone else), with its **portrait** on the left: for an **elite**, a boss or a **rare**, round, framed by the dragon of Blizzard's target frame, over it (gold, gold and winged for a boss, or silver and winged). Hover the bar to see its health out of its total (1500/3000) while it isn't full.
+- Above them, set apart: the **target's health**, on a wider bar centered over them, colored by its reaction (red, gold or green, grey when it is dead or tapped by someone else). Just above it on the left, its **level**, colored by difficulty as on Blizzard's target frame, then its **name**. On its left, its **portrait**: for an **elite**, a boss or a **rare**, round, framed by the dragon of Blizzard's target frame, over it (gold, gold and winged for a boss, or silver and winged). Hover the bar to see its health out of its total (1500/3000) while it isn't full.
 - Right of the target's bar, its **debuffs and buffs**: debuffs first, yours before the others' (or yours only, in the settings), then buffs, 8 of each at most, with the stacks, and the time left under each icon, yellow in its last 10 seconds, red in its last 5. A debuff's border shows its dispel type. Hover an icon for its tooltip.
 - In cat form, your **combo points** on the target: red segments along the bottom of its bar, only those it has, all gold at 5.
 - Out of combat for 30 seconds, each bar **hides while at rest**: full, or empty for rage.
 - **Settings** in Options > AddOns > Instinct: width, height, text size, percentage and value, hiding and its delay, only your debuffs on the target.
-- **Move the bars** in Blizzard's Edit Mode, or with `/inst unlock`. Blizzard's own display is turned off, in its option and in Edit Mode.
+- **Move the bars** in Blizzard's Edit Mode, or with `/inst unlock`, by dragging any of them, the target's bar too. Blizzard's own display is turned off, in its option and in Edit Mode.
 
 ### Druids
 

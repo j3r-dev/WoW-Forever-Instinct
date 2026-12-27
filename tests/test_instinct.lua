@@ -214,7 +214,39 @@ eq(tb.target.leftText.text, "25%", "target: percentage")
 eq(tb.target.rightText.text, "300", "target: value")
 rgb(tb.target.color, 0.8, 0.3, 0.22, "target: hostile, red")
 eq(anchor(tb.target, "BOTTOM", tnames), "BOTTOM health TOP 0 12", "target: 12 px above the health bar")
-eq(size(tb.target), "260x24", "target: 6 px higher than the other bars")
+eq(size(tb.target), "338x24", "target: wider than the other bars (x1.3), centered over them, 6 px higher")
+-- Just above it, on the left: its level, colored by its difficulty as Blizzard's target frame colors it, then its name.
+local nameText = tb.target.nameText or { font = {}, anchor = function() end }
+eq(nameText.text, "|cffffd10010|r Wolf", "target name: its level, a fair fight in yellow, then its name")
+eq(anchor(nameText, "BOTTOMLEFT", tnames), "BOTTOMLEFT target TOPLEFT 6 5",
+    "target name: just above the bar, portrait side, in line with its percentage")
+eq(nameText.justifyH, "LEFT", "target name: aligned left")
+eq(nameText.width, 338 - 12, "target name: within the bar's texts")
+eq(nameText.wordWrap, false, "target name: on one line, cut short when too long")
+eq(nameText.font[2], tb.target.rightText.font[2], "target name: the bar's text size")
+for _, case in ipairs({ { 0, "808080", "trivial, grey" }, { 1, "40bf40", "easy, green" },
+                        { 3, "ff8040", "difficult, orange" }, { 4, "ff1a1a", "impossible, red" } }) do
+    T.target.difficulty = case[1]
+    T.fire("UNIT_LEVEL", "target")
+    eq(nameText.text, "|cff" .. case[2] .. "10|r Wolf", "target level: " .. case[3])
+end
+T.target.level = -1
+T.fire("UNIT_LEVEL", "target")
+eq(nameText.text, "|cffff1a1a??|r Wolf", "target level: ?? when too high to tell")
+T.target.level, T.target.difficulty = 10, 2
+T.player.level = 41
+T.target.difficulty = 1
+T.fire("UNIT_LEVEL", "player")
+eq(nameText.text, "|cff40bf4010|r Wolf", "target level: its difficulty follows the player's level")
+T.target.reaction = 5
+T.fire("UNIT_FACTION", "target")
+eq(nameText.text, "|cffffd10010|r Wolf", "target level: gold when it can't be attacked, like Blizzard's")
+T.target.reaction, T.target.difficulty = 2, 2
+T.target.name = "Old Wolf"
+T.fire("UNIT_NAME_UPDATE", "target")
+eq(nameText.text, "|cffffd10010|r Old Wolf", "target name: follows its name")
+T.target.name = nil
+T.fire("UNIT_NAME_UPDATE", "target")
 eq(tb.portrait.texture.portrait, "target", "portrait: the target's")
 eq(tb.portrait.texture.masked, false, "portrait: square, without the round mask")
 eq(table.concat(tb.portrait.texture.texCoord or {}, " "), "0.1 0.9 0.1 0.9", "portrait: closer to its face")
@@ -244,7 +276,7 @@ T.fire("UNIT_MAXHEALTH", "target")
 eq(tb.target.leftText.text, "25%", "target: max health follows")
 -- Under the mouse: its health out of its total while it isn't full.
 local total = tb.target.totalText or { font = {}, anchor = function() end }
-check(tb.target.mouseMotion and not tb.target.mouse, "target: hovered, without catching the clicks")
+check(tb.target.mouseMotion and not tb.target.mouse and not tb.target.mouseClick, "target: hovered, without catching the clicks")
 check(not total.shown, "target total: hidden without the mouse")
 T.hover(tb.target, true)
 check(total.shown, "target total: shown under the mouse")
@@ -346,9 +378,9 @@ for i = 1, 5 do
 end
 rgb(tb.combo[1].color, 1, 0.1, 0.1, "combo: bright red")
 rgb(tb.combo[1].outline.color, 0, 0, 0, "combo: black border")
-near(tb.combo[1].outline.width, (260 - 2 - 4 * 4) / 5 + 2, "combo: width of a point and its border")
+near(tb.combo[1].outline.width, (338 - 2 - 4 * 4) / 5 + 2, "combo: width of a point and its border")
 eq(tb.combo[1].outline.height, 6, "combo: 4 px high, with its border")
-near(tb.combo[3].outline:anchor("LEFT")[4], 2 * ((260 - 2 - 16) / 5 + 4) - 1, "combo: place of the third point")
+near(tb.combo[3].outline:anchor("LEFT")[4], 2 * ((338 - 2 - 16) / 5 + 4) - 1, "combo: place of the third point")
 eq(anchor(tb.combo, "BOTTOMLEFT", tnames), "BOTTOMLEFT target BOTTOMLEFT 1 1", "combo: along the bottom of the target's bar")
 T.setComboPoints(4)
 eq(goldPoints(tb), ".....", "combo: no gold at 4 points")
@@ -379,6 +411,8 @@ S.shift(3)
 S.setTarget({ health = 300, healthMax = 1200, reaction = 2 })
 S.setComboPoints(4)
 eq(sb.target.leftText.text, "25%", "secret: target percentage")
+eq(sb.target.nameText.text, "|cffffd10010|r Wolf", "secret: target name through string.format")
+check(sb.target.nameText.textSecret, "secret: the target's name stays secret")
 S.hover(sb.target, true)
 eq(sb.target.totalText.text, "300/1200", "secret: target total through string.format")
 eq(sb.target.totalText.alpha .. " " .. sb.target.rightText.alpha, "1 0", "secret: target total through the game's curves")
@@ -490,8 +524,9 @@ O.env.InstinctDB.hideWhenIdle = true
 O.settings.width:SetValue(300)
 eq(ob.health.width, 300, "options: width applied at once")
 eq(ob.frame.width, 300, "options: the frame follows")
-eq(ob.target.width, 300, "options: the target's bar follows")
-near(ob.combo[1].outline.width, (300 - 2 - 16) / 5 + 2, "options: combo points follow")
+eq(ob.target.width, 390, "options: the target's bar follows, still wider")
+eq(ob.target.nameText.width, 390 - 12, "options: the target's name follows")
+near(ob.combo[1].outline.width, (390 - 2 - 16) / 5 + 2, "options: combo points follow")
 O.settings.barHeight:SetValue(24)
 eq(ob.health.height, 24, "options: height applied at once")
 eq(ob.frame.height, 56, "options: the frame follows the height")
@@ -503,6 +538,7 @@ eq(O.env.InstinctBarkskinOnHealth.height .. " " .. O.env.InstinctInnervateOnMana
 O.settings.fontSize:SetValue(15)
 eq(select(2, ob.power.rightText:GetFont()), 15, "options: text size applied at once")
 eq(select(2, ob.target.leftText:GetFont()), 15, "options: text size of the target's bar")
+eq(select(2, ob.target.nameText:GetFont()), 15, "options: text size of the target's name")
 O.settings.showPercent:SetValue(false)
 check(not ob.health.leftText.shown and ob.health.rightText.shown, "options: percentage hidden")
 O.settings.showValue:SetValue(false)
@@ -549,8 +585,23 @@ D.drag(db.frame, "TOPLEFT", 100, -50)
 local position = D.env.InstinctDB.position
 eq(("%s %s %g %g"):format(position.point, position.relativePoint, position.x, position.y), "TOPLEFT TOPLEFT 100 -50",
     "drag: new place saved")
+-- From the target's bar too: it moves them all, highlighted with them.
+D.setTarget({ health = 500, healthMax = 1000, reaction = 2 })
+check(db.targetHighlight.shown and db.targetHighlight.parent == db.target, "unlock: the target's bar highlighted too")
+check(db.target.mouseClick and db.target.dragButton == "LeftButton", "unlock: the target's bar takes the clicks, to drag")
+D.drag(db.target, "TOPLEFT", 40, -30)
+position = D.env.InstinctDB.position
+eq(("%s %s %g %g"):format(position.point, position.relativePoint, position.x, position.y), "TOPLEFT TOPLEFT 40 -30",
+    "drag from the target's bar: new place saved")
+eq(anchor(db.frame, "TOPLEFT", { [D.UIParent] = "UIParent" }), "TOPLEFT UIParent TOPLEFT 40 -30",
+    "drag from the target's bar: the bars moved")
+check(not db.target.moving and not db.frame.moving, "drag from the target's bar: dropped")
 D.slash("/inst lock")
 check(not db.highlight.shown and not db.frame.mouse, "lock: no highlight, no mouse")
+check(not db.targetHighlight.shown and not db.target.mouseClick, "lock: the target's bar lets the clicks through again")
+check(db.target.mouseMotion, "lock: the target's bar still hovered (its total)")
+D.drag(db.target, "TOPLEFT", 0, 0)
+eq(D.env.InstinctDB.position.x, 40, "lock: no dragging from the target's bar")
 D.slash("/inst reset")
 position = D.env.InstinctDB.position
 eq(("%s %g %g"):format(position.point, position.x, position.y), "CENTER 0 -120", "reset: default place saved")
@@ -572,6 +623,8 @@ D.slash("/inst unlock")
 D.enterCombat()
 D.drag(db.frame, "CENTER", 300, 300)
 eq(D.env.InstinctDB.position.x, 10, "combat: dragging refused")
+D.drag(db.target, "CENTER", 300, 300)
+eq(D.env.InstinctDB.position.x, 10, "combat: dragging from the target's bar refused")
 D.slash("/inst lock")
 check(db.highlight.shown, "combat: lock refused")
 D.slash("/inst reset")
@@ -580,6 +633,7 @@ D.leaveCombat()
 D.slash("/inst lock")
 D.trigger("EditMode.Enter")
 check(db.highlight.shown and db.frame.mouse, "Edit Mode: bars unlocked")
+check(db.targetHighlight.shown and db.target.mouseClick, "Edit Mode: the target's bar too")
 D.trigger("EditMode.Exit")
 check(not db.highlight.shown and not db.frame.mouse, "Edit Mode closed: bars locked")
 clean(D, "moving")
