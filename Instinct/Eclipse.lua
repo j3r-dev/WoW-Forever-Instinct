@@ -1,9 +1,10 @@
 -- Eclipse ("Éclipse"), the Balance talent of WoW Forever: each Wrath
 -- ("Colère") gives charges (4 at most, for 15 s) that shorten the next
 -- Starfires ("Feu stellaire") by 0.17, 0.33 or 0.5 s, by rank. While a charge
--- is up, Starfire's icon shows left of the bars and the power bar turns violet
--- (Procs.lua): time for Starfire. Each new proc makes the icon pulse and plays
--- a sound, another one than Clearcasting's.
+-- is up, Starfire's icon shows left of the bars and the mana turns violet
+-- (Procs.lua): time for Starfire. In cat and bear forms, that's the mana bar,
+-- never energy nor rage. Each new proc makes the icon pulse and plays a sound,
+-- another one than Clearcasting's.
 --
 -- In combat, the game hides auras from addons, but not cast times, like
 -- Clearcasting's costs: a charge is up while Starfire is quicker than usual.
@@ -24,7 +25,7 @@ local ECLIPSE_BUFF = 408255 -- the charges, per the Warcraft Wiki (its Forever s
 local DURATION = 15 -- seconds, the charges' duration
 local SETTLED = DURATION + 1 -- out of combat for this long: no charge left
 local MARGIN = 100 -- ms: a charge takes 170 ms off at least (rank 1)
-local POWER_COLOR = { r = 0.7, g = 0.45, b = 1 } -- violet power bar while a charge is up
+local POWER_COLOR = { r = 0.7, g = 0.45, b = 1 } -- violet mana while a charge is up
 local DEFAULT_ICON = "Interface\\Icons\\Spell_Arcane_StarFire" -- Starfire's icon
 local SOUND = "ALARM_CLOCK_WARNING_2"
 local ICON_SIZE = 44 -- the icon's default size (Procs.lua): as high as two 18 px bars and the 8 px between them
@@ -156,7 +157,7 @@ end
 
 function eclipse.init()
     icon = ns.procs.createIcon("InstinctEclipse", read(C_Spell.GetSpellTexture, STARFIRE) or DEFAULT_ICON,
-        POWER_COLOR, SOUND)
+        POWER_COLOR, SOUND, true)
     addCharges()
     C_Timer.NewTicker(0.1, update)
 end

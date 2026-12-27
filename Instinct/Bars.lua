@@ -85,8 +85,7 @@ ns.bars = bars
 
 local frame, target, portrait, health, power, mana, highlight
 local combo -- the combo points' row, on the target's bar
-local powerColorOverride -- replaces the power type's color: the latest proc's (Procs.lua)
-local powerColorOverrides = {} -- { source, color } of each proc up, the latest last
+local powerColorOverrides = {} -- { source, color, manaOnly } of each proc up (Procs.lua), the latest last
 local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
 local unlocked = false
@@ -332,15 +331,26 @@ local function updatePower()
     if powerToken == "ENERGY" then updateComboPoints() end
 end
 
+-- Each bar takes the latest proc's color: the power bar any proc's, but a
+-- mana-only one's only while it shows mana; in cat and bear forms, the mana
+-- bar the mana-only ones'.
 local function updatePowerColor()
     local powerType, powerToken, altR, altG, altB = UnitPowerType("player")
-    local color = powerColorOverride
-        or (powerToken == "MANA" and MANA_COLOR)
+    local isMana = powerToken == "MANA"
+    local powerOverride, manaOverride
+    for _, override in ipairs(powerColorOverrides) do
+        if isMana or not override.manaOnly then powerOverride = override.color end
+        if override.manaOnly then manaOverride = override.color end
+    end
+    local color = powerOverride
+        or (isMana and MANA_COLOR)
         or (powerToken == "ENERGY" and ENERGY_COLOR)
         or PowerBarColor[powerToken]
         or (altR and { r = altR, g = altG, b = altB })
         or PowerBarColor[powerType]
     power:SetStatusBarColor(color.r, color.g, color.b)
+    color = manaOverride or MANA_COLOR
+    mana:SetStatusBarColor(color.r, color.g, color.b)
 end
 
 -- The extra bars depend on the form. In cat and bear forms, the mana bar takes
@@ -366,7 +376,7 @@ end
 -- while being placed or while a feature shows something on them (a proc's
 -- color), and always when the options turn the hiding off.
 local function allShown()
-    return not idle or not ns.db.hideWhenIdle or unlocked or powerColorOverride ~= nil
+    return not idle or not ns.db.hideWhenIdle or unlocked or #powerColorOverrides > 0
 end
 
 local function updateVisibility()
@@ -478,19 +488,18 @@ function bars.wake()
 end
 
 -- A color for the power bar instead of its power type's one, from a source (a
--- proc); nil takes the source's color away. With several sources, the latest
--- one's color shows; without any, the power type's. While one is set, the bars
--- stay shown.
-function bars.setPowerColorOverride(source, color)
+-- proc); nil takes the source's color away. manaOnly: for the bar showing mana
+-- only, never energy nor rage (the power bar, or the mana bar in cat and bear
+-- forms). With several sources, the latest one's color shows; without any, the
+-- power type's. While one is set, the bars stay shown.
+function bars.setPowerColorOverride(source, color, manaOnly)
     for i, override in ipairs(powerColorOverrides) do
         if override.source == source then
             table.remove(powerColorOverrides, i)
             break
         end
     end
-    if color then table.insert(powerColorOverrides, { source = source, color = color }) end
-    local latest = powerColorOverrides[#powerColorOverrides]
-    powerColorOverride = latest and latest.color
+    if color then table.insert(powerColorOverrides, { source = source, color = color, manaOnly = manaOnly }) end
     updatePowerColor()
     updateVisibility()
 end
@@ -514,7 +523,7 @@ function bars.diagnose()
     -- What keeps all bars shown: each part must be "yes" for a bar at rest to hide.
     local function yesNo(value) return value and "yes" or "no" end
     ns.print(("hiding: on: %s, %d s out of combat: %s, locked: %s, no proc: %s"):format(
-        yesNo(ns.db.hideWhenIdle), ns.db.idleDelay, yesNo(idle), yesNo(not unlocked), yesNo(not powerColorOverride)))
+        yesNo(ns.db.hideWhenIdle), ns.db.idleDelay, yesNo(idle), yesNo(not unlocked), yesNo(#powerColorOverrides == 0)))
 end
 
 function bars.init()
@@ -561,8 +570,7 @@ function bars.init()
 
     power = createBar() -- placed by updateLayout, like the mana bar
 
-    mana = createBar()
-    mana:SetStatusBarColor(MANA_COLOR.r, MANA_COLOR.g, MANA_COLOR.b)
+    mana = createBar() -- colored by updatePowerColor
     mana:Hide()
 
     combo = createComboPoints()

@@ -807,6 +807,21 @@ eq(table.concat(E.sounds, " "), "12867", "proc: its own sound")
 eq(alphas(eb), "1 1 1", "proc: the bars show, even at rest")
 E.advance(1)
 eq(eclipseIcon.pulse.plays .. " " .. #E.sounds, "1 1", "proc: no new pulse nor sound while charges stay")
+-- In cat and bear forms, the mana bar turns violet, never energy nor rage.
+E.shift(3)
+rgb(eb.power.color, 0.8, 0.65, 0, "cat: energy keeps its color")
+rgb(eb.mana.color, 0.7, 0.45, 1, "cat: the mana bar violet")
+E.spells[5185].cost = 0
+E.advance(0.1)
+rgb(eb.power.color, 0.45, 0.85, 1, "cat: Clearcasting still on energy")
+rgb(eb.mana.color, 0.7, 0.45, 1, "cat: Eclipse still on the mana bar")
+E.spells[5185].cost = 50
+E.advance(0.1)
+E.shift(1)
+rgb(eb.power.color, 1, 0, 0, "bear: rage keeps its color")
+rgb(eb.mana.color, 0.7, 0.45, 1, "bear: the mana bar violet")
+E.shift(0)
+rgb(eb.power.color, 0.7, 0.45, 1, "caster: the power bar violet again")
 -- With Clearcasting too: its icon next to the bars, Eclipse's left of it, the latest one's color.
 E.spells[5185].cost = 0
 E.advance(0.1)
@@ -821,6 +836,7 @@ E.spells[2912].castTime = 3500
 E.advance(0.1)
 check(not eclipseIcon.shown, "Eclipse gone: icon hidden")
 rgb(eb.power.color, 0.1, 0.25, 1, "Eclipse gone: mana color back")
+rgb(eb.mana.color, 0.1, 0.25, 1, "Eclipse gone: the mana bar's color back too")
 -- The usual gap: the one out of combat, once the charges have run out (talents, ranks).
 E.leaveCombat()
 E.spells[2912].castTime = 3000 -- a talent: Starfire quicker for good
