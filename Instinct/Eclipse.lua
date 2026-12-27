@@ -4,7 +4,7 @@
 -- is up, Starfire's icon shows left of the bars and the mana turns violet
 -- (Procs.lua): time for Starfire. In cat and bear forms, that's the mana bar,
 -- never energy nor rage. Each new proc makes the icon pulse and plays a sound,
--- another one than Clearcasting's.
+-- another one than Clearcasting's. The options can turn the alert off.
 --
 -- In combat, the game hides auras from addons, but not cast times, like
 -- Clearcasting's costs: a charge is up while Starfire is quicker than usual.
@@ -72,7 +72,7 @@ local function update()
     if gap and (settled or not usualGap) then usualGap = gap end -- talents, ranks, curses change it
 
     local charged = gap ~= nil and gap < usualGap - MARGIN
-    local now = charged or GetTime() < testUntil
+    local now = ns.db.eclipse and (charged or GetTime() < testUntil)
     if now and not active then
         log(charged and "Eclipse" or "Eclipse test")
         ns.procs.show(icon)
@@ -149,9 +149,9 @@ end
 function eclipse.diagnose()
     local starfire, wrath = castTime(STARFIRE), castTime(WRATH)
     local function ms(value) return value and value .. " ms" or "not known" end
-    ns.print(("Eclipse: Starfire (%d) %s, Wrath (%d) %s, usual gap %s, Starfire quicker: %s"):format(
+    ns.print(("Eclipse: Starfire (%d) %s, Wrath (%d) %s, usual gap %s, Starfire quicker: %s, alert: %s"):format(
         STARFIRE, ms(starfire), WRATH, ms(wrath), usualGap and usualGap .. " ms" or "not measured yet",
-        active and "yes" or "no"))
+        active and "yes" or "no", ns.db.eclipse and "on" or "OFF in the options"))
     diagnoseBuff()
 end
 

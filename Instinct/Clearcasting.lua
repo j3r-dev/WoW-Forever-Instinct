@@ -1,7 +1,8 @@
 -- Clearcasting ("Idées claires"), the buff that Omen of Clarity ("Augure de
 -- clarté") procs, shown on the resource bars (Procs.lua): while it is up, the
 -- power bar turns light blue and an icon left of the bars shows the remaining
--- time. Each new proc makes the icon pulse and plays a sound.
+-- time. Each new proc makes the icon pulse and plays a sound. The options can
+-- turn the alert off.
 --
 -- In combat, the game hides auras from addons and the combat log is closed to
 -- them. But spell costs are never secret, and the buff makes the next spell
@@ -56,7 +57,7 @@ local function update()
         log(("%s cost: %s"):format(tostring(read(C_Spell.GetSpellName, probe)), tostring(cost)))
         lastCost = cost
     end
-    local now = cost == 0 or GetTime() < testUntil
+    local now = ns.db.clearcasting and (cost == 0 or GetTime() < testUntil)
 
     if now and not active then
         log(cost == 0 and "proc" or "test")
@@ -83,8 +84,9 @@ function clearcasting.diagnose()
     local known = read(C_SpellBook.IsSpellKnown, OMEN_OF_CLARITY)
     ns.print(("%s (%d): %s"):format(tostring(read(C_Spell.GetSpellName, OMEN_OF_CLARITY)), OMEN_OF_CLARITY,
         known == true and "learned" or known == false and "NOT LEARNED (druid trainer, level 20)" or "unknown"))
-    ns.print(("%s (%d) cost: %s (0 while the buff is up)"):format(tostring(read(C_Spell.GetSpellName, probe)),
-        probe, tostring(probeCost())))
+    ns.print(("%s (%d) cost: %s (0 while the buff is up), alert: %s"):format(
+        tostring(read(C_Spell.GetSpellName, probe)), probe, tostring(probeCost()),
+        ns.db.clearcasting and "on" or "OFF in the options"))
 end
 
 function clearcasting.init()

@@ -4,6 +4,7 @@
 ## Notes: Health, power and mana bars under the character, the target's health, level and name, with its debuffs, buffs and combo points, and for druids Clearcasting (Omen of Clarity) and Eclipse alerts, and Barkskin and Innervate with a click on the health and mana bars.
 ## Notes-frFR: Barres de vie, de ressource et de mana sous le personnage, vie, niveau et nom de la cible avec ses altérations, ses buffs et les points de combo, et pour les druides les alertes d'Idées claires (Augure de clarté) et d'Éclipse, et Écorce et Innervation d'un clic sur les barres de vie et de mana.
 ## IconTexture: Interface\AddOns\Instinct\Icon
+## AddonCompartmentFunc: Instinct_OnAddonCompartmentClick
 ## Version: 1.0.0
 ## X-License: MIT
 ## SavedVariablesPerCharacter: InstinctDB

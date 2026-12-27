@@ -549,6 +549,7 @@ function M.newWorld(opts)
     end
     function FontString:SetWordWrap(wrap) self.wordWrap = wrap end
     function FontString:SetJustifyH(justify) self.justifyH = justify end
+    function FontString:SetTextColor(r, g, b) self.textColor = { r, g, b } end
 
     local Frame = setmetatable({}, { __index = Region })
     Frame.__index = Frame
@@ -596,6 +597,8 @@ function M.newWorld(opts)
     Animation.__index = Animation
     function Animation:SetScaleFrom(x, y) self.from = { x, y } end
     function Animation:SetScaleTo(x, y) self.to = { x, y } end
+    function Animation:SetFromAlpha(alpha) self.fromAlpha = alpha end
+    function Animation:SetToAlpha(alpha) self.toAlpha = alpha end
     function Animation:SetDuration(duration) self.duration = duration end
     function Animation:SetOrder(order) self.order = order end
     local AnimationGroup = {}
@@ -606,8 +609,10 @@ function M.newWorld(opts)
         return animation
     end
     function AnimationGroup:Play() self.plays = self.plays + 1 end
-    function Frame.CreateAnimationGroup()
-        return setmetatable({ plays = 0, animations = {} }, AnimationGroup)
+    function AnimationGroup:Stop() self.stops = self.stops + 1 end
+    function AnimationGroup:SetLooping(looping) self.looping = looping end
+    function Frame:CreateAnimationGroup()
+        return setmetatable({ parent = self, plays = 0, stops = 0, animations = {} }, AnimationGroup)
     end
 
     local StatusBar = setmetatable({}, { __index = Frame })
@@ -699,6 +704,14 @@ function M.newWorld(opts)
     function AuraButton:SetApplicationCount(text, options) bind(self, text, "FontString", "count", options) end
     function AuraButton:SetDurationText(text, options) bind(self, text, "FontString", "duration", options) end
     function AuraButton:AddDispelTypeTexture(texture, options) bind(self, texture, "Texture", "dispel", options) end
+    -- Played by the game as an aura shows on the icon, stopped as it goes: its
+    -- own animation group (its animations play on their group's frame).
+    function AuraButton:AddAuraShownAnimation(group)
+        assert(getmetatable(group) == AnimationGroup, "AddAuraShownAnimation: expected an AnimationGroup")
+        assert(group.parent == self or isDescendant(group.parent, self),
+            "AddAuraShownAnimation: must be the aura button's or a descendant's")
+        self.shownAnimations[#self.shownAnimations + 1] = group
+    end
 
     local AuraContainer = setmetatable({}, { __index = Frame })
     AuraContainer.__index = AuraContainer
@@ -717,6 +730,7 @@ function M.newWorld(opts)
         for _ = 1, AURA_BATCH do
             local button = newFrame("AuraButton", nil, self, "CustomAuraButtonTemplate")
             button.shown, button.bound, button.boundOptions = false, {}, {} -- until an aura is assigned
+            button.shownAnimations = {}
             W.call(group.options.initializeFrame, button)
             group.frames[#group.frames + 1] = button
         end
@@ -734,6 +748,7 @@ function M.newWorld(opts)
             "includeSpellIDs must be a table or nil")
         local button = newFrame("AuraButton", nil, self, "CustomAuraButtonTemplate")
         button.shown, button.bound, button.boundOptions = false, {}, {} -- until an aura is assigned
+        button.shownAnimations = {}
         W.call(options.initializeFrame, button)
         self.slots[key] = { key = key, filter = filterString, options = options, frame = button }
         return button
@@ -829,8 +844,8 @@ function M.newWorld(opts)
             function options:SetLabelFormatter(labelType, fn) self.formatters[labelType] = fn end
             return options
         end,
-        CreateSlider = function(category, setting, options)
-            local initializer = { kind = "slider", setting = setting, options = options }
+        CreateSlider = function(category, setting, options, tooltip)
+            local initializer = { kind = "slider", setting = setting, options = options, tooltip = tooltip }
             function initializer:SetParentInitializer(parent, modifier) self.parent, self.modifier = parent, modifier end
             setting.initializer = initializer
             table.insert(category.initializers, initializer)
@@ -915,6 +930,16 @@ function M.newWorld(opts)
     function W.hover(frame, entering)
         if not (frame.mouse or frame.mouseMotion or frame.objectType == "Button") then return end -- buttons take it
         runScript(frame, entering and "OnEnter" or "OnLeave")
+    end
+    -- The game giving an aura to an icon of an aura container (true), or taking
+    -- it away (false): it shows the icon and plays its animations, or hides it
+    -- and stops them, as Blizzard's CustomAuraButton does.
+    function W.setAura(button, up)
+        local wasShown = button.shown
+        button.shown = up
+        for _, group in ipairs(button.shownAnimations) do
+            if up and not wasShown then group:Play() elseif not up then group:Stop() end
+        end
     end
     -- Dragging a frame with the mouse, if it takes the clicks: the frame its
     -- script started moving (itself or another one) goes to a new place.

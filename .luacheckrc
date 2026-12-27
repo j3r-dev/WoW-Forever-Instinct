@@ -9,6 +9,7 @@ files["Instinct/"] = {
     globals = {
         "InstinctDB",                                         -- saved variables (Instinct.toc)
         "SLASH_INSTINCT1", "SLASH_INSTINCT2", "SlashCmdList", -- the /inst command
+        "Instinct_OnAddonCompartmentClick",                   -- the minimap's addons menu (Instinct.toc)
     },
     read_globals = {
         -- Game functions

@@ -21,15 +21,22 @@ local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y 
 
 -- Saved settings and their default values (the options' Defaults button too).
 ns.DEFAULTS = {
-    sound = true,
     width = 260,
     barHeight = 18,
     fontSize = 13,
     showPercent = true,
     showValue = true,
+    lowHealth = 30, -- % of health under which a red border lines the health bar
     hideWhenIdle = true, -- each bar at rest hides, out of combat
     idleDelay = 30, -- seconds out of combat before that
+    targetWidth = 130, -- the target's bar, in % of the other bars' width
     onlyMyDebuffs = false, -- on the target, the player's debuffs only
+    -- Druids
+    sound = true, -- of the procs
+    clearcasting = true, -- its alert
+    eclipse = true, -- its alert
+    spellClicks = true, -- Barkskin and Innervate with a click on the bars
+    innervateMana = 15, -- % of mana under which Innervate's border shows, while it is ready
 }
 
 ---------------------------------------------------------------------------
@@ -69,6 +76,12 @@ function ns.createCurve(points)
     curve:SetType(Enum.LuaCurveType.Linear)
     for _, point in ipairs(points) do curve:AddPoint(point[1], point[2]) end
     return curve
+end
+
+-- 1 under the threshold (a percentage, 0 to 1), 0 from it: the opacity of what
+-- warns of a low value, which the game evaluates even for a secret value.
+function ns.createLowCurve(threshold)
+    return ns.createCurve({ { 0, 1 }, { threshold - 0.0001, 1 }, { threshold, 0 }, { 1, 0 } })
 end
 
 ---------------------------------------------------------------------------
@@ -130,6 +143,12 @@ SlashCmdList.INSTINCT = function(message)
     else
         ns.print(L.USAGE)
     end
+end
+
+-- The addon's entry in the minimap's addons menu (## AddonCompartmentFunc in
+-- Instinct.toc): the options, as /inst opens them.
+function Instinct_OnAddonCompartmentClick()
+    SlashCmdList.INSTINCT("options")
 end
 
 ---------------------------------------------------------------------------

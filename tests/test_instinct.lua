@@ -200,6 +200,8 @@ clean(Warrior, "warrior")
 check(not Warrior.bars().mana.shown, "warrior: no mana bar")
 eq(Warrior.env.InstinctInnervateOnMana or Warrior.env.InstinctBarkskinOnHealth, nil, "warrior: no click on the bars")
 eq(Warrior.env.InstinctInnervateReady, nil, "warrior: no Innervate border")
+eq(Warrior.settings.sound or Warrior.settings.spellClicks, nil, "warrior: no druid options")
+check(Warrior.settings.lowHealth and Warrior.settings.targetWidth, "warrior: the bars' and the target's options")
 
 -- 3. The target's health -------------------------------------------------------------------
 local T = M.newWorld()
@@ -215,36 +217,43 @@ eq(tb.target.rightText.text, "300", "target: value")
 rgb(tb.target.color, 0.8, 0.3, 0.22, "target: hostile, red")
 eq(anchor(tb.target, "BOTTOM", tnames), "BOTTOM health TOP 0 12", "target: 12 px above the health bar")
 eq(size(tb.target), "338x24", "target: wider than the other bars (x1.3), centered over them, 6 px higher")
--- Just above it, on the left: its level, colored by its difficulty as Blizzard's target frame colors it, then its name.
+-- Just above it, on the left: its level, bigger, colored by its difficulty as Blizzard's target frame colors
+-- it, then its name.
+local levelText = tb.target.levelText or { font = {}, anchor = function() end }
 local nameText = tb.target.nameText or { font = {}, anchor = function() end }
-eq(nameText.text, "|cffffd10010|r Wolf", "target name: its level, a fair fight in yellow, then its name")
-eq(anchor(nameText, "BOTTOMLEFT", tnames), "BOTTOMLEFT target TOPLEFT 6 5",
-    "target name: just above the bar, portrait side, in line with its percentage")
+tnames[levelText] = "level"
+local function level() return levelText.text .. " " .. table.concat(levelText.textColor or {}, " ") end
+eq(level(), "10 1 0.82 0", "target level: a fair fight, yellow")
+eq(nameText.text, "Wolf", "target name: after its level")
+eq(anchor(levelText, "BOTTOMLEFT", tnames), "BOTTOMLEFT target TOPLEFT 6 5",
+    "target level: just above the bar, portrait side, in line with its percentage")
+eq(levelText.font[2], tb.target.rightText.font[2] + 4, "target level: bigger than the bar's texts")
+eq(anchor(nameText, "BOTTOMLEFT", tnames), "BOTTOMLEFT level BOTTOMRIGHT 4 0", "target name: right after its level")
+eq(anchor(nameText, "BOTTOMRIGHT", tnames), "BOTTOMRIGHT target TOPRIGHT -6 5", "target name: up to the bar's value")
 eq(nameText.justifyH, "LEFT", "target name: aligned left")
-eq(nameText.width, 338 - 12, "target name: within the bar's texts")
 eq(nameText.wordWrap, false, "target name: on one line, cut short when too long")
 eq(nameText.font[2], tb.target.rightText.font[2], "target name: the bar's text size")
-for _, case in ipairs({ { 0, "808080", "trivial, grey" }, { 1, "40bf40", "easy, green" },
-                        { 3, "ff8040", "difficult, orange" }, { 4, "ff1a1a", "impossible, red" } }) do
+for _, case in ipairs({ { 0, "0.5 0.5 0.5", "trivial, grey" }, { 1, "0.25 0.75 0.25", "easy, green" },
+                        { 3, "1 0.5 0.25", "difficult, orange" }, { 4, "1 0.1 0.1", "impossible, red" } }) do
     T.target.difficulty = case[1]
     T.fire("UNIT_LEVEL", "target")
-    eq(nameText.text, "|cff" .. case[2] .. "10|r Wolf", "target level: " .. case[3])
+    eq(level(), "10 " .. case[2], "target level: " .. case[3])
 end
 T.target.level = -1
 T.fire("UNIT_LEVEL", "target")
-eq(nameText.text, "|cffff1a1a??|r Wolf", "target level: ?? when too high to tell")
+eq(level(), "?? 1 0.1 0.1", "target level: ?? when too high to tell")
 T.target.level, T.target.difficulty = 10, 2
 T.player.level = 41
 T.target.difficulty = 1
 T.fire("UNIT_LEVEL", "player")
-eq(nameText.text, "|cff40bf4010|r Wolf", "target level: its difficulty follows the player's level")
+eq(level(), "10 0.25 0.75 0.25", "target level: its difficulty follows the player's level")
 T.target.reaction = 5
 T.fire("UNIT_FACTION", "target")
-eq(nameText.text, "|cffffd10010|r Wolf", "target level: gold when it can't be attacked, like Blizzard's")
+eq(level(), "10 1 0.82 0", "target level: gold when it can't be attacked, like Blizzard's")
 T.target.reaction, T.target.difficulty = 2, 2
 T.target.name = "Old Wolf"
 T.fire("UNIT_NAME_UPDATE", "target")
-eq(nameText.text, "|cffffd10010|r Old Wolf", "target name: follows its name")
+eq(nameText.text, "Old Wolf", "target name: follows its name")
 T.target.name = nil
 T.fire("UNIT_NAME_UPDATE", "target")
 eq(tb.portrait.texture.portrait, "target", "portrait: the target's")
@@ -411,8 +420,9 @@ S.shift(3)
 S.setTarget({ health = 300, healthMax = 1200, reaction = 2 })
 S.setComboPoints(4)
 eq(sb.target.leftText.text, "25%", "secret: target percentage")
-eq(sb.target.nameText.text, "|cffffd10010|r Wolf", "secret: target name through string.format")
+eq(sb.target.nameText.text, "Wolf", "secret: target name given to its text")
 check(sb.target.nameText.textSecret, "secret: the target's name stays secret")
+eq(sb.target.levelText.text, "10", "secret: target level")
 S.hover(sb.target, true)
 eq(sb.target.totalText.text, "300/1200", "secret: target total through string.format")
 eq(sb.target.totalText.alpha .. " " .. sb.target.rightText.alpha, "1 0", "secret: target total through the game's curves")
@@ -497,8 +507,9 @@ local layout = {}
 for _, initializer in ipairs(O.category.initializers) do
     layout[#layout + 1] = initializer.kind == "header" and initializer.text or initializer.setting.key
 end
-eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, "
-    .. "Out of combat, hideWhenIdle, idleDelay, Target, onlyMyDebuffs", "options: their order")
+eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
+    .. "Out of combat, hideWhenIdle, idleDelay, Target, targetWidth, onlyMyDebuffs, "
+    .. "Druid, sound, clearcasting, eclipse, spellClicks, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
 eq(O.settings.idleDelay.name, "Delay after combat", "options: delay's name")
@@ -515,6 +526,19 @@ eq(range("width"), "120-400/10", "options: width range")
 eq(range("barHeight"), "8-32/1", "options: height range")
 eq(range("fontSize"), "8-20/1", "options: text size range")
 eq(range("idleDelay"), "5-120/5", "options: delay range")
+eq(range("lowHealth"), "10-50/5", "options: low health range")
+eq(range("targetWidth"), "100-150/5", "options: target's width range")
+eq(range("innervateMana"), "5-50/5", "options: Innervate's border range")
+local function shown(key, value)
+    return O.settings[key].initializer.options.formatters[O.env.MinimalSliderWithSteppersMixin.Label.Right](value)
+end
+eq(shown("lowHealth", 30) .. " " .. shown("targetWidth", 130) .. " " .. shown("innervateMana", 15), "30% 130% 15%",
+    "options: thresholds and width in percent")
+for key, default in pairs({ lowHealth = 30, targetWidth = 130, sound = true, clearcasting = true, eclipse = true,
+                            spellClicks = true, innervateMana = 15 }) do
+    eq(O.settings[key].default, default, "options: " .. key .. "'s default")
+    check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
+end
 local delay = O.settings.idleDelay.initializer
 eq(delay.options.formatters[O.env.MinimalSliderWithSteppersMixin.Label.Right](45), "45 s", "options: delay in seconds")
 check(delay.parent == O.settings.hideWhenIdle.initializer, "options: delay under the hiding checkbox")
@@ -525,7 +549,6 @@ O.settings.width:SetValue(300)
 eq(ob.health.width, 300, "options: width applied at once")
 eq(ob.frame.width, 300, "options: the frame follows")
 eq(ob.target.width, 390, "options: the target's bar follows, still wider")
-eq(ob.target.nameText.width, 390 - 12, "options: the target's name follows")
 near(ob.combo[1].outline.width, (390 - 2 - 16) / 5 + 2, "options: combo points follow")
 O.settings.barHeight:SetValue(24)
 eq(ob.health.height, 24, "options: height applied at once")
@@ -539,10 +562,87 @@ O.settings.fontSize:SetValue(15)
 eq(select(2, ob.power.rightText:GetFont()), 15, "options: text size applied at once")
 eq(select(2, ob.target.leftText:GetFont()), 15, "options: text size of the target's bar")
 eq(select(2, ob.target.nameText:GetFont()), 15, "options: text size of the target's name")
+eq(select(2, ob.target.levelText:GetFont()), 19, "options: the target's level still bigger")
 O.settings.showPercent:SetValue(false)
 check(not ob.health.leftText.shown and ob.health.rightText.shown, "options: percentage hidden")
 O.settings.showValue:SetValue(false)
 check(not ob.health.rightText.shown, "options: value hidden")
+-- The target's bar width, in percent of the other bars'.
+O.settings.targetWidth:SetValue(100)
+eq(ob.target.width, 300, "options: the target's bar as wide as the others")
+O.settings.targetWidth:SetValue(150)
+eq(ob.target.width, 450, "options: the target's bar half as wide again")
+near(ob.combo[1].outline.width, (450 - 2 - 16) / 5 + 2, "options: combo points follow the target's width")
+O.settings.targetWidth:SetValue(130)
+-- The low health border's threshold.
+O.setHealth(400)
+near(ob.health.lowOutline.alpha, 0, "options: no low health border at 40%, over 30%")
+O.settings.lowHealth:SetValue(50)
+near(ob.health.lowOutline.alpha, 1, "options: low health border at 40%, under 50%")
+O.settings.lowHealth:SetValue(30)
+near(ob.health.lowOutline.alpha, 0, "options: back to 30%")
+O.setHealth(800)
+-- Innervate's border's threshold.
+local readyBorder = O.env.InstinctInnervateReady
+O.setPower(0, 200)
+check(readyBorder.shown, "options: Innervate ready")
+near(readyBorder.alpha, 0, "options: no Innervate border at 20% mana, over 15%")
+O.settings.innervateMana:SetValue(30)
+near(readyBorder.alpha, 1, "options: Innervate border at 20% mana, under 30%")
+O.settings.innervateMana:SetValue(15)
+near(readyBorder.alpha, 0, "options: back to 15%")
+O.setPower(0, 600)
+-- The clicks on the bars.
+local barkskin, innervate = O.env.InstinctBarkskinOnHealth, O.env.InstinctInnervateOnMana
+check(barkskin.shown and innervate.shown, "options: the bar clicks on")
+O.settings.spellClicks:SetValue(false)
+check(not barkskin.shown and not innervate.shown, "options: the bar clicks off at once")
+O.slash("/inst diag")
+contains(O.printed, "on the health bar: off (in the options", "diag: the bar clicks off in the options")
+O.slash("/inst diag")
+O.enterCombat()
+check(not barkskin.shown, "options: the bar clicks stay off in combat")
+O.leaveCombat()
+O.settings.spellClicks:SetValue(true)
+check(barkskin.shown and innervate.shown, "options: the bar clicks back")
+-- The alerts and their sound.
+local optionsCC, optionsEclipse = O.env.InstinctClearcasting, O.env.InstinctEclipse
+O.sounds = {}
+O.settings.sound:SetValue(false)
+O.spells[5185].cost = 0
+O.advance(0.1)
+check(optionsCC.shown, "options: Clearcasting proc")
+eq(#O.sounds, 0, "options: no sound when turned off")
+eq(O.env.InstinctDB.sound, false, "options: the same setting as /inst sound")
+O.slash("/inst sound")
+eq(O.env.InstinctDB.sound, true, "options: /inst sound turns it back on")
+O.settings.clearcasting:SetValue(false)
+O.advance(0.1)
+check(not optionsCC.shown, "options: Clearcasting alert off at once")
+O.slash("/inst diag")
+contains(O.printed, "alert: OFF in the options", "diag: Clearcasting's alert off")
+O.slash("/inst diag")
+O.slash("/inst test")
+check(not optionsCC.shown, "options: no fake Clearcasting proc while its alert is off")
+O.settings.clearcasting:SetValue(true)
+O.advance(0.1)
+check(optionsCC.shown, "options: Clearcasting alert back")
+O.spells[5185].cost = 50
+O.advance(15.1)
+O.enterCombat()
+O.spells[2912].castTime = 2500
+O.advance(0.1)
+check(optionsEclipse.shown, "options: Eclipse proc")
+O.leaveCombat()
+O.settings.eclipse:SetValue(false)
+O.advance(0.1)
+check(not optionsEclipse.shown, "options: Eclipse alert off at once")
+O.settings.eclipse:SetValue(true)
+O.advance(0.1)
+check(optionsEclipse.shown, "options: Eclipse alert back, the charges still up")
+O.spells[2912].castTime = 3500
+O.advance(0.1)
+check(not optionsEclipse.shown, "options: Eclipse gone")
 O.slash("/inst")
 eq(O.openedCategory, 77, "options: /inst opens them")
 O.openedCategory = nil
@@ -553,6 +653,18 @@ O.enterCombat()
 O.slash("/inst")
 eq(O.openedCategory, nil, "options: not in combat")
 contains(O.printed, "the options open out of combat only.", "options: says why in combat")
+O.leaveCombat()
+-- The minimap's addons menu: its entry opens them.
+local compartment = M.tocField(M.ADDON_DIR, "AddonCompartmentFunc")
+eq(compartment, "Instinct_OnAddonCompartmentClick", "addons menu: Instinct's entry declared")
+O.call(O.env[compartment], "Instinct", "LeftButton")
+eq(O.openedCategory, 77, "addons menu: its entry opens the options")
+O.openedCategory = nil
+O.enterCombat()
+O.printed = {}
+O.call(O.env[compartment], "Instinct", "LeftButton")
+eq(O.openedCategory, nil, "addons menu: not in combat")
+contains(O.printed, "the options open out of combat only.", "addons menu: says why in combat")
 O.leaveCombat()
 clean(O, "options")
 -- Closing the options after a change shows the bars again for the delay.
@@ -1004,6 +1116,60 @@ for _, case in ipairs({ { onHealth, 22812, "TOP", "Barkskin" }, { onMana, 29166,
     end
     B.cvars.ActionButtonUseKeyDown = "1"
 end
+-- While its buff is up: its icon in the middle of its bar, blinking. Blizzard's aura container reads the buff.
+for _, case in ipairs({ { "InstinctBarkskinActive", 22812, "TOP", onHealth, "Barkskin" },
+                        { "InstinctInnervateActive", 29166, "BOTTOM", onMana, "Innervate" } }) do
+    local name, id, side, button = case[1], case[2], case[3], case[4]
+    local msg = case[5] .. " up"
+    local active = B.env[name] or { slots = {}, points = {}, anchor = function() end }
+    check(active.objectType == "AuraContainer" and active.template == "CustomAuraContainerTemplate",
+        msg .. ": Blizzard's aura container")
+    check(active.parent == bb.frame, msg .. ": a child of the bars, not secure: in combat too")
+    eq(anchor(active, side, bnames), side .. " bars " .. side .. " 0 0", msg .. ": in the middle of its row")
+    eq(size(active), "18x18", msg .. ": as high as the bar")
+    check(active.level and active.level > bb.mana.leftText.parent.level and active.level < button.level,
+        msg .. ": over the bars' texts, under the button's icon (its cooldown, under the mouse)")
+    eq(active.unit, "player", msg .. ": the player's buff")
+    local activeSlot = active.slots.active or { options = {}, frame = { bound = {}, points = {}, regions = {}, shownAnimations = {} } }
+    eq(activeSlot.filter, "HELPFUL", msg .. ": a buff")
+    local ids = (activeSlot.options.candidateFilters or {}).includeSpellIDs or {}
+    check(ids[id] and next(ids, next(ids)) == nil, msg .. ": its spell's buff only")
+    local buffIcon = activeSlot.frame
+    check((buffIcon.points[1] or {})[1] == "ALL" and (buffIcon.points[1] or {})[2] == active, msg .. ": the buff's icon fills it")
+    local spellIcon = buffIcon.bound.icon or { points = {}, parent = {} }
+    local picture = spellIcon.parent
+    check(picture.parent == buffIcon and (picture.points[1] or {})[1] == "ALL" and (spellIcon.points[1] or {})[1] == "ALL",
+        msg .. ": the game gives the buff's picture, in a frame filling the icon")
+    eq(table.concat(spellIcon.texCoord or {}, " "), "0.08 0.92 0.08 0.92", msg .. ": the picture's own border cropped")
+    eq(table.concat((texture(picture, "BACKGROUND") or {}).color or {}, " "), "0 0 0 1",
+        msg .. ": a thin black border, blinking with the picture")
+    local timeLeft = buffIcon.bound.duration or { font = {}, anchor = function() end }
+    check(timeLeft.parent == buffIcon and buffIcon.boundOptions.duration == nil,
+        msg .. ": the game writes the buff's time left, as on its auras, outside the blinking frame")
+    eq(anchor(timeLeft, "RIGHT", { [buffIcon] = "icon" }), "RIGHT icon LEFT -5 0",
+        msg .. ": its time left on the left of the icon, past its border (the cooldown's on the right)")
+    eq((timeLeft.font or {})[2], 13, msg .. ": its time left at the bars' font size")
+    local blink = buffIcon.shownAnimations[1] or { animations = {}, plays = 0, stops = 0 }
+    check(blink.parent == picture, msg .. ": the picture blinks, not its time left")
+    local fade = blink.animations[1] or {}
+    eq(#buffIcon.shownAnimations .. " " .. tostring(blink.looping), "1 BOUNCE", msg .. ": blinks, back and forth")
+    eq(("%s %g-%g %gs"):format(tostring(fade.animationType), fade.fromAlpha or -1, fade.toAlpha or -1, fade.duration or -1),
+        "Alpha 1-0.3 0.5s", msg .. ": its opacity, down to 30% in 0.5 s")
+    check(not buffIcon.shown, msg .. ": hidden without the buff")
+    B.setAura(buffIcon, true)
+    check(buffIcon.shown and blink.plays == 1, msg .. ": the game shows it and plays its blinking")
+    B.setAura(buffIcon, false)
+    check(not buffIcon.shown and blink.stops == 1, msg .. ": gone with the buff, its blinking stopped")
+end
+B.settings.barHeight:SetValue(24)
+eq(size(B.env.InstinctBarkskinActive) .. " " .. size(B.env.InstinctInnervateActive), "24x24 24x24",
+    "buff up: the icons follow the bars' height")
+B.settings.barHeight:SetValue(18)
+B.settings.fontSize:SetValue(15)
+eq(B.env.InstinctBarkskinActive.slots.active.frame.bound.duration.font[2] .. " "
+    .. B.env.InstinctInnervateActive.slots.active.frame.bound.duration.font[2], "15 15",
+    "buff up: the time left follows the font size")
+B.settings.fontSize:SetValue(13)
 -- On cooldown: under the mouse, the icon grey and the time left right of it.
 local barkskinIcon, barkskinTime = onHealth.icon or {}, onHealth.timeLeft or {}
 check(not barkskinIcon.desaturated, "Barkskin ready: its icon in color")
@@ -1162,6 +1328,8 @@ local IC = M.newWorld({ inCombat = true })
 IC.login()
 eq(IC.env.InstinctBarkskinOnHealth, nil, "logged in in combat: no button yet")
 check(IC.env.InstinctInnervateReady and IC.env.InstinctInnervateReady.shown, "logged in in combat: the ready border at once")
+local icTimeLeft = ((IC.env.InstinctBarkskinActive or { slots = {} }).slots.active or { frame = { bound = {} } }).frame.bound.duration
+eq(((icTimeLeft or {}).font or {})[2], 13, "logged in in combat: the buff's time left has its font at once")
 eq(IC.cvars.nameplateShowSelf, "1", "logged in in combat: Blizzard's option left alone")
 check(IC.bars().health.shown, "logged in in combat: bars shown")
 IC.leaveCombat()

@@ -7,12 +7,15 @@
 -- Each one is a button over its bar, which shows through it. Under the mouse,
 -- the bar lights up and the spell's icon shows in its middle: what a click
 -- casts; while the spell is on cooldown, the icon is grey and its time left
--- shows right of it. It is on once its spell is known, while the bars all show: not while
--- they are hidden at rest, so that nothing invisible catches clicks under the
--- character, nor while they are unlocked to be moved. Right clicks go through
--- it to the world (camera, interacting).
--- While Innervate is ready and mana is under 15%, a golden border lines the
--- mana's row: a click there casts it.
+-- shows right of it. It is on once its spell is known, unless the options turn
+-- the clicks off, while the bars all show: not while they are hidden at rest,
+-- so that nothing invisible catches clicks under the character, nor while they
+-- are unlocked to be moved. Right clicks go through it to the world (camera,
+-- interacting).
+-- While Innervate is ready and mana is under 15% (the options' threshold), a
+-- golden border lines the mana's row: a click there casts it.
+-- While the spell's buff is up on oneself, its icon stays in the middle of its
+-- bar, blinking, its time left on its left: with the clicks or without.
 --
 -- A button that casts a spell is a secure button: in combat, the game lets
 -- addons neither show, hide, move nor resize it. So the buttons are set up out
@@ -23,23 +26,28 @@
 -- secret. But the game tells whether it is the global cooldown only during
 -- SPELL_UPDATE_COOLDOWN (nil otherwise): the border keeps what it said last.
 -- The time left may be secret: the game writes it itself (a duration text
--- binding).
+-- binding). Auras are secret in combat: Blizzard's aura container (as for the
+-- target's auras) reads the buff itself, shows its icon, writes its time left
+-- and plays its blinking.
 local _, ns = ...
 local read = ns.read
 
-local LOW_MANA = 0.15
-local LOW_MANA_SHOWN = ns.createCurve({ { 0, 1 }, { LOW_MANA - 0.0001, 1 }, { LOW_MANA, 0 }, { 1, 0 } })
 local BORDER_COLOR = { r = 1, g = 0.82, b = 0 } -- the gold of the game's proc glows
 
--- side: the bars' row the button covers. icon: if the game doesn't give the spell's.
+-- side: the bars' row the button covers. icon: if the game doesn't give the
+-- spell's. The buff has the spell's ID.
 local SPELLS = {
-    { id = 22812, level = 44, frameName = "InstinctBarkskinOnHealth", side = "TOP", barName = "health bar",
-      icon = "Interface\\Icons\\Spell_Nature_StoneClawTotem" },
-    { id = 29166, level = 40, frameName = "InstinctInnervateOnMana", side = "BOTTOM", barName = "mana bar",
-      icon = "Interface\\Icons\\Spell_Nature_Lightning" },
+    { id = 22812, level = 44, frameName = "InstinctBarkskinOnHealth", activeName = "InstinctBarkskinActive",
+      side = "TOP", barName = "health bar", icon = "Interface\\Icons\\Spell_Nature_StoneClawTotem" },
+    { id = 29166, level = 40, frameName = "InstinctInnervateOnMana", activeName = "InstinctInnervateActive",
+      side = "BOTTOM", barName = "mana bar", icon = "Interface\\Icons\\Spell_Nature_Lightning" },
 }
 local ICON_CROP = 0.08 -- of each edge of the spell's icon: its own border
 local TIME_LEFT_GAP = 4 -- between the spell's icon and its time left
+local BUTTON_LEVEL = 20 -- above the bars: the button's light over their texts
+local ACTIVE_LEVEL = 15 -- the active spell's icon: over the bars' texts, under the button's light and icon
+local BLINK_ALPHA = 0.3 -- the active spell's icon blinks down to this opacity
+local BLINK_DURATION = 0.5 -- seconds, each way
 
 local spellButtons = {}
 ns.spellButtons = spellButtons
@@ -48,22 +56,25 @@ local INNERVATE = SPELLS[2]
 
 local buttons -- created out of combat, in the order of SPELLS
 local readyBorder -- around the mana's row while Innervate is ready
+local lowManaShown -- the border's opacity: a curve from the options' threshold
 
 local function known(spell)
     return read(IsPlayerSpell, spell.id) == true
 end
 
--- On once known, while the bars all show and stay in place. Out of combat only.
+-- On once known, unless the options turn the clicks off, while the bars all
+-- show and stay in place. Out of combat only.
 local function updateShown()
     if InCombatLockdown() then return end
-    local active = ns.bars.allShown() and not ns.bars.isUnlocked()
+    local active = ns.db.spellClicks and ns.bars.allShown() and not ns.bars.isUnlocked()
     for _, button in ipairs(buttons) do
         button:SetShown(active and known(button.spell))
     end
 end
 
 -- As high as a bar, its spell's icon too, its time left in the bars' text
--- size: they follow the options. Out of combat only: done again when combat ends.
+-- size, the buff's too: they follow the options. Out of combat only: done
+-- again when combat ends.
 local function setUp()
     if InCombatLockdown() then return end
     local height = ns.db.barHeight
@@ -73,6 +84,9 @@ local function setUp()
         button.iconBorder:SetSize(height + 2, height + 2)
         ns.bars.setFont(button.timeLeft, ns.db.fontSize)
     end
+    -- The game denies the addon its aura icons while auras are secret: the
+    -- buff's time left then keeps its size, until the end of combat.
+    for _, spell in ipairs(SPELLS) do pcall(ns.bars.setFont, spell.activeTimeLeft, ns.db.fontSize) end
     updateShown()
 end
 
@@ -111,7 +125,7 @@ local function createButton(spell)
     local button = CreateFrame("Button", spell.frameName, UIParent, "SecureActionButtonTemplate")
     button:SetPoint(spell.side .. "LEFT", bars, spell.side .. "LEFT")
     button:SetPoint(spell.side .. "RIGHT", bars, spell.side .. "RIGHT")
-    button:SetFrameLevel(bars:GetFrameLevel() + 20) -- its light over the bar's texts
+    button:SetFrameLevel(bars:GetFrameLevel() + BUTTON_LEVEL)
     -- The game casts on the press or on the release, as its option "Cast on
     -- key down" says (CVar ActionButtonUseKeyDown, on by default): both are
     -- needed, the release alone casts nothing while it is on.
@@ -160,16 +174,57 @@ local function createReadyBorder()
     return border
 end
 
--- As high as a bar and its two edges (the options' height).
-local function sizeReadyBorder()
-    readyBorder:SetHeight(ns.db.barHeight + 2 * ns.bars.OUTLINE_WIDTH)
+-- While the spell's buff is up, its icon in the middle of its row, blinking,
+-- and its time left on its left: the game shows them, writes the time and plays
+-- the blinking. Under the mouse, the button's icon covers it, with the spell's
+-- cooldown on its right. A child of the bars, not secure.
+local function createActiveIcon(spell)
+    local bars = ns.bars.frame
+    local container = CreateFrame("AuraContainer", spell.activeName, bars, "CustomAuraContainerTemplate")
+    container:SetPoint(spell.side, bars, spell.side)
+    container:SetFrameLevel(bars:GetFrameLevel() + ACTIVE_LEVEL)
+    container:SetUnit("player")
+    container:AddAuraSlot("active", "HELPFUL", {
+        candidateFilters = { includeSpellIDs = { [spell.id] = true } },
+        initializeFrame = function(button)
+            button:SetAllPoints(container)
+            local picture = CreateFrame("Frame", nil, button) -- the icon and its border, which blink
+            picture:SetAllPoints()
+            ns.bars.addBorder(picture)
+            local icon = picture:CreateTexture(nil, "ARTWORK")
+            icon:SetAllPoints()
+            icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
+            button:SetIcon(icon)
+            local timeLeft = button:CreateFontString(nil, "OVERLAY") -- doesn't blink: readable
+            timeLeft:SetPoint("RIGHT", button, "LEFT", -TIME_LEFT_GAP - 1, 0) -- past the border
+            ns.bars.setFont(timeLeft, ns.db.fontSize)
+            button:SetDurationText(timeLeft)
+            spell.activeTimeLeft = timeLeft
+            local blink = picture:CreateAnimationGroup()
+            blink:SetLooping("BOUNCE")
+            local fade = blink:CreateAnimation("Alpha")
+            fade:SetFromAlpha(1)
+            fade:SetToAlpha(BLINK_ALPHA)
+            fade:SetDuration(BLINK_DURATION)
+            button:AddAuraShownAnimation(blink)
+        end,
+    })
+    return container
+end
+
+-- What follows the bars' height (the options): the border, as high as a bar
+-- and its two edges, and the active spells' icons, as high as a bar.
+local function fitBars()
+    local height = ns.db.barHeight
+    readyBorder:SetHeight(height + 2 * ns.bars.OUTLINE_WIDTH)
+    for _, spell in ipairs(SPELLS) do spell.active:SetSize(height, height) end
 end
 
 -- Shown while Innervate is known and off cooldown (updateCooldowns), as opaque
--- as the game says from the mana: only under 15%.
+-- as the game says from the mana: only under the options' threshold.
 local function updateReadyBorder()
     readyBorder:SetShown(known(INNERVATE) and INNERVATE.ready == true)
-    readyBorder:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, LOW_MANA_SHOWN))
+    readyBorder:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, lowManaShown))
 end
 
 local function create()
@@ -211,19 +266,29 @@ function spellButtons.diagnose()
                 or "unknown",
             spell.barName,
             not button and "waiting for the end of combat"
-                or button:IsShown() and "active" or "off (bars hidden at rest, or unlocked)"))
+                or button:IsShown() and "active" or "off (in the options, bars hidden at rest, or unlocked)"))
     end
     local cooldown = read(C_Spell.GetSpellCooldown, INNERVATE.id)
-    ns.print("Innervate's border (under 15% mana): " .. (not known(INNERVATE) and "not known"
-        or readyBorder:IsShown() and "ready" or "on cooldown")
+    ns.print(("Innervate's border (under %d%% mana): "):format(ns.db.innervateMana)
+        .. (not known(INNERVATE) and "not known" or readyBorder:IsShown() and "ready" or "on cooldown")
         .. (cooldown and (", cooldown active: %s"):format(tostring(cooldown.isActive)) or ", no cooldown info"))
+end
+
+-- The options changed: the clicks on or off, Innervate's border's threshold.
+-- The options open out of combat only.
+function spellButtons.applySettings()
+    lowManaShown = ns.createLowCurve(ns.db.innervateMana / 100)
+    updateReadyBorder()
+    if buttons then setUp() end -- else created at the end of combat
 end
 
 function spellButtons.init()
     readyBorder = createReadyBorder() -- not secure: in combat too
-    sizeReadyBorder()
-    ns.bars.frame:HookScript("OnSizeChanged", sizeReadyBorder) -- options, in combat too
+    for _, spell in ipairs(SPELLS) do spell.active = createActiveIcon(spell) end
+    fitBars()
+    ns.bars.frame:HookScript("OnSizeChanged", fitBars) -- the options
     updateCooldowns()
+    lowManaShown = ns.createLowCurve(ns.db.innervateMana / 100)
     updateReadyBorder()
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)

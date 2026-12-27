@@ -32,11 +32,31 @@ ns.L = {
     OPTION_FONT_SIZE = "Text size",
     OPTION_SHOW_PERCENT = "Show the percentage",
     OPTION_SHOW_VALUE = "Show the value",
+    OPTION_LOW_HEALTH = "Low health border under",
+    OPTION_LOW_HEALTH_TOOLTIP = "A red border lines the health bar while your health is under this.",
     SECTION_HIDING = "Out of combat",
     OPTION_HIDE = "Hide the full bars out of combat",
     OPTION_HIDE_DELAY = "Delay after combat",
     SECTION_TARGET = "Target",
+    OPTION_TARGET_WIDTH = "Width of the target's bar",
+    OPTION_TARGET_WIDTH_TOOLTIP = "Compared with the width of your bars: wider, it's told apart at a glance.",
     OPTION_ONLY_MY_DEBUFFS = "Show only my debuffs",
     OPTION_ONLY_MY_DEBUFFS_TOOLTIP = "On the target, hides the debuffs you didn't put on it. Its buffs all still show.",
+    SECTION_DRUID = "Druid",
+    OPTION_SOUND = "Sound of the procs",
+    OPTION_SOUND_TOOLTIP = "Plays a sound on each new Clearcasting or Eclipse proc. /inst sound does the same.",
+    OPTION_CLEARCASTING = "Clearcasting alert",
+    OPTION_CLEARCASTING_TOOLTIP = "While Omen of Clarity's Clearcasting is up: the power bar turns light blue, "
+        .. "and its icon shows left of the bars.",
+    OPTION_ECLIPSE = "Eclipse alert",
+    OPTION_ECLIPSE_TOOLTIP = "While a Wrath's Eclipse charges are up, time for Starfire: the mana turns violet, "
+        .. "and Starfire's icon shows left of the bars.",
+    OPTION_SPELL_CLICKS = "Barkskin and Innervate with a click on the bars",
+    OPTION_SPELL_CLICKS_TOOLTIP = "A left click on the health bar casts Barkskin on yourself, one on the mana bar "
+        .. "Innervate.",
+    OPTION_INNERVATE_MANA = "Innervate's border under",
+    OPTION_INNERVATE_MANA_TOOLTIP = "A golden border lines the mana bar while Innervate is ready and your mana is "
+        .. "under this.",
     SECONDS = "%d s",
+    PERCENT = "%d%%",
 }

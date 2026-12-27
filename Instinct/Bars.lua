@@ -3,12 +3,13 @@
 -- left, the value on the right, in Liberation Sans Bold (Fonts/) with a thin
 -- shadow.
 -- Above them, while there is a target: its health, colored by its reaction,
--- on a wider bar centered over theirs, with its level, colored by difficulty,
--- and its name just above it on the left, and its portrait on the left to tell
--- what it is, in Blizzard's dragon for an elite, a boss or a rare. Under the
--- mouse, while it isn't full, its value gives way to its health out of its
--- total ("1500/3000").
--- Under 30% health, a red outline lines the health bar.
+-- on a wider bar centered over theirs (the options' width), with its level,
+-- colored by difficulty, and its name just above it on the left, and its
+-- portrait on the left to tell what it is, in Blizzard's dragon for an elite,
+-- a boss or a rare. Under the mouse, while it isn't full, its value gives way
+-- to its health out of its total ("1500/3000").
+-- Under 30% health (the options' threshold), a red outline lines the health
+-- bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
 -- a click casts Innervate (SpellButtons.lua), and the form's power (energy,
 -- rage) below it. While the power is energy (cat form), the combo points on the
@@ -30,8 +31,9 @@ local isSecret, read = ns.isSecret, ns.read
 local PADDING = 8 -- between two bars: their colored outlines (3 px out of each) stay apart
 local TARGET_GAP = 12 -- between the target's bar and the player's: set apart from them
 local TARGET_EXTRA_HEIGHT = 6 -- the target's bar is a little higher than the others
-local TARGET_WIDTH_SCALE = 1.3 -- and wider: told apart at a glance
 local NAME_GAP = 5 -- between the target's bar and its level and name, above it
+local LEVEL_EXTRA_SIZE = 4 -- the target's level is bigger than the texts: read at a glance
+local LEVEL_SPACING = 4 -- between the target's level and its name
 local TEXT_INSET = 6 -- from a bar's sides to its texts; the target's name too, in line with its percentage
 local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- a level that can't be attacked, gold as Blizzard's
 local ICON_GAP = 8 -- between a bar and an icon left of it, like a proc's (Procs.lua)
@@ -54,7 +56,6 @@ local COMBO_COLOR = { r = 1, g = 0.1, b = 0.1 } -- bright red, outlined in black
 local COMBO_FULL_COLOR = { r = 1, g = 0.82, b = 0 } -- the gold of the game's proc glows
 local OUTLINE_SIZE = 2 -- a colored outline's edges, around a bar
 local OUTLINE_GAP = 1 -- between an outline and its bar: the bar's own black border
-local LOW_HEALTH = 0.3
 local LOW_HEALTH_COLOR = { r = 1, g = 0.1, b = 0.1 }
 local HIGHLIGHT_COLOR = { r = 0.25, g = 0.6, b = 1, a = 0.35 } -- over the bars while they can be moved
 -- The target's bar by its reaction to the player (1 hated to 8 exalted), muted
@@ -83,7 +84,6 @@ local DRAGONS = {
 -- A bar's opacity from its percentage, evaluated by the game.
 local HIDE_WHEN_FULL = ns.createCurve({ { 0, 1 }, { 0.9999, 1 }, { 1, 0 } }) -- one point missing shows it
 local SHOW_WHEN_FULL = ns.createCurve({ { 0, 0 }, { 0.9999, 0 }, { 1, 1 } })
-local LOW_HEALTH_SHOWN = ns.createCurve({ { 0, 1 }, { LOW_HEALTH - 0.0001, 1 }, { LOW_HEALTH, 0 }, { 1, 0 } })
 local HIDE_WHEN_EMPTY = ns.createCurve({ { 0, 0 }, { 0.001, 1 }, { 1, 1 } }) -- rage, which empties out of combat
 
 local bars = {}
@@ -96,6 +96,7 @@ local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
 local unlocked = false
 local targetHovered = false
+local lowHealthShown -- the low health outline's opacity: a curve from the options' threshold
 
 -- A black square one pixel larger than the frame on each side, under it: a thin
 -- black border, and black wherever nothing covers the frame.
@@ -237,10 +238,12 @@ local function applyLayout()
         bar.rightText:SetShown(db.showValue)
     end
     setFont(target.totalText, db.fontSize)
-    local targetWidth, targetHeight = db.width * TARGET_WIDTH_SCALE, db.barHeight + TARGET_EXTRA_HEIGHT
+    lowHealthShown = ns.createLowCurve(db.lowHealth / 100)
+    -- Wider than the others (the options' percentage): told apart at a glance.
+    local targetWidth, targetHeight = db.width * db.targetWidth / 100, db.barHeight + TARGET_EXTRA_HEIGHT
     target:SetSize(targetWidth, targetHeight)
+    setFont(target.levelText, db.fontSize + LEVEL_EXTRA_SIZE)
     setFont(target.nameText, db.fontSize)
-    target.nameText:SetWidth(targetWidth - 2 * TEXT_INSET)
     portrait:SetSize(targetHeight * PORTRAIT_SCALE, targetHeight * PORTRAIT_SCALE)
     local width = (targetWidth - 2 * COMBO_INSET - (MAX_COMBO_POINTS - 1) * COMBO_SPACING) / MAX_COMBO_POINTS
     for i = 1, MAX_COMBO_POINTS do -- the red point inside, its border around it
@@ -263,7 +266,7 @@ end
 
 local function updateHealth()
     setHealthValues(health, "player")
-    health.lowOutline:SetAlpha(UnitHealthPercent("player", false, LOW_HEALTH_SHOWN))
+    health.lowOutline:SetAlpha(UnitHealthPercent("player", false, lowHealthShown))
 end
 
 -- Hovered: the target's health out of its total, in place of its value while
@@ -283,9 +286,8 @@ end
 
 -- Its level, colored by how hard it is for the player as Blizzard's target
 -- frame colors it (gold when it can't be attacked), "??" when too high, then
--- its name, cut short when too long. The name can be secret: string.format and
--- the text accept it. ns.read: neither the level nor the difficulty is secret,
--- per the game's docs.
+-- its name. The name can be secret: the text accepts it. ns.read: neither the
+-- level nor the difficulty is secret, per the game's docs.
 local function updateTargetName()
     local level = read(UnitEffectiveLevel, "target")
     local color = LEVEL_COLOR
@@ -293,9 +295,10 @@ local function updateTargetName()
         local difficulty = C_PlayerInfo and read(C_PlayerInfo.GetContentDifficultyCreatureForPlayer, "target")
         color = difficulty and read(GetDifficultyColor, difficulty) or LEVEL_COLOR
     end
-    local function hex(value) return math.floor(value * 255 + 0.5) end
-    target.nameText:SetText(("|cff%02x%02x%02x%s|r %s"):format(hex(color.r), hex(color.g), hex(color.b),
-        level and level > 0 and level or "??", UnitName("target")))
+    target.levelText:SetText(level and level > 0 and tostring(level) or "??")
+    target.levelText:SetTextColor(color.r, color.g, color.b)
+    local name = UnitName("target")
+    target.nameText:SetText(name)
 end
 
 -- The target's dragon, if any: a dungeon's boss is classified as an elite, the
@@ -518,10 +521,11 @@ function bars.setUnlocked(value)
     updateVisibility()
 end
 
--- The options changed: new sizes, texts, or hiding. A new delay counts from the
+-- The options changed: new sizes, texts, threshold or hiding. A new delay counts from the
 -- next fight, or from closing the options (bars.wake).
 function bars.applySettings()
     applyLayout()
+    updateHealth() -- the low health threshold
     updateTarget() -- the dragon's scale
     updateVisibility()
 end
@@ -593,10 +597,16 @@ function bars.init()
     target:Hide()
     target.totalText = createText(target.rightText:GetParent(), "RIGHT", -TEXT_INSET)
     target.totalText:Hide()
-    target.nameText = target.leftText:GetParent():CreateFontString(nil, "OVERLAY")
-    target.nameText:SetPoint("BOTTOMLEFT", target, "TOPLEFT", TEXT_INSET, NAME_GAP) -- on the portrait's side
+    -- Just above it, on the portrait's side, in line with its percentage: its
+    -- level, bigger, then its name, cut short in line with its value.
+    local texts = target.leftText:GetParent()
+    target.levelText = texts:CreateFontString(nil, "OVERLAY")
+    target.levelText:SetPoint("BOTTOMLEFT", target, "TOPLEFT", TEXT_INSET, NAME_GAP)
+    target.nameText = texts:CreateFontString(nil, "OVERLAY")
+    target.nameText:SetPoint("BOTTOMLEFT", target.levelText, "BOTTOMRIGHT", LEVEL_SPACING, 0)
+    target.nameText:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", -TEXT_INSET, NAME_GAP)
     target.nameText:SetJustifyH("LEFT")
-    target.nameText:SetWordWrap(false) -- one line, cut short within the bar's texts
+    target.nameText:SetWordWrap(false) -- one line, cut short
     target:SetMouseMotionEnabled(true) -- hovered, without catching the clicks, but when unlocked
     target:RegisterForDrag("LeftButton")
     target:SetScript("OnDragStart", startMoving)
