@@ -1,9 +1,10 @@
 -- The target's debuffs and buffs, in a row right of its bar (Bars.lua):
 -- debuffs first, yours before the others' (or yours only, in the options), then
 -- buffs, 8 of each at most. Each icon shows the stacks, and the time left under
--- it; a debuff's border takes the color the game gives its dispel type (magic, curse,
--- disease, poison, bleed), like Blizzard's target frame. The mouse over an icon
--- shows its tooltip.
+-- it, yellow in its last 10 seconds, red in its last 5. A debuff's border takes
+-- the color the game gives its dispel type (magic, curse, disease, poison,
+-- bleed), like Blizzard's target frame. The mouse over an icon shows its
+-- tooltip.
 --
 -- Auras are secret in combat: the addon can't read them. Blizzard's aura
 -- container (CustomAuraContainerTemplate, made for addons) reads them itself:
@@ -20,6 +21,13 @@ local GROUP_SPACING = 8 -- between the debuffs and the buffs: wider
 local COUNT_SIZE = 11 -- stacks' text, before scaling
 local DURATION_SIZE = 10 -- time left's text, before scaling: "57 m" fits the icon's width
 local CROP = 0.08 -- of each edge of an icon: its own border
+-- The time left's color, by the seconds left: the game reads the color for
+-- each aura, its time left being secret. Each color from its point on.
+local TIME_LEFT_COLOR = C_CurveUtil.CreateColorCurve()
+TIME_LEFT_COLOR:SetType(Enum.LuaCurveType.Step)
+TIME_LEFT_COLOR:AddPoint(0, CreateColor(1, 0.2, 0.2)) -- red
+TIME_LEFT_COLOR:AddPoint(5, CreateColor(1, 0.82, 0)) -- yellow, the gold of the game's texts
+TIME_LEFT_COLOR:AddPoint(10, CreateColor(1, 1, 1)) -- white
 
 local targetAuras = {}
 ns.targetAuras = targetAuras
@@ -68,7 +76,9 @@ local function setUpIcon(button)
     local duration = texts:CreateFontString(nil, "OVERLAY")
     duration:SetPoint("TOP", button, "BOTTOM", 0, -1)
     ns.bars.setFont(duration, DURATION_SIZE)
-    button:SetDurationText(duration) -- the game's format: "57 m", "8 s"
+    button:SetDurationText(duration, { -- the game's format: "57 m", "8 s"
+        textColor = { curve = TIME_LEFT_COLOR, property = Enum.DurationTextBindingProperty.RemainingDuration },
+    })
 end
 
 -- As high as the target's bar, ICON_GAP away from it. The offset is in the

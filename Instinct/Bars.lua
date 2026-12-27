@@ -6,10 +6,12 @@
 -- and its portrait on the left to tell what it is, in Blizzard's dragon for an
 -- elite, a boss or a rare. Under the mouse, while it isn't full, its value
 -- gives way to its health out of its total ("1500/3000").
+-- Under 30% health, a red outline lines the health bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
 -- a click casts Innervate (SpellButtons.lua), and the form's power (energy,
 -- rage) below it. While the power is energy (cat form), the combo points on the
--- target are thin segments along the bottom of its bar, only those it has.
+-- target are thin segments along the bottom of its bar, only those it has:
+-- red, all gold at 5, when a finishing move is due.
 -- Out of combat for a while (30 seconds by default), each bar hides while it is
 -- at rest, unless the options turn that off. The target's bar stays.
 -- Their size and texts come from the options (Options.lua); Blizzard's Edit
@@ -23,10 +25,10 @@
 local ADDON_NAME, ns = ...
 local isSecret, read = ns.isSecret, ns.read
 
-local PADDING = 4 -- between two bars
+local PADDING = 8 -- between two bars: their colored outlines (3 px out of each) stay apart
 local TARGET_GAP = 12 -- between the target's bar and the player's: set apart from them
 local TARGET_EXTRA_HEIGHT = 6 -- the target's bar is a little higher than the others
-local ICON_GAP = 8 -- between a bar and an icon left of it, like Clearcasting's
+local ICON_GAP = 8 -- between a bar and an icon left of it, like a proc's (Procs.lua)
 local PORTRAIT_CROP = 0.1 -- of each edge of the target's portrait: closer to its face
 local PORTRAIT_SCALE = 2 -- the target's portrait is twice as high as its bar: easier to read
 local TEXTURE = "Interface\\Buttons\\WHITE8X8" -- flat: the bar's color only
@@ -43,6 +45,11 @@ local COMBO_HEIGHT = 4
 local COMBO_INSET = 1 -- from the target bar's edges: their borders touch
 local COMBO_SPACING = 4 -- between two combo points
 local COMBO_COLOR = { r = 1, g = 0.1, b = 0.1 } -- bright red, outlined in black
+local COMBO_FULL_COLOR = { r = 1, g = 0.82, b = 0 } -- the gold of the game's proc glows
+local OUTLINE_SIZE = 2 -- a colored outline's edges, around a bar
+local OUTLINE_GAP = 1 -- between an outline and its bar: the bar's own black border
+local LOW_HEALTH = 0.3
+local LOW_HEALTH_COLOR = { r = 1, g = 0.1, b = 0.1 }
 local HIGHLIGHT_COLOR = { r = 0.25, g = 0.6, b = 1, a = 0.35 } -- over the bars while they can be moved
 -- The target's bar by its reaction to the player (1 hated to 8 exalted), muted
 -- like the classic target frame's colors: the white text reads on them.
@@ -70,6 +77,7 @@ local DRAGONS = {
 -- A bar's opacity from its percentage, evaluated by the game.
 local HIDE_WHEN_FULL = ns.createCurve({ { 0, 1 }, { 0.9999, 1 }, { 1, 0 } }) -- one point missing shows it
 local SHOW_WHEN_FULL = ns.createCurve({ { 0, 0 }, { 0.9999, 0 }, { 1, 1 } })
+local LOW_HEALTH_SHOWN = ns.createCurve({ { 0, 1 }, { LOW_HEALTH - 0.0001, 1 }, { LOW_HEALTH, 0 }, { 1, 0 } })
 local HIDE_WHEN_EMPTY = ns.createCurve({ { 0, 0 }, { 0.001, 1 }, { 1, 1 } }) -- rage, which empties out of combat
 
 local bars = {}
@@ -77,7 +85,8 @@ ns.bars = bars
 
 local frame, target, portrait, health, power, mana, highlight
 local combo -- the combo points' row, on the target's bar
-local powerColorOverride -- replaces the power type's color (set by Clearcasting.lua)
+local powerColorOverride -- replaces the power type's color: the latest proc's (Procs.lua)
+local powerColorOverrides = {} -- { source, color } of each proc up, the latest last
 local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
 local unlocked = false
@@ -91,6 +100,22 @@ local function addBorder(region)
     border:SetPoint("BOTTOMRIGHT", 1, -1)
     border:SetColorTexture(0, 0, 0, 1)
     return border
+end
+
+-- Four edges of the given color along the outline frame's sides, inside it:
+-- the frame reaches OUTLINE_GAP + OUTLINE_SIZE out of what it outlines.
+local function addOutline(outline, color)
+    local function addEdge(point1, point2, width, height)
+        local edge = outline:CreateTexture(nil, "OVERLAY")
+        edge:SetPoint(point1)
+        edge:SetPoint(point2)
+        if width then edge:SetWidth(width) else edge:SetHeight(height) end
+        edge:SetColorTexture(color.r, color.g, color.b, 1)
+    end
+    addEdge("TOPLEFT", "TOPRIGHT", nil, OUTLINE_SIZE)
+    addEdge("BOTTOMLEFT", "BOTTOMRIGHT", nil, OUTLINE_SIZE)
+    addEdge("TOPLEFT", "BOTTOMLEFT", OUTLINE_SIZE, nil)
+    addEdge("TOPRIGHT", "BOTTOMRIGHT", OUTLINE_SIZE, nil)
 end
 
 -- No outline: a thin drop shadow keeps the white text readable on light bars.
@@ -136,7 +161,7 @@ local function createBar()
 end
 
 -- The target's portrait, a square left of its bar, with the same border. It
--- rises from the bar's bottom edge: it stays clear of Clearcasting's icon below.
+-- rises from the bar's bottom edge: it stays clear of the procs' icons below.
 -- Its size comes from applyLayout, its look from updatePortrait.
 local function createPortrait()
     local icon = CreateFrame("Frame", nil, target)
@@ -162,6 +187,7 @@ end
 -- The combo points: thin red segments along the bottom of the target's bar.
 -- Each one is over a black segment one pixel larger on each side, its border,
 -- given the same number: an unlit point draws nothing, not even its border.
+-- Over each one, a gold segment from 4 to 5: full at 5 points only.
 -- Their width comes from applyLayout.
 local function createComboPoints()
     local row = CreateFrame("Frame", nil, target)
@@ -174,6 +200,8 @@ local function createComboPoints()
         point:SetPoint("TOPLEFT", 1, -1)
         point:SetPoint("BOTTOMRIGHT", -1, 1)
         point.outline = outline
+        point.full = createComboSegment(point, MAX_COMBO_POINTS, COMBO_FULL_COLOR)
+        point.full:SetAllPoints()
         row[i] = point
     end
     return row
@@ -215,6 +243,7 @@ end
 
 local function updateHealth()
     setHealthValues(health, "player")
+    health.lowOutline:SetAlpha(UnitHealthPercent("player", false, LOW_HEALTH_SHOWN))
 end
 
 -- Hovered: the target's health out of its total, in place of its value while
@@ -292,6 +321,7 @@ local function updateComboPoints()
     for i = 1, MAX_COMBO_POINTS do
         combo[i]:SetValue(points)
         combo[i].outline:SetValue(points)
+        combo[i].full:SetValue(points)
     end
 end
 
@@ -333,7 +363,7 @@ end
 -- When idle, each bar hides while at rest: full, or empty for rage. Values are
 -- secret, so the game turns each one into its bar's opacity through a curve:
 -- they cannot be combined to hide the bars all together. All bars stay shown
--- while being placed or while a feature shows something on them (Clearcasting's
+-- while being placed or while a feature shows something on them (a proc's
 -- color), and always when the options turn the hiding off.
 local function allShown()
     return not idle or not ns.db.hideWhenIdle or unlocked or powerColorOverride ~= nil
@@ -406,12 +436,16 @@ end
 -- bars.target: the target's bar, hidden without a target.
 -- bars.addBorder(frame): the bars' thin black border, for what is shown next to them.
 -- bars.setFont(fontString, size): the bars' font, with its shadow.
+-- bars.addOutline(frame, color): a colored outline along the frame's sides,
+-- which reaches bars.OUTLINE_WIDTH out of the bar it outlines.
 -- bars.allShown(): whether every bar shows, whatever its value: not hidden at
 -- rest. Always true in combat.
 -- bars.isUnlocked(): whether the bars can be dragged.
 -- bars.onVisibilityChanged: called when either of them may have changed.
 bars.addBorder = addBorder
 bars.setFont = setFont
+bars.addOutline = addOutline
+bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
 bars.allShown = allShown
 function bars.isUnlocked() return unlocked end
 
@@ -443,10 +477,20 @@ function bars.wake()
     updateVisibility()
 end
 
--- A color for the power bar instead of its power type's one; nil goes back to it.
--- While it is set, the bars stay shown.
-function bars.setPowerColorOverride(color)
-    powerColorOverride = color
+-- A color for the power bar instead of its power type's one, from a source (a
+-- proc); nil takes the source's color away. With several sources, the latest
+-- one's color shows; without any, the power type's. While one is set, the bars
+-- stay shown.
+function bars.setPowerColorOverride(source, color)
+    for i, override in ipairs(powerColorOverrides) do
+        if override.source == source then
+            table.remove(powerColorOverrides, i)
+            break
+        end
+    end
+    if color then table.insert(powerColorOverrides, { source = source, color = color }) end
+    local latest = powerColorOverrides[#powerColorOverrides]
+    powerColorOverride = latest and latest.color
     updatePowerColor()
     updateVisibility()
 end
@@ -469,7 +513,7 @@ function bars.diagnose()
 
     -- What keeps all bars shown: each part must be "yes" for a bar at rest to hide.
     local function yesNo(value) return value and "yes" or "no" end
-    ns.print(("hiding: on: %s, %d s out of combat: %s, locked: %s, no Clearcasting: %s"):format(
+    ns.print(("hiding: on: %s, %d s out of combat: %s, locked: %s, no proc: %s"):format(
         yesNo(ns.db.hideWhenIdle), ns.db.idleDelay, yesNo(idle), yesNo(not unlocked), yesNo(not powerColorOverride)))
 end
 
@@ -506,6 +550,11 @@ function bars.init()
 
     health = createBar()
     health:SetPoint("TOP")
+    local out = OUTLINE_GAP + OUTLINE_SIZE
+    health.lowOutline = CreateFrame("Frame", nil, health) -- low health
+    health.lowOutline:SetPoint("TOPLEFT", -out, out)
+    health.lowOutline:SetPoint("BOTTOMRIGHT", out, -out)
+    addOutline(health.lowOutline, LOW_HEALTH_COLOR)
     target:SetPoint("BOTTOM", health, "TOP", 0, TARGET_GAP)
     -- Blizzard's display's green
     health:SetStatusBarColor((PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR or CreateColor(0, 0.8, 0)):GetRGB())

@@ -1,5 +1,5 @@
 -- Clearcasting ("Idées claires"), the buff that Omen of Clarity ("Augure de
--- clarté") procs, shown on the resource bars (Bars.lua): while it is up, the
+-- clarté") procs, shown on the resource bars (Procs.lua): while it is up, the
 -- power bar turns light blue and an icon left of the bars shows the remaining
 -- time. Each new proc makes the icon pulse and plays a sound.
 --
@@ -22,6 +22,7 @@ local PROBE_SPELLS = { 5185, 774, 8921 } -- Healing Touch, Rejuvenation, Moonfir
 local DURATION = 15 -- seconds, the buff's duration
 local POWER_COLOR = { r = 0.45, g = 0.85, b = 1 } -- light blue power bar while the buff is up
 local DEFAULT_ICON = "Interface\\Icons\\Spell_Shadow_ManaBurn" -- Clearcasting's icon
+local SOUND = "ALARM_CLOCK_WARNING_3"
 
 local clearcasting = {}
 ns.clearcasting = clearcasting
@@ -59,58 +60,12 @@ local function update()
 
     if now and not active then
         log(cost == 0 and "proc" or "test")
-        icon.cooldown:SetCooldown(GetTime(), DURATION)
-        icon:Show()
-        icon.pulse:Play()
-        ns.bars.setPowerColorOverride(POWER_COLOR)
-        if ns.db.sound and SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 then
-            PlaySound(SOUNDKIT.ALARM_CLOCK_WARNING_3)
-        end
+        ns.procs.show(icon, DURATION)
     elseif active and not now then
         log("buff gone")
-        icon:Hide()
-        ns.bars.setPowerColorOverride(nil)
+        ns.procs.hide(icon)
     end
     active = now
-end
-
--- A square as high as both bars, left of them.
-local function createIcon()
-    local bars = ns.bars.frame
-    local size = bars:GetHeight()
-    local frame = CreateFrame("Frame", "InstinctClearcasting", bars)
-    frame:SetSize(size, size)
-    bars:HookScript("OnSizeChanged", function(_, _, height) frame:SetSize(height, height) end) -- options
-    frame:SetPoint("RIGHT", bars, "LEFT", -8, 0)
-    frame:Hide()
-    ns.bars.addBorder(frame)
-
-    local texture = frame:CreateTexture(nil, "ARTWORK")
-    texture:SetAllPoints()
-    texture:SetTexture(read(C_Spell.GetSpellTexture, CLEARCASTING) or DEFAULT_ICON)
-    texture:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- crops the icon's own border
-
-    local cooldown = CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
-    cooldown:SetAllPoints()
-    cooldown:SetReverse(true)
-    cooldown:SetHideCountdownNumbers(false)
-    frame.cooldown = cooldown
-
-    -- Pulse on each new proc.
-    local pulse = frame:CreateAnimationGroup()
-    local grow = pulse:CreateAnimation("Scale")
-    grow:SetScaleFrom(1, 1)
-    grow:SetScaleTo(1.5, 1.5)
-    grow:SetDuration(0.12)
-    grow:SetOrder(1)
-    local shrink = pulse:CreateAnimation("Scale")
-    shrink:SetScaleFrom(1.5, 1.5)
-    shrink:SetScaleTo(1, 1)
-    shrink:SetDuration(0.12)
-    shrink:SetOrder(2)
-    frame.pulse = pulse
-
-    return frame
 end
 
 ---------------------------------------------------------------------------
@@ -140,6 +95,7 @@ function clearcasting.init()
             break
         end
     end
-    icon = createIcon()
+    icon = ns.procs.createIcon("InstinctClearcasting", read(C_Spell.GetSpellTexture, CLEARCASTING) or DEFAULT_ICON,
+        POWER_COLOR, SOUND)
     C_Timer.NewTicker(0.1, update)
 end

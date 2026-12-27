@@ -7,7 +7,9 @@
 --   Bars.lua          health, power and mana bars, combo points, in place of
 --                     Blizzard's personal resource display; the target's health
 --   TargetAuras.lua   the target's debuffs and buffs, right of its bar
+--   Procs.lua         proc alerts on the bars: icon, power bar's color, sound
 --   Clearcasting.lua  Clearcasting proc alert on the bars (druids)
+--   Eclipse.lua       Eclipse proc alert: time for Starfire (druids)
 --   SpellButtons.lua  a click on the health or mana bar casts Barkskin or
 --                     Innervate on oneself (druids)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
@@ -101,6 +103,7 @@ SlashCmdList.INSTINCT = function(message)
         ns.print(L.RESET)
     elseif command == "test" then
         ns.clearcasting.test()
+        ns.eclipse.test()
     elseif command == "sound" then
         ns.db.sound = not ns.db.sound
         ns.print(ns.db.sound and L.SOUND_ON or L.SOUND_OFF)
@@ -117,6 +120,7 @@ SlashCmdList.INSTINCT = function(message)
             ns.bars.diagnose()
             if ns.isDruid then
                 ns.clearcasting.diagnose()
+                ns.eclipse.diagnose()
                 ns.spellButtons.diagnose()
             end
         else
@@ -170,6 +174,7 @@ loader:SetScript("OnEvent", function()
     ns.bars.init()
     if ns.isDruid then
         ns.clearcasting.init()
+        ns.eclipse.init()
         ns.spellButtons.init()
     end
     ns.options.init()

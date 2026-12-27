@@ -48,8 +48,28 @@ local function anchor(region, point, names)
     if not a then return "none" end
     return ("%s %s %s %g %g"):format(a[1], names[a[2]] or "?", a[3], a[4], a[5])
 end
+-- The four edges of a colored outline: "layer r g b a side|top or bottom", sorted.
+local function outlineEdges(outline)
+    local edges = {}
+    for _, region in ipairs(outline.regions) do
+        edges[#edges + 1] = ("%s %s %s"):format(region.layer, table.concat(region.color or {}, " "),
+            region.width == 2 and "side" or region.height == 2 and "top or bottom" or "?")
+    end
+    table.sort(edges)
+    return table.concat(edges, ", ")
+end
 -- The opacity of the health, power and mana bars.
 local function alphas(b) return ("%g %g %g"):format(b.health.alpha, b.power.alpha, b.mana.alpha) end
+-- The combo points' gold, at 5: "g" lit, "." drawing nothing.
+local function goldPoints(b)
+    local out = ""
+    for i = 1, 5 do
+        local full = b.combo[i].full or {}
+        local value = full.value or -1 -- never given: neither lit nor empty
+        out = out .. (full.max and value >= full.max and "g" or full.min and value <= full.min and value >= 0 and "." or "?")
+    end
+    return out
+end
 -- The combo points: "o" lit (full), "." drawing nothing (empty).
 local function comboPoints(b)
     local out = ""
@@ -76,9 +96,9 @@ local names = { [W.UIParent] = "UIParent", [b.frame] = "bars", [b.health] = "hea
 eq(W.env.InstinctDB.width, 260, "login: default width saved")
 eq(W.env.InstinctDB.idleDelay, 30, "login: default delay saved")
 eq(anchor(b.frame, "CENTER", names), "CENTER UIParent CENTER 0 -120", "login: bars at their default place")
-eq(size(b.frame), "260x40", "login: the frame holds the health and power bars")
+eq(size(b.frame), "260x44", "login: the frame holds the health and power bars")
 eq(size(b.health), "260x18", "login: bar size")
-eq(anchor(b.power, "TOP", names), "TOP health BOTTOM 0 -4", "login: power bar under the health bar")
+eq(anchor(b.power, "TOP", names), "TOP health BOTTOM 0 -8", "login: power bar under the health bar")
 check(b.health.shown and b.power.shown, "login: health and power bars shown")
 check(not b.mana.shown, "login: no mana bar while the power is mana")
 check(not b.target.shown, "login: no target bar without a target")
@@ -88,6 +108,24 @@ eq(b.health.max, 1000, "login: max health")
 eq(b.health.interpolation, W.env.Enum.StatusBarInterpolation.ExponentialEaseOut, "login: bars glide to their value")
 eq(b.health.leftText.text, "80%", "login: health percentage on the left")
 eq(b.health.rightText.text, "800", "login: health value on the right")
+-- Under 30% health, a red outline 1 px out of the bar's black border.
+local lowOutline = b.health.lowOutline or { regions = {}, anchor = function() end }
+eq(anchor(lowOutline, "TOPLEFT", names) .. ", " .. anchor(lowOutline, "BOTTOMRIGHT", names),
+    "TOPLEFT health TOPLEFT -3 3, BOTTOMRIGHT health BOTTOMRIGHT 3 -3", "low health: around the health bar")
+eq(outlineEdges(lowOutline), "OVERLAY 1 0.1 0.1 1 side, OVERLAY 1 0.1 0.1 1 side, "
+    .. "OVERLAY 1 0.1 0.1 1 top or bottom, OVERLAY 1 0.1 0.1 1 top or bottom", "low health: four red edges, 2 px")
+-- Its edge and Innervate's border, each 3 px out of its bar, stay apart between the rows.
+local rowGap, outlineOut = -((b.power:anchor("TOP") or {})[5] or 0), (lowOutline:anchor("BOTTOMRIGHT") or {})[4] or 0
+eq(rowGap - 2 * outlineOut, 2, "low health: 2 px between its outline and Innervate's border")
+near(lowOutline.alpha, 0, "low health: invisible at 80%")
+W.setHealth(299)
+near(lowOutline.alpha, 1, "low health: shown under 30%")
+W.setHealth(300)
+near(lowOutline.alpha, 0, "low health: invisible at 30%")
+W.setHealth(100)
+near(lowOutline.alpha, 1, "low health: shown at 10%")
+W.setHealth(800)
+near(lowOutline.alpha, 0, "low health: gone once healed")
 rgb(b.health.color, 0, 0.8, 0, "login: health green, like Blizzard's")
 eq(b.power.leftText.text, "60%", "login: mana percentage")
 eq(b.power.rightText.text, "600", "login: mana value")
@@ -132,8 +170,8 @@ rgb(b.power.color, 0.8, 0.65, 0, "cat: energy dark gold")
 eq(b.power.leftText.text, "", "cat: no percentage for energy, like Blizzard's")
 eq(b.power.rightText.text, "100", "cat: energy")
 check(b.mana.shown, "cat: mana bar shown")
-eq(anchor(b.mana, "TOP", names), "TOP health BOTTOM 0 -4", "cat: mana bar under the health bar")
-eq(anchor(b.power, "TOP", names), "TOP mana BOTTOM 0 -4", "cat: energy under the mana bar")
+eq(anchor(b.mana, "TOP", names), "TOP health BOTTOM 0 -8", "cat: mana bar under the health bar")
+eq(anchor(b.power, "TOP", names), "TOP mana BOTTOM 0 -8", "cat: energy under the mana bar")
 eq(b.mana.leftText.text, "60%", "cat: mana percentage")
 eq(b.mana.rightText.text, "600", "cat: mana value")
 rgb(b.mana.color, 0.1, 0.25, 1, "cat: mana bar blue")
@@ -146,12 +184,12 @@ W.shift(1)
 rgb(b.power.color, 1, 0, 0, "bear: the game's rage color")
 eq(b.power.rightText.text, "0", "bear: rage")
 check(b.mana.shown, "bear: mana bar shown")
-eq(anchor(b.mana, "TOP", names), "TOP health BOTTOM 0 -4", "bear: mana bar under the health bar")
-eq(anchor(b.power, "TOP", names), "TOP mana BOTTOM 0 -4", "bear: rage under the mana bar")
+eq(anchor(b.mana, "TOP", names), "TOP health BOTTOM 0 -8", "bear: mana bar under the health bar")
+eq(anchor(b.power, "TOP", names), "TOP mana BOTTOM 0 -8", "bear: rage under the mana bar")
 check(not b.combo.shown, "bear: no combo points")
 W.shift(0)
 check(not b.mana.shown, "caster: no mana bar")
-eq(anchor(b.power, "TOP", names), "TOP health BOTTOM 0 -4", "caster: power bar back under the health bar")
+eq(anchor(b.power, "TOP", names), "TOP health BOTTOM 0 -8", "caster: power bar back under the health bar")
 eq(b.power.leftText.text, "55%", "caster: mana on the power bar")
 clean(W, "forms")
 -- Other classes have no mana bar, whatever their power.
@@ -295,6 +333,13 @@ T.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
 eq(comboPoints(tb), ".....", "combo: nothing drawn without points")
 T.setComboPoints(3)
 eq(comboPoints(tb), "ooo..", "combo: three points lit")
+eq(goldPoints(tb), ".....", "combo: no gold under 5 points")
+for i = 1, 5 do
+    local full = tb.combo[i].full or { points = {} }
+    eq(("%g-%g"):format(full.min or -1, full.max or -1), "4-5", "combo: point " .. i .. "'s gold from 4 to 5")
+    check(full.parent == tb.combo[i] and (full.points[1] or {})[1] == "ALL", "combo: point " .. i .. "'s gold over it")
+end
+rgb((tb.combo[1].full or {}).color or {}, 1, 0.82, 0, "combo: gold at 5")
 for i = 1, 5 do
     eq(tb.combo[i].outline.value, 3, "combo: point " .. i .. "'s border given the same number")
     eq(("%g-%g"):format(tb.combo[i].min, tb.combo[i].max), ("%d-%d"):format(i - 1, i), "combo: point " .. i .. " from i - 1 to i")
@@ -305,14 +350,18 @@ near(tb.combo[1].outline.width, (260 - 2 - 4 * 4) / 5 + 2, "combo: width of a po
 eq(tb.combo[1].outline.height, 6, "combo: 4 px high, with its border")
 near(tb.combo[3].outline:anchor("LEFT")[4], 2 * ((260 - 2 - 16) / 5 + 4) - 1, "combo: place of the third point")
 eq(anchor(tb.combo, "BOTTOMLEFT", tnames), "BOTTOMLEFT target BOTTOMLEFT 1 1", "combo: along the bottom of the target's bar")
+T.setComboPoints(4)
+eq(goldPoints(tb), ".....", "combo: no gold at 4 points")
 T.player.comboPoints = 5
 T.fire("COMBO_TARGET_CHANGED")
 eq(comboPoints(tb), "ooooo", "combo: moved to a new target")
+eq(goldPoints(tb), "ggggg", "combo: all gold at 5 points")
 T.setTarget(nil)
 eq(comboPoints(tb), ".....", "combo: none without a target")
 T.player.comboPoints = 2
 T.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
 eq(comboPoints(tb), "oo...", "combo: back with the target")
+eq(goldPoints(tb), ".....", "combo: gold gone with the points spent")
 T.shift(0)
 check(not tb.combo.shown, "combo: hidden out of cat form")
 clean(T, "combo points")
@@ -335,11 +384,15 @@ eq(sb.target.totalText.text, "300/1200", "secret: target total through string.fo
 eq(sb.target.totalText.alpha .. " " .. sb.target.rightText.alpha, "1 0", "secret: target total through the game's curves")
 S.hover(sb.target, false)
 eq(comboPoints(sb), "oooo.", "secret: combo points lit by the game")
+S.setComboPoints(5)
+eq(goldPoints(sb), "ggggg", "secret: gold at 5 points, lit by the game")
 S.advance(30)
 eq(alphas(sb), "1 0 1", "secret: full energy hides through the game's curve")
 S.setPower(3, 50)
 eq(alphas(sb), "1 1 1", "secret: energy spent, the bar shows")
 S.enterCombat()
+S.setHealth(200)
+near(sb.health.lowOutline.alpha, 1, "secret: low health outline through the game's curve")
 S.setHealth(500)
 S.setPower(0, 100)
 near(S.env.InstinctInnervateReady.alpha, 1, "secret: Innervate's border under 15% mana, through the game's curve")
@@ -441,10 +494,10 @@ eq(ob.target.width, 300, "options: the target's bar follows")
 near(ob.combo[1].outline.width, (300 - 2 - 16) / 5 + 2, "options: combo points follow")
 O.settings.barHeight:SetValue(24)
 eq(ob.health.height, 24, "options: height applied at once")
-eq(ob.frame.height, 52, "options: the frame follows the height")
+eq(ob.frame.height, 56, "options: the frame follows the height")
 eq(ob.target.height, 30, "options: the target's bar stays 6 px higher")
 eq(size(ob.portrait), "60x60", "options: the portrait follows")
-eq(size(O.env.InstinctClearcasting), "52x52", "options: Clearcasting's icon follows")
+eq(size(O.env.InstinctClearcasting), "56x56", "options: Clearcasting's icon follows")
 eq(O.env.InstinctBarkskinOnHealth.height .. " " .. O.env.InstinctInnervateOnMana.height, "24 24",
     "options: the bar clicks follow")
 O.settings.fontSize:SetValue(15)
@@ -553,7 +606,7 @@ contains(C.printed, "power secrecy (0 never, 1 always, 2 depending on the situat
     "diag: power secrecy")
 contains(C.printed, "combo points on the target: 0", "diag: combo points")
 contains(C.printed, "target: normal, boss: false, dragon: none", "diag: the target's classification")
-contains(C.printed, "hiding: on: yes, 30 s out of combat: no, locked: yes, no Clearcasting: yes", "diag: hiding")
+contains(C.printed, "hiding: on: yes, 30 s out of combat: no, locked: yes, no proc: yes", "diag: hiding")
 contains(C.printed, "Omen of Clarity (16864): learned", "diag: Omen of Clarity")
 contains(C.printed, "Healing Touch (5185) cost: 50 (0 while the buff is up)", "diag: Clearcasting's probe")
 contains(C.printed, "Barkskin (22812): known, on the health bar: active", "diag: Barkskin")
@@ -589,6 +642,7 @@ contains(Warrior.printed, "this command is for druids.", "warrior: no Clearcasti
 Warrior.slash("/inst sound")
 eq(Warrior.env.InstinctDB.sound, true, "warrior: no sound command")
 eq(Warrior.env.InstinctClearcasting, nil, "warrior: no Clearcasting icon")
+eq(Warrior.env.InstinctEclipse, nil, "warrior: no Eclipse icon")
 Warrior.slash("/inst diag")
 contains(Warrior.printed, "diagnostics on (version " .. VERSION .. ")", "warrior: diag")
 lacks(Warrior.printed, "Omen of Clarity", "warrior: diag without druid spells")
@@ -601,7 +655,7 @@ local kb = K.bars()
 local icon = K.env.InstinctClearcasting
 check(icon.parent == kb.frame, "Clearcasting: icon on the bars")
 check(not icon.shown, "Clearcasting: hidden at login")
-eq(size(icon), "40x40", "Clearcasting: as high as both bars")
+eq(size(icon), "44x44", "Clearcasting: as high as both bars")
 eq(anchor(icon, "RIGHT", { [kb.frame] = "bars" }), "RIGHT bars LEFT -8 0", "Clearcasting: left of the bars")
 eq(texture(icon, "ARTWORK").texture, "clearcasting.blp", "Clearcasting: the buff's icon")
 local cooldown = icon.children[1]
@@ -688,6 +742,144 @@ KU.advance(0.1)
 check(not KU.env.InstinctClearcasting.shown, "no cost at all: no proc")
 clean(KU, "unreadable cost")
 
+-- 10b. Eclipse (druids): Starfire quicker than usual, compared with Wrath ---------------------------
+local E = M.newWorld()
+E.player.health, E.player.power[0] = 1000, 1000 -- at rest
+E.login()
+local eb = E.bars()
+local eclipseIcon = E.env.InstinctEclipse
+local ccIcon = E.env.InstinctClearcasting
+local enames = { [eb.frame] = "bars", [ccIcon] = "Clearcasting" }
+check(eclipseIcon.parent == eb.frame, "Eclipse: icon on the bars")
+check(not eclipseIcon.shown, "Eclipse: hidden at login")
+eq(size(eclipseIcon), "44x44", "Eclipse: as high as both bars")
+eq(texture(eclipseIcon, "ARTWORK").texture, "starfire.blp", "Eclipse: Starfire's icon, the spell to cast")
+-- The charges and their time left: Blizzard's aura container reads the buff.
+local charges = E.env.InstinctEclipseCharges or { slots = {}, points = {} }
+check(charges.objectType == "AuraContainer" and charges.template == "CustomAuraContainerTemplate",
+    "charges: Blizzard's aura container")
+check(charges.parent == eclipseIcon and (charges.points[1] or {})[1] == "ALL", "charges: over the icon, shown with it")
+eq(charges.unit, "player", "charges: the player's buff")
+local slot = charges.slots.charges or { options = {}, frame = { bound = {}, boundOptions = {}, points = {} } }
+eq(slot.filter, "HELPFUL", "charges: a buff")
+local includeSpellIDs = (slot.options.candidateFilters or {}).includeSpellIDs or {}
+check(includeSpellIDs[408255] and next(includeSpellIDs, next(includeSpellIDs)) == nil, "charges: Eclipse's buff only")
+local slotButton = slot.frame
+check((slotButton.points[1] or {})[1] == "ALL" and (slotButton.points[1] or {})[2] == eclipseIcon,
+    "charges: the buff's icon over Eclipse's")
+local chargesCooldown, chargesCount = slotButton.bound.cooldown or {}, slotButton.bound.count or { font = {} }
+check(chargesCooldown.reverse, "charges: their time left, emptying")
+eq(anchor(chargesCount, "BOTTOMRIGHT", {}), "BOTTOMRIGHT ? BOTTOMRIGHT -2 2", "charges: their number bottom right")
+eq(chargesCount.font[2], 16, "charges: their number's size")
+check((slotButton.boundOptions.count or {}).formatter ~= nil, "charges: 1 charge shown too (a formatter)")
+check(chargesCount.parent and chargesCooldown.level and chargesCount.parent.level > chargesCooldown.level,
+    "charges: their number above the cooldown's shade")
+eq(charges.scale, 1, "charges: at the icon's default size")
+E.settings.barHeight:SetValue(24)
+near(charges.scale, 56 / 44, "charges: follow the icon's size")
+E.settings.barHeight:SetValue(18)
+E.advance(0.1)
+check(not eclipseIcon.shown, "Eclipse: no charge, Starfire at its usual cast time")
+E.advance(30)
+eq(alphas(eb), "0 0 0", "Eclipse: bars hidden at rest before")
+E.enterCombat()
+E.spells[2912].castTime, E.spells[5176].castTime = 3000, 1500
+E.advance(0.1)
+check(not eclipseIcon.shown, "Nature's Grace: both quicker, no charge")
+E.spells[2912].castTime = 2500
+E.advance(0.1)
+check(eclipseIcon.shown, "Eclipse: a charge with Nature's Grace, Starfire quicker than Wrath")
+E.spells[2912].castTime, E.spells[5176].castTime = 3500, 2000
+E.advance(0.1)
+check(not eclipseIcon.shown, "Eclipse: the charges spent")
+E.spells[2912].castTime = 3450
+E.advance(0.1)
+check(not eclipseIcon.shown, "Eclipse: 50 ms quicker is no charge (rank 1 takes 170 ms off)")
+E.spells[2912].castTime = 3330 -- rank 1: 0.17 s off
+E.sounds, eclipseIcon.pulse.plays = {}, 0
+E.advance(0.1)
+check(eclipseIcon.shown, "proc: a charge, Starfire quicker")
+eq(anchor(eclipseIcon, "RIGHT", enames), "RIGHT bars LEFT -8 0", "proc: next to the bars when alone")
+eq(eclipseIcon.children[1].cooldown, nil, "proc: no countdown, the time left isn't known")
+eq(eclipseIcon.pulse.plays, 1, "proc: the icon pulses")
+rgb(eb.power.color, 0.7, 0.45, 1, "proc: power bar violet")
+eq(table.concat(E.sounds, " "), "12867", "proc: its own sound")
+eq(alphas(eb), "1 1 1", "proc: the bars show, even at rest")
+E.advance(1)
+eq(eclipseIcon.pulse.plays .. " " .. #E.sounds, "1 1", "proc: no new pulse nor sound while charges stay")
+-- With Clearcasting too: its icon next to the bars, Eclipse's left of it, the latest one's color.
+E.spells[5185].cost = 0
+E.advance(0.1)
+eq(anchor(ccIcon, "RIGHT", enames) .. ", " .. anchor(eclipseIcon, "RIGHT", enames),
+    "RIGHT bars LEFT -8 0, RIGHT Clearcasting LEFT -4 0", "two procs: side by side")
+rgb(eb.power.color, 0.45, 0.85, 1, "two procs: the latest one's color")
+E.spells[5185].cost = 50
+E.advance(0.1)
+eq(anchor(eclipseIcon, "RIGHT", enames), "RIGHT bars LEFT -8 0", "two procs: Eclipse next to the bars again")
+rgb(eb.power.color, 0.7, 0.45, 1, "two procs: Eclipse's color back")
+E.spells[2912].castTime = 3500
+E.advance(0.1)
+check(not eclipseIcon.shown, "Eclipse gone: icon hidden")
+rgb(eb.power.color, 0.1, 0.25, 1, "Eclipse gone: mana color back")
+-- The usual gap: the one out of combat, once the charges have run out (talents, ranks).
+E.leaveCombat()
+E.spells[2912].castTime = 3000 -- a talent: Starfire quicker for good
+E.advance(15)
+check(eclipseIcon.shown, "usual gap: unchanged right after combat, charges may be up")
+E.advance(2)
+check(not eclipseIcon.shown, "usual gap: the new one, 16 s after combat")
+E.slash("/inst diag")
+contains(E.printed, "Eclipse: Starfire (2912) 3000 ms, Wrath (5176) 2000 ms, usual gap 1000 ms, Starfire quicker: no",
+    "diag: Eclipse's cast times")
+contains(E.printed, "Eclipse buff (408255): not seen", "diag: Eclipse's buff not up")
+E.slash("/inst diag")
+E.buffs = { { name = "Eclipse", spellId = 408255, applications = 2 } }
+E.slash("/inst diag")
+contains(E.printed, "Eclipse buff (408255): up, 2 charges", "diag: Eclipse's buff read out of combat")
+E.slash("/inst diag")
+E.buffs = { { name = "Mark of the Wild", spellId = 1126, applications = 0 }, { name = "Éclipse", spellId = 999, applications = 1 } }
+E.printed = {}
+E.slash("/inst diag")
+contains(E.printed, "a buff named Éclipse: 999", "diag: a buff named like Eclipse, to find its ID")
+E.slash("/inst diag")
+E.buffs = {}
+E.enterCombat()
+E.printed = {}
+E.slash("/inst diag")
+contains(E.printed, "Eclipse buff (408255): hidden in combat", "diag: Eclipse's buff hidden in combat")
+E.printed = {}
+E.spells[2912].castTime = 2500
+E.advance(0.1)
+contains(E.printed, "Starfire 2500 ms, Wrath 2000 ms", "diag: cast times logged when they change")
+contains(E.printed, "Eclipse", "diag: Eclipse logged")
+E.spells[2912].castTime = 3000
+E.advance(0.1)
+contains(E.printed, "Eclipse gone", "diag: its end logged")
+E.leaveCombat()
+E.slash("/inst diag")
+E.slash("/inst test")
+check(eclipseIcon.shown and ccIcon.shown, "test: both fake procs")
+E.advance(15.1)
+check(not eclipseIcon.shown and not ccIcon.shown, "test: gone after 15 s")
+clean(E, "Eclipse")
+-- Cast times the addon can't read, or a spell not known: no proc.
+local EU = M.newWorld()
+EU.login()
+EU.secretCastTimes = true
+EU.spells[2912].castTime = 2500
+EU.advance(0.1)
+check(not EU.env.InstinctEclipse.shown, "secret cast times: no proc")
+clean(EU, "unreadable cast times")
+local EN = M.newWorld()
+EN.spells[2912].known = false
+EN.login()
+EN.advance(0.1)
+check(not EN.env.InstinctEclipse.shown, "Starfire not known: no proc")
+EN.slash("/inst diag")
+contains(EN.printed, "Eclipse: Starfire (2912) not known, Wrath (5176) 2000 ms, usual gap not measured yet",
+    "diag: Starfire not known")
+clean(EN, "Starfire not known")
+
 -- 11. Barkskin and Innervate on the bars (druids) ---------------------------------------------------------
 -- A click on a bar casts its spell: Barkskin on the health bar (the bars' top
 -- row), Innervate on the mana's (their bottom row, the mana's in every form).
@@ -708,6 +900,26 @@ for _, case in ipairs({ { onHealth, 22812, "TOP", "Barkskin" }, { onMana, 29166,
     check(button.level and button.level > bb.mana.leftText.parent.level, name .. ": its light over the bars' texts")
     eq(table.concat(button.passThrough or {}, " "), "RightButton", name .. ": right clicks go to the world")
     eq(table.concat((texture(button, "HIGHLIGHT") or {}).color or {}, " "), "1 1 1 0.15", name .. ": lit under the mouse")
+    -- Under the mouse, its spell's icon in the middle, over a black border.
+    local hovered = {}
+    for _, region in ipairs(button.regions) do
+        if region.layer == "HIGHLIGHT" and region.subLevel then hovered[region.subLevel] = region end
+    end
+    local spellIcon, iconBorder = hovered[2] or { points = {} }, hovered[1] or { points = {} }
+    eq(spellIcon.texture, B.spells[id].texture, name .. ": its spell's icon under the mouse")
+    eq(table.concat(spellIcon.texCoord or {}, " "), "0.08 0.92 0.08 0.92", name .. ": the icon's own border cropped")
+    eq((spellIcon.points[1] or {})[1] .. " " .. (iconBorder.points[1] or {})[1], "CENTER CENTER",
+        name .. ": the icon in the bar's middle")
+    eq(size(spellIcon) .. " " .. size(iconBorder), "18x18 20x20", name .. ": the icon as high as the bar, its border 1 px out")
+    eq(table.concat(iconBorder.color or {}, " "), "0 0 0 1", name .. ": the icon's black border")
+    -- Right of the icon, under the mouse too: its cooldown's time left, written by the game.
+    local timeLeft, binding = button.timeLeft or { font = {}, anchor = function() end }, button.timeLeftBinding or {}
+    eq(timeLeft.layer, "HIGHLIGHT", name .. ": its time left under the mouse")
+    eq(anchor(timeLeft, "LEFT", { [iconBorder] = "icon" }), "LEFT icon RIGHT 4 0", name .. ": its time left right of the icon")
+    eq((timeLeft.font or {})[2], 13, name .. ": its time left in the bars' text size")
+    check(binding.fontString == timeLeft and binding.enabled, name .. ": the game writes its time left")
+    eq((binding.formatter or {}).kind, "aura durations", name .. ": in the format of the auras' time left")
+    eq(tostring(binding.zeroText) .. "|" .. tostring(binding.expiredText), "|", name .. ": nothing once ready")
     eq(tostring(button:GetAttribute("type")) .. " " .. tostring(button:GetAttribute("spell")) .. " "
         .. tostring(button:GetAttribute("unit")), "spell " .. id .. " player", name .. ": casts its spell on oneself")
     eq(table.concat(button.clicks or {}, " "), "LeftButtonDown LeftButtonUp", name .. ": left click, press and release")
@@ -722,16 +934,43 @@ for _, case in ipairs({ { onHealth, 22812, "TOP", "Barkskin" }, { onMana, 29166,
     end
     B.cvars.ActionButtonUseKeyDown = "1"
 end
+-- On cooldown: under the mouse, the icon grey and the time left right of it.
+local barkskinIcon, barkskinTime = onHealth.icon or {}, onHealth.timeLeft or {}
+check(not barkskinIcon.desaturated, "Barkskin ready: its icon in color")
+eq(barkskinTime.text or "", "", "Barkskin ready: no time left")
+B.spells[22812].cooldown = { isActive = true, isOnGCD = false, left = 45 }
+B.fire("SPELL_UPDATE_COOLDOWN")
+check(barkskinIcon.desaturated, "Barkskin on cooldown: its icon grey")
+eq(barkskinTime.text, "45 s", "Barkskin on cooldown: its time left")
+eq((onHealth.timeLeftBinding.duration or {}).ignoreGCD, true, "Barkskin's time left: without the global cooldown")
+check(not (onMana.icon or {}).desaturated, "Barkskin on cooldown: Innervate's icon still in color")
+B.enterCombat()
+B.setPower(0, 500)
+check(barkskinIcon.desaturated, "Barkskin on cooldown: still grey when mana changes, in combat")
+B.spells[22812].cooldown = { isActive = true, isOnGCD = true, left = 1 }
+B.fire("SPELL_UPDATE_COOLDOWN")
+check(not barkskinIcon.desaturated, "global cooldown: Barkskin's icon in color")
+eq(barkskinTime.text, "", "global cooldown: no time left")
+B.spells[22812].cooldown = { isActive = true, isOnGCD = false, left = 10 }
+B.fire("SPELL_UPDATE_COOLDOWN")
+B.spells[22812].cooldown = nil
+B.hover(onHealth, true)
+check(not barkskinIcon.desaturated, "cooldown over without an event: seen under the mouse")
+eq(barkskinTime.text, "", "cooldown over: no time left")
+B.leaveCombat()
+B.settings.fontSize:SetValue(15)
+eq((barkskinTime.font or {})[2], 15, "time left: follows the bars' text size")
+B.settings.fontSize:SetValue(13)
 check(not bb.frame.protected, "bar clicks: the bars' frame stays free to change in combat")
--- The rows: 18 px each, 4 px apart, in a 40 px frame: the health bar is the top
+-- The rows: 18 px each, 8 px apart, in a 44 px frame: the health bar is the top
 -- one, the mana's the bottom one, in caster form as in cat form, in combat too.
-eq(size(bb.frame), "260x40", "bar clicks: the frame holds two rows")
+eq(size(bb.frame), "260x44", "bar clicks: the frame holds two rows")
 eq(anchor(bb.health, "TOP", bnames), "TOP bars TOP 0 0", "Barkskin: the health bar is the top row")
 B.enterCombat()
 B.shift(3)
 local rnames = { [bb.health] = "health", [bb.mana] = "mana" }
-eq(anchor(bb.mana, "TOP", rnames), "TOP health BOTTOM 0 -4", "Innervate: the mana bar on its row in cat form, in combat")
-eq(anchor(bb.power, "TOP", rnames), "TOP mana BOTTOM 0 -4", "Innervate: energy below, in combat")
+eq(anchor(bb.mana, "TOP", rnames), "TOP health BOTTOM 0 -8", "Innervate: the mana bar on its row in cat form, in combat")
+eq(anchor(bb.power, "TOP", rnames), "TOP mana BOTTOM 0 -8", "Innervate: energy below, in combat")
 B.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
 B.setComboPoints(2)
 B.leaveCombat()
@@ -747,13 +986,7 @@ eq(anchor(ready, "BOTTOMLEFT", { [rb.frame] = "bars" }), "BOTTOMLEFT bars BOTTOM
 eq(anchor(ready, "BOTTOMRIGHT", { [rb.frame] = "bars" }), "BOTTOMRIGHT bars BOTTOMRIGHT 3 -3",
     "ready border: the whole row's width")
 eq(ready.height, 24, "ready border: the row and its two edges")
-local edges = {}
-for _, region in ipairs(ready.regions) do
-    edges[#edges + 1] = ("%s %s %s"):format(region.layer, table.concat(region.color or {}, " "),
-        region.width == 2 and "side" or region.height == 2 and "top or bottom" or "?")
-end
-table.sort(edges)
-eq(table.concat(edges, ", "), "OVERLAY 1 0.82 0 1 side, OVERLAY 1 0.82 0 1 side, "
+eq(outlineEdges(ready), "OVERLAY 1 0.82 0 1 side, OVERLAY 1 0.82 0 1 side, "
     .. "OVERLAY 1 0.82 0 1 top or bottom, OVERLAY 1 0.82 0 1 top or bottom", "ready border: four golden edges, 2 px")
 check(ready.shown, "ready border: Innervate ready")
 near(ready.alpha, 0, "ready border: invisible at 60% mana")
@@ -851,6 +1084,8 @@ eq(LS.env.InstinctBarkskinOnHealth.height, 18, "height changed in combat: button
 LS.leaveCombat()
 eq(LS.env.InstinctBarkskinOnHealth.height .. " " .. LS.env.InstinctInnervateOnMana.height, "22 22",
     "height changed in combat: buttons follow after it")
+local lsIcon = LS.env.InstinctInnervateOnMana.icon or { width = 0, height = 0 }
+eq(size(lsIcon), "22x22", "height changed in combat: the spell's icon follows after it")
 clean(LS, "spells learned")
 -- Logged in (or /reload) in combat: the buttons come at the end of combat.
 local IC = M.newWorld({ inCombat = true })
@@ -989,7 +1224,19 @@ local duration = bound.duration or { font = {}, anchor = function() end }
 eq(anchor(duration, "TOP", { [auraIcon] = "icon" }), "TOP icon BOTTOM 0 -1", "aura icon: time left under it")
 eq(duration.font[1], countFile, "aura icon: time left in the bars' font")
 eq(duration.font[2], 10, "aura icon: time left's size")
-eq(auraIcon.boundOptions.duration, nil, "aura icon: time left in the game's format")
+-- In the game's format, its color by the seconds left: white, yellow under 10 s, red under 5 s.
+local durationOptions = auraIcon.boundOptions.duration or {}
+local textColor = durationOptions.textColor or { curve = { value = function() return {} end } }
+check(durationOptions.textFormat == nil and durationOptions.textFormatter == nil and durationOptions.binding == nil,
+    "aura icon: time left in the game's format")
+eq(textColor.property, A.env.Enum.DurationTextBindingProperty.RemainingDuration, "aura icon: color by the seconds left")
+eq(textColor.curve.curveType, A.env.Enum.LuaCurveType.Step, "aura icon: one color per band, not blended")
+for _, case in ipairs({ { 0, "1 0.2 0.2", "red" }, { 4.9, "1 0.2 0.2", "red" }, { 5, "1 0.82 0", "yellow" },
+                        { 9.9, "1 0.82 0", "yellow" }, { 10, "1 1 1", "white" }, { 3600, "1 1 1", "white" } }) do
+    local color = textColor.curve:value(case[1])
+    eq(("%g %g %g"):format(color.r or -1, color.g or -1, color.b or -1), case[2],
+        "aura icon: time left " .. case[3] .. " at " .. case[1] .. " s")
+end
 check(duration.parent and auraCooldown.level and duration.parent.level > auraCooldown.level,
     "aura icon: time left above the cooldown's shade")
 eq(dispel.style, A.env.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,

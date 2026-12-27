@@ -17,10 +17,11 @@ files["Instinct/"] = {
         "UnitClass", "UnitClassification", "UnitExists", "UnitIsBossMob", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
         "UnitHealth", "UnitHealthMax", "UnitHealthPercent",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
-        "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_Texture", "C_Timer",
+        "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
+        "C_Timer", "C_UnitAuras", "C_DurationUtil",
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
-        "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry",
+        "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound",
         "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE",
         "Settings", "CreateSettingsListSectionHeaderInitializer", "MinimalSliderWithSteppersMixin",
     },

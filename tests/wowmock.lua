@@ -126,15 +126,18 @@ function M.newWorld(opts)
         comboPoints = 0,
     }
     W.target = nil -- { health, healthMax, reaction, dead, tapDenied }
+    W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
     -- Spells: known or not, cost (Clearcasting's probe), cooldown.
     W.spells = {
-        [22812] = { name = "Barkskin", known = true },
-        [29166] = { name = "Innervate", known = true },
+        [22812] = { name = "Barkskin", known = true, texture = "barkskin.blp" },
+        [29166] = { name = "Innervate", known = true, texture = "innervate.blp" },
         [5185] = { name = "Healing Touch", known = true, cost = 50 },
         [774] = { name = "Rejuvenation", known = true, cost = 40 },
         [8921] = { name = "Moonfire", known = true, cost = 30 },
         [16864] = { name = "Omen of Clarity", known = true },
         [16870] = { name = "Clearcasting", texture = "clearcasting.blp" },
+        [2912] = { name = "Starfire", known = true, castTime = 3500, texture = "starfire.blp" },
+        [5176] = { name = "Wrath", known = true, castTime = 2000 },
     }
 
     local function hide(value) -- what the game gives addons
@@ -245,6 +248,22 @@ function M.newWorld(opts)
         return hide(W.target and W.player.comboPoints or 0)
     end
     env.C_Secrets = { GetPowerTypeSecrecy = function() return 1 end }
+    -- The player's buffs: secret in combat.
+    local function readableBuff(buff)
+        if not buff or not W.inCombat then return buff end
+        return { name = M.secret(buff.name), spellId = M.secret(buff.spellId), applications = M.secret(buff.applications) }
+    end
+    env.C_UnitAuras = {
+        GetPlayerAuraBySpellID = function(spellID)
+            for _, buff in ipairs(W.buffs) do
+                if buff.spellId == spellID then return readableBuff(buff) end
+            end
+        end,
+        GetAuraDataByIndex = function(unitName, index, filter)
+            assert(unitName == "player" and filter == "HELPFUL", "GetAuraDataByIndex: the player's buffs only")
+            return readableBuff(W.buffs[index])
+        end,
+    }
 
     -- Spells -----------------------------------------------------------------
     local function known(id) return W.spells[id] ~= nil and W.spells[id].known == true end
@@ -253,6 +272,16 @@ function M.newWorld(opts)
     env.C_Spell = {
         GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
         GetSpellTexture = function(id) return W.spells[id] and W.spells[id].texture end,
+        -- By name: the player's own spells only. W.secretCastTimes: the game hides cast times.
+        GetSpellInfo = function(nameOrID)
+            for id, spell in pairs(W.spells) do
+                if id == nameOrID or (spell.name == nameOrID and spell.known) then
+                    local castTime = spell.castTime or 0
+                    return { name = spell.name, spellID = id,
+                             castTime = W.secretCastTimes and M.secret(castTime) or castTime }
+                end
+            end
+        end,
         -- W.secretCosts: the game hides costs (it never did in game).
         GetSpellPowerCost = function(id)
             local spell = W.spells[id]
@@ -267,8 +296,33 @@ function M.newWorld(opts)
             local onGCD = W.firing == "SPELL_UPDATE_COOLDOWN" and cooldown.isOnGCD or nil
             return { isActive = cooldown.isActive, isOnGCD = onGCD }
         end,
+        -- A duration object: the cooldown's seconds left (spell.cooldown.left), the
+        -- global cooldown's left out if asked.
+        GetSpellCooldownDuration = function(id, ignoreGCD)
+            local spell = W.spells[id]
+            if not spell then return nil end
+            local cooldown = spell.cooldown or {}
+            local left = (cooldown.isOnGCD and ignoreGCD) and 0 or cooldown.left or 0
+            return { spellID = id, ignoreGCD = ignoreGCD, left = left }
+        end,
     }
-    env.SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889 }
+    -- The game writes a duration's time left into its font string: "<n> s" here.
+    local Binding = {}
+    Binding.__index = Binding
+    function Binding:SetFontString(fontString) self.fontString = fontString end
+    function Binding:SetFormatter(formatter) self.formatter = formatter end
+    function Binding:SetZeroDurationText(text) self.zeroText = text end
+    function Binding:SetExpiredText(text) self.expiredText = text end
+    function Binding:SetEnabled(enabled) self.enabled = enabled end
+    function Binding:SetDuration(duration)
+        self.duration = duration
+        if self.enabled and self.fontString then
+            self.fontString:SetText(duration.left > 0 and ("%d s"):format(duration.left) or self.zeroText)
+        end
+    end
+    env.C_DurationUtil = { CreateDurationTextBinding = function() return setmetatable({}, Binding) end }
+    env.AuraContainerInbound = { GetDefaultAuraDurationFormatter = function() return { kind = "aura durations" } end }
+    env.SOUNDKIT = { ALARM_CLOCK_WARNING_2 = 12867, ALARM_CLOCK_WARNING_3 = 12889 }
     env.PlaySound = function(id) W.sounds[#W.sounds + 1] = id end
 
     -- Game settings ----------------------------------------------------------
@@ -297,6 +351,7 @@ function M.newWorld(opts)
     env.Enum = {
         PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3, ComboPoints = 4 },
         LuaCurveType = { Linear = 0, Step = 1 },
+        DurationTextBindingProperty = { RemainingDuration = 0, RemainingPercent = 1 },
         StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
         EditModeAccountSetting = { ShowPersonalResourceDisplay = PRD_SETTING },
         CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3,
@@ -326,6 +381,13 @@ function M.newWorld(opts)
     end
     function Curve:value(x)
         local p = self.points
+        if self.curveType == env.Enum.LuaCurveType.Step then -- the last point at or before x
+            local y = p[1][2]
+            for i = 2, #p do
+                if x >= p[i][1] then y = p[i][2] end
+            end
+            return y
+        end
         if x <= p[1][1] then return p[1][2] end
         for i = 2, #p do
             if x <= p[i][1] then
@@ -336,7 +398,8 @@ function M.newWorld(opts)
         return p[#p][2]
     end
     local function newCurve() return setmetatable({ points = {} }, Curve) end
-    env.C_CurveUtil = { CreateCurve = newCurve }
+    env.C_CurveUtil = { CreateCurve = newCurve, CreateColorCurve = newCurve } -- colors: Step curves only
+    env.C_StringUtil = { CreateAbbreviatedNumberFormatter = function() return { kind = "abbreviated number" } end }
     -- The game's atlases the addon uses, nil for the others. Their sizes on
     -- WoW Forever aren't known: made up.
     local ATLASES = {
@@ -447,6 +510,7 @@ function M.newWorld(opts)
     function Texture:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function Texture:SetTexCoord(...) self.texCoord = { ... } end
     function Texture:SetAtlas(name) self.atlas = name end
+    function Texture:SetDesaturated(desaturated) self.desaturated = desaturated end
 
     local FontString = setmetatable({}, { __index = Region })
     FontString.__index = FontString
@@ -567,6 +631,7 @@ function M.newWorld(opts)
     local Cooldown = setmetatable({}, { __index = Frame })
     Cooldown.__index = Cooldown
     function Cooldown:SetCooldown(start, duration) self.cooldown = { start, duration } end
+    function Cooldown:Clear() self.cooldown = nil end
     function Cooldown:SetReverse(reverse) self.reverse = reverse end
     function Cooldown:SetHideCountdownNumbers(hideNumbers) self.hideNumbers = hideNumbers end
 
@@ -638,6 +703,21 @@ function M.newWorld(opts)
         self.groups[#self.groups + 1] = group
         self.groupsByKey[key] = group
     end
+    -- One aura's icon, placed by the addon: built at once (initializeFrame).
+    function AuraContainer:AddAuraSlot(key, filterString, options)
+        assert(type(key) == "string" and key ~= "" and not self.slots[key], "AddAuraSlot: bad or used key")
+        checkFilter(filterString)
+        options = options or {}
+        local filters = options.candidateFilters
+        assert(filters == nil or type(filters) == "table", "candidateFilters must be a table or nil")
+        assert(filters == nil or filters.includeSpellIDs == nil or type(filters.includeSpellIDs) == "table",
+            "includeSpellIDs must be a table or nil")
+        local button = newFrame("AuraButton", nil, self, "CustomAuraButtonTemplate")
+        button.shown, button.bound, button.boundOptions = false, {}, {} -- until an aura is assigned
+        W.call(options.initializeFrame, button)
+        self.slots[key] = { key = key, filter = filterString, options = options, frame = button }
+        return button
+    end
     -- Like the game: a known group, a valid filter, and a refresh if it changed.
     function AuraContainer:SetAuraGroupFilterString(key, filterString)
         local group = assert(self.groupsByKey[key], "SetAuraGroupFilterString: unknown group")
@@ -657,7 +737,7 @@ function M.newWorld(opts)
         local frame = newFrame(frameType, name, parent, template)
         if frameType == "AuraContainer" then
             assert(template == "CustomAuraContainerTemplate", "an aura container needs its template")
-            frame.groups, frame.groupsByKey, frame.refreshes = {}, {}, 0
+            frame.groups, frame.groupsByKey, frame.slots, frame.refreshes = {}, {}, {}, 0
         end
         if template == "SecureActionButtonTemplate" then
             frame.protected = true
@@ -813,7 +893,7 @@ function M.newWorld(opts)
     end
     -- The mouse entering a frame, or leaving it, if it takes the mouse's motion.
     function W.hover(frame, entering)
-        if not (frame.mouse or frame.mouseMotion) then return end
+        if not (frame.mouse or frame.mouseMotion or frame.objectType == "Button") then return end -- buttons take it
         runScript(frame, entering and "OnEnter" or "OnLeave")
     end
     -- Dragging a frame with the mouse to a new place, if it takes the mouse.

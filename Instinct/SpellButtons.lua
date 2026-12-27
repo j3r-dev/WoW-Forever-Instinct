@@ -4,8 +4,10 @@
 --   Innervate ("Innervation", level 40) on the mana's: the power bar, or the
 --   mana bar in cat and bear forms, which takes its row (Bars.lua): the bars'
 --   bottom row in every form.
--- Each one is a button over its bar, which shows through it, lit under the
--- mouse. It is on once its spell is known, while the bars all show: not while
+-- Each one is a button over its bar, which shows through it. Under the mouse,
+-- the bar lights up and the spell's icon shows in its middle: what a click
+-- casts; while the spell is on cooldown, the icon is grey and its time left
+-- shows right of it. It is on once its spell is known, while the bars all show: not while
 -- they are hidden at rest, so that nothing invisible catches clicks under the
 -- character, nor while they are unlocked to be moved. Right clicks go through
 -- it to the world (camera, interacting).
@@ -20,20 +22,24 @@
 -- the border's opacity through a curve; whether a spell is on cooldown is never
 -- secret. But the game tells whether it is the global cooldown only during
 -- SPELL_UPDATE_COOLDOWN (nil otherwise): the border keeps what it said last.
+-- The time left may be secret: the game writes it itself (a duration text
+-- binding).
 local _, ns = ...
 local read = ns.read
 
 local LOW_MANA = 0.15
 local LOW_MANA_SHOWN = ns.createCurve({ { 0, 1 }, { LOW_MANA - 0.0001, 1 }, { LOW_MANA, 0 }, { 1, 0 } })
 local BORDER_COLOR = { r = 1, g = 0.82, b = 0 } -- the gold of the game's proc glows
-local BORDER_SIZE = 2
-local BORDER_GAP = 1 -- the bar's own black border, which stays inside it
 
--- side: the bars' row the button covers.
+-- side: the bars' row the button covers. icon: if the game doesn't give the spell's.
 local SPELLS = {
-    { id = 22812, level = 44, frameName = "InstinctBarkskinOnHealth", side = "TOP", barName = "health bar" },
-    { id = 29166, level = 40, frameName = "InstinctInnervateOnMana", side = "BOTTOM", barName = "mana bar" },
+    { id = 22812, level = 44, frameName = "InstinctBarkskinOnHealth", side = "TOP", barName = "health bar",
+      icon = "Interface\\Icons\\Spell_Nature_StoneClawTotem" },
+    { id = 29166, level = 40, frameName = "InstinctInnervateOnMana", side = "BOTTOM", barName = "mana bar",
+      icon = "Interface\\Icons\\Spell_Nature_Lightning" },
 }
+local ICON_CROP = 0.08 -- of each edge of the spell's icon: its own border
+local TIME_LEFT_GAP = 4 -- between the spell's icon and its time left
 
 local spellButtons = {}
 ns.spellButtons = spellButtons
@@ -42,7 +48,6 @@ local INNERVATE = SPELLS[2]
 
 local buttons -- created out of combat, in the order of SPELLS
 local readyBorder -- around the mana's row while Innervate is ready
-local innervateReady = false -- off cooldown, as the game said last
 
 local function known(spell)
     return read(IsPlayerSpell, spell.id) == true
@@ -57,14 +62,46 @@ local function updateShown()
     end
 end
 
--- As high as a bar (its height follows the options). Out of combat only: done
--- again when combat ends.
+-- As high as a bar, its spell's icon too, its time left in the bars' text
+-- size: they follow the options. Out of combat only: done again when combat ends.
 local function setUp()
     if InCombatLockdown() then return end
+    local height = ns.db.barHeight
     for _, button in ipairs(buttons) do
-        button:SetHeight(ns.db.barHeight)
+        button:SetHeight(height)
+        button.icon:SetSize(height, height)
+        button.iconBorder:SetSize(height + 2, height + 2)
+        ns.bars.setFont(button.timeLeft, ns.db.fontSize)
     end
     updateShown()
+end
+
+-- Whether each spell is off cooldown (the global cooldown alone doesn't count),
+-- as the game said last: a cooldown on its end is seen at once, whether a
+-- cooldown is the global one only during SPELL_UPDATE_COOLDOWN. Then the icons
+-- under the mouse: grey while on cooldown, with the time left the game writes.
+local function updateCooldowns(event)
+    for i, spell in ipairs(SPELLS) do
+        local cooldown = read(C_Spell.GetSpellCooldown, spell.id)
+        if not (cooldown and cooldown.isActive) then
+            spell.ready = true
+        elseif event == "SPELL_UPDATE_COOLDOWN" then
+            spell.ready = cooldown.isOnGCD == true
+        end
+        local button = buttons and buttons[i]
+        if button then
+            button.icon:SetDesaturated(not spell.ready)
+            local duration = C_Spell.GetSpellCooldownDuration(spell.id, true) -- without the global cooldown
+            if duration then button.timeLeftBinding:SetDuration(duration) end
+        end
+    end
+end
+
+-- The time left's format: the game's for auras ("57 m", "8 s"), from its aura
+-- container (TargetAuras.lua uses it too).
+local function timeLeftFormatter()
+    local inbound = AuraContainerInbound
+    return inbound and inbound.GetDefaultAuraDurationFormatter() or C_StringUtil.CreateSecondsFormatter()
 end
 
 -- Over its row of the bars. Not a child of the bars: they would become secure
@@ -85,53 +122,53 @@ local function createButton(spell)
     button:SetAttribute("unit", "player")
     button.spell = spell
 
+    -- Under the mouse (the game shows its HIGHLIGHT layer, in combat too): the
+    -- bar lights up, its spell's icon in the middle, with a thin black border.
     local light = button:CreateTexture(nil, "HIGHLIGHT")
     light:SetAllPoints()
     light:SetColorTexture(1, 1, 1, 0.15)
+    button.iconBorder = button:CreateTexture(nil, "HIGHLIGHT", nil, 1)
+    button.iconBorder:SetPoint("CENTER")
+    button.iconBorder:SetColorTexture(0, 0, 0, 1)
+    button.icon = button:CreateTexture(nil, "HIGHLIGHT", nil, 2)
+    button.icon:SetPoint("CENTER")
+    button.icon:SetTexture(read(C_Spell.GetSpellTexture, spell.id) or spell.icon)
+    button.icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
+    -- Right of the icon, its cooldown's time left; nothing once it's over.
+    button.timeLeft = button:CreateFontString(nil, "HIGHLIGHT")
+    button.timeLeft:SetPoint("LEFT", button.iconBorder, "RIGHT", TIME_LEFT_GAP, 0)
+    local binding = C_DurationUtil.CreateDurationTextBinding()
+    binding:SetFontString(button.timeLeft)
+    binding:SetFormatter(timeLeftFormatter())
+    binding:SetZeroDurationText("")
+    binding:SetExpiredText("")
+    binding:SetEnabled(true)
+    button.timeLeftBinding = binding
+    button:HookScript("OnEnter", function() updateCooldowns("OnEnter") end) -- a cooldown over without an event
     return button
-end
-
--- A line along one edge of the border.
-local function addEdge(frame, point1, point2, width, height)
-    local edge = frame:CreateTexture(nil, "OVERLAY")
-    edge:SetPoint(point1)
-    edge:SetPoint(point2)
-    if width then edge:SetWidth(width) else edge:SetHeight(height) end
-    edge:SetColorTexture(BORDER_COLOR.r, BORDER_COLOR.g, BORDER_COLOR.b, 1)
 end
 
 -- Around the bars' bottom row, outside its black border. A child of the bars,
 -- which stay free to change in combat: it isn't secure.
 local function createReadyBorder()
     local bars = ns.bars.frame
-    local out = BORDER_GAP + BORDER_SIZE
+    local out = ns.bars.OUTLINE_WIDTH
     local border = CreateFrame("Frame", "InstinctInnervateReady", bars)
     border:SetPoint("BOTTOMLEFT", bars, "BOTTOMLEFT", -out, -out)
     border:SetPoint("BOTTOMRIGHT", bars, "BOTTOMRIGHT", out, -out)
-    addEdge(border, "TOPLEFT", "TOPRIGHT", nil, BORDER_SIZE)
-    addEdge(border, "BOTTOMLEFT", "BOTTOMRIGHT", nil, BORDER_SIZE)
-    addEdge(border, "TOPLEFT", "BOTTOMLEFT", BORDER_SIZE, nil)
-    addEdge(border, "TOPRIGHT", "BOTTOMRIGHT", BORDER_SIZE, nil)
+    ns.bars.addOutline(border, BORDER_COLOR)
     return border
 end
 
 -- As high as a bar and its two edges (the options' height).
 local function sizeReadyBorder()
-    readyBorder:SetHeight(ns.db.barHeight + 2 * (BORDER_GAP + BORDER_SIZE))
+    readyBorder:SetHeight(ns.db.barHeight + 2 * ns.bars.OUTLINE_WIDTH)
 end
 
--- Shown while Innervate is known and off cooldown (the global cooldown alone
--- doesn't count), as opaque as the game says from the mana: only under 15%.
--- A cooldown on its end is seen at once; whether a cooldown is the global one
--- only during SPELL_UPDATE_COOLDOWN.
-local function updateReadyBorder(event)
-    local cooldown = read(C_Spell.GetSpellCooldown, INNERVATE.id)
-    if not (cooldown and cooldown.isActive) then
-        innervateReady = true
-    elseif event == "SPELL_UPDATE_COOLDOWN" then
-        innervateReady = cooldown.isOnGCD == true
-    end
-    readyBorder:SetShown(known(INNERVATE) and innervateReady)
+-- Shown while Innervate is known and off cooldown (updateCooldowns), as opaque
+-- as the game says from the mana: only under 15%.
+local function updateReadyBorder()
+    readyBorder:SetShown(known(INNERVATE) and INNERVATE.ready == true)
     readyBorder:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, LOW_MANA_SHOWN))
 end
 
@@ -140,17 +177,19 @@ local function create()
     for _, spell in ipairs(SPELLS) do
         buttons[#buttons + 1] = createButton(spell)
     end
-    ns.bars.onVisibilityChanged = updateShown -- hidden at rest, unlocked
-    ns.bars.frame:HookScript("OnSizeChanged", setUp) -- options
+    ns.bars.onVisibilityChanged = setUp -- hidden at rest, unlocked, the options
     setUp()
+    updateCooldowns()
 end
 
 -- PLAYER_REGEN_ENABLED: what waited for the end of combat, the buttons
 -- themselves after a login in combat. SPELLS_CHANGED: a spell learned.
--- SPELL_UPDATE_COOLDOWN, UNIT_POWER_FREQUENT, UNIT_MAXPOWER: Innervate's border.
+-- SPELL_UPDATE_COOLDOWN, UNIT_POWER_FREQUENT, UNIT_MAXPOWER: the cooldowns and
+-- Innervate's border.
 local function onEvent(_, event, unit, powerToken)
     if unit == "player" and powerToken ~= "MANA" then return end -- another power
-    updateReadyBorder(event)
+    updateCooldowns(event)
+    updateReadyBorder()
     if (event == "PLAYER_REGEN_ENABLED" or event == "SPELLS_CHANGED") and not InCombatLockdown() then
         if buttons then setUp() else create() end
     end
@@ -184,6 +223,7 @@ function spellButtons.init()
     readyBorder = createReadyBorder() -- not secure: in combat too
     sizeReadyBorder()
     ns.bars.frame:HookScript("OnSizeChanged", sizeReadyBorder) -- options, in combat too
+    updateCooldowns()
     updateReadyBorder()
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)
