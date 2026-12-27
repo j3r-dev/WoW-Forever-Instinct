@@ -96,6 +96,7 @@ local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
 local unlocked = false
 local targetHovered = false
+local rowFollowers = {} -- frame -> its row, "TOP" or "BOTTOM": hidden at rest with it (bars.fadeWithRow)
 local lowHealthShown -- the low health outline's opacity: a curve from the options' threshold
 
 -- A black square one pixel larger than the frame on each side, under it: a thin
@@ -416,24 +417,29 @@ end
 -- secret, so the game turns each one into its bar's opacity through a curve:
 -- they cannot be combined to hide the bars all together. All bars stay shown
 -- while being placed or while a feature shows something on them (a proc's
--- color), and always when the options turn the hiding off.
+-- color), and always when the options turn the hiding off. What shows on a
+-- row hides with it (bars.fadeWithRow).
 local function allShown()
     return not idle or not ns.db.hideWhenIdle or unlocked or #powerColorOverrides > 0
 end
 
 local function updateVisibility()
     if bars.onVisibilityChanged then bars.onVisibilityChanged() end -- SpellButtons.lua
-    if allShown() then
-        health:SetAlpha(1)
-        power:SetAlpha(1)
-        mana:SetAlpha(1)
-        return
+    local healthAlpha, powerAlpha, manaAlpha = 1, 1, 1
+    if not allShown() then
+        local powerType, powerToken = UnitPowerType("player")
+        healthAlpha = UnitHealthPercent("player", false, HIDE_WHEN_FULL)
+        powerAlpha = UnitPowerPercent("player", powerType, false,
+            powerToken == "RAGE" and HIDE_WHEN_EMPTY or HIDE_WHEN_FULL)
+        manaAlpha = UnitPowerPercent("player", Enum.PowerType.Mana, false, HIDE_WHEN_FULL)
     end
-    local powerType, powerToken = UnitPowerType("player")
-    health:SetAlpha(UnitHealthPercent("player", false, HIDE_WHEN_FULL))
-    power:SetAlpha(UnitPowerPercent("player", powerType, false,
-        powerToken == "RAGE" and HIDE_WHEN_EMPTY or HIDE_WHEN_FULL))
-    mana:SetAlpha(UnitPowerPercent("player", Enum.PowerType.Mana, false, HIDE_WHEN_FULL))
+    health:SetAlpha(healthAlpha)
+    power:SetAlpha(powerAlpha)
+    mana:SetAlpha(manaAlpha)
+    local secondAlpha = mana:IsShown() and manaAlpha or powerAlpha -- the row under the health bar
+    for follower, side in pairs(rowFollowers) do
+        follower:SetAlpha(side == "TOP" and healthAlpha or secondAlpha)
+    end
 end
 
 local function stopIdleTimer()
@@ -496,12 +502,16 @@ end
 -- rest. Always true in combat.
 -- bars.isUnlocked(): whether the bars can be dragged.
 -- bars.onVisibilityChanged: called when either of them may have changed.
+-- bars.fadeWithRow(frame, side): the frame, shown on a row of bars.frame
+-- ("TOP": health; "BOTTOM": the row under it), hides at rest with it. Not
+-- secure: in combat too.
 bars.addBorder = addBorder
 bars.setFont = setFont
 bars.addOutline = addOutline
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
 bars.allShown = allShown
 function bars.isUnlocked() return unlocked end
+function bars.fadeWithRow(follower, side) rowFollowers[follower] = side end -- shown at login
 
 function bars.place()
     local position = ns.db.position

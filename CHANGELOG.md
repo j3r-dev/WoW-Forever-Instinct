@@ -21,7 +21,7 @@ First published version.
 
 - **Clearcasting** (Omen of Clarity): the power bar turns light blue and an icon left of the bars shows the time left. Each new proc makes the icon pulse and plays a sound.
 - **Eclipse** (Balance talent of WoW Forever): while a Wrath's charges are up, time for Starfire: the mana turns violet (the mana bar in cat and bear forms, never energy nor rage) and Starfire's icon shows left of the bars, with the number of charges and their time left, and its own sound. With Clearcasting too, both icons show side by side.
-- **Barkskin and Innervate**: a left click on the **health bar** casts Barkskin on yourself, one on the **mana bar** Innervate. Under the mouse, the bar lights up and shows the spell's icon in its middle: grey with the time left while the spell is on cooldown. While Innervate is ready and your mana is under 15% (a setting), a **golden border** lines the mana bar. While Barkskin or Innervate is up on you, its icon **blinks** in the middle of its bar, with the buff's time left on its left.
+- **Barkskin and Innervate**: a left click on the **health bar** casts Barkskin on yourself, one on the **mana bar** Innervate. Under the mouse, the bar lights up and shows the spell's icon in its middle: grey with the time left while the spell is on cooldown. While Innervate is ready and your mana is under 15% (a setting), a **golden border** lines the mana bar. While Barkskin or Innervate is up on you, its icon **blinks** in the middle of its bar, with the buff's time left on its left, and hides with its bar at rest.
 
 ### Commands
 

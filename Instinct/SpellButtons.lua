@@ -15,7 +15,8 @@
 -- While Innervate is ready and mana is under 15% (the options' threshold), a
 -- golden border lines the mana's row: a click there casts it.
 -- While the spell's buff is up on oneself, its icon stays in the middle of its
--- bar, blinking, its time left on its left: with the clicks or without.
+-- bar, blinking, its time left on its left: with the clicks or without, hidden
+-- with the bar at rest.
 --
 -- A button that casts a spell is a secure button: in combat, the game lets
 -- addons neither show, hide, move nor resize it. So the buttons are set up out
@@ -184,6 +185,7 @@ local function createActiveIcon(spell)
     container:SetPoint(spell.side, bars, spell.side)
     container:SetFrameLevel(bars:GetFrameLevel() + ACTIVE_LEVEL)
     container:SetUnit("player")
+    ns.bars.fadeWithRow(container, spell.side) -- hidden at rest with its bar, its time left too
     container:AddAuraSlot("active", "HELPFUL", {
         candidateFilters = { includeSpellIDs = { [spell.id] = true } },
         initializeFrame = function(button)
