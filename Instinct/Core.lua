@@ -41,7 +41,7 @@ ns.DEFAULTS = {
     targetWidth = 130, -- the target's bar, in % of the other bars' width
     onlyMyDebuffs = false, -- on the target, the player's debuffs only
     showTargetOfTarget = true, -- right of the target's bar
-    hideBlizzardTarget = false, -- Blizzard's target frame, which the target's bar replaces
+    hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
     -- Druids
     sound = true, -- of the procs
     clearcasting = true, -- its alert
@@ -202,7 +202,7 @@ local function hideBlizzardBarsFromEditMode()
     end
 end
 
--- Blizzard's target frame, hidden if the options say so: the target's bar
+-- Blizzard's target frame, hidden unless the options keep it: the target's bar
 -- shows the same. It goes into a hidden frame, as the game shows it again for
 -- each target, and back to its own parent when the option is off. The game
 -- forbids moving it in combat: then at the end of combat (and again at the

@@ -1031,25 +1031,27 @@ P.trigger("SettingsPanel.OnHide")
 eq(alphas(pb), "0 0 0", "closing options again: the change counts once")
 clean(P, "closing options")
 
--- Blizzard's target frame, hidden in the options: in a hidden frame, as the
--- game shows it again for each target, back to its parent when off.
+-- Blizzard's target frame, hidden by default: in a hidden frame, as the game
+-- shows it again for each target, back to its parent when the option is off.
 local BT = M.newWorld()
 BT.login()
 local blizzardTarget = BT.env.TargetFrame
-check(blizzardTarget.parent == BT.UIParent and blizzardTarget:IsVisible(), "Blizzard's target frame: shown by default")
+local hider = blizzardTarget.parent
+check(hider ~= BT.UIParent and hider ~= nil and not hider.shown, "Blizzard's target frame: in a hidden frame by default")
+check(blizzardTarget.shown and not blizzardTarget:IsVisible(), "Blizzard's target frame: hidden, even shown by the game")
 local hideTargetSetting = BT.settings.hideBlizzardTarget or { initializer = {} }
 eq(hideTargetSetting.name, "Hide Blizzard's target frame", "Blizzard's target frame: its option")
 eq(hideTargetSetting.initializer.tooltip, "The target's bar shows its health, level and name: Blizzard's frame "
     .. "hides, with its cast bar and its target's target.", "Blizzard's target frame: its option's description")
-eq(hideTargetSetting.default, false, "Blizzard's target frame: kept by default")
-BT.settings.hideBlizzardTarget:SetValue(true)
-local hider = blizzardTarget.parent
-check(hider ~= BT.UIParent and hider ~= nil and not hider.shown, "Blizzard's target frame: in a hidden frame")
-check(blizzardTarget.shown and not blizzardTarget:IsVisible(), "Blizzard's target frame: hidden, even shown by the game")
+eq(hideTargetSetting.default, true, "Blizzard's target frame: hidden by default, in the options too")
 BT.settings.hideBlizzardTarget:SetValue(true)
 check(blizzardTarget.parent == hider, "Blizzard's target frame: hidden once")
 BT.settings.hideBlizzardTarget:SetValue(false)
 check(blizzardTarget.parent == BT.UIParent and blizzardTarget:IsVisible(), "Blizzard's target frame: back to its parent")
+local kept = BT.reload()
+kept.login()
+check(kept.env.TargetFrame:IsVisible(), "Blizzard's target frame: still shown after a reload, once unticked")
+clean(kept, "Blizzard's target frame kept")
 BT.settings.hideBlizzardTarget:SetValue(true)
 local BT2 = BT.reload()
 BT2.login()
@@ -1064,13 +1066,13 @@ BT.enterCombat()
 BT.leaveCombat()
 check(blizzardTarget:IsVisible(), "Blizzard's target frame: left alone at the next end of combat")
 clean(BT, "Blizzard's target frame")
-local BTC = M.newWorld({ inCombat = true, db = { hideBlizzardTarget = true } })
+local BTC = M.newWorld({ inCombat = true })
 BTC.login()
 check(BTC.env.TargetFrame:IsVisible(), "Blizzard's target frame: logged in in combat, not yet hidden")
 BTC.leaveCombat()
 check(not BTC.env.TargetFrame:IsVisible(), "Blizzard's target frame: hidden at the end of combat")
 clean(BTC, "Blizzard's target frame, logged in in combat")
-local BTN = M.newWorld({ noTargetFrame = true, db = { hideBlizzardTarget = true } })
+local BTN = M.newWorld({ noTargetFrame = true })
 BTN.login()
 BTN.settings.hideBlizzardTarget:SetValue(false)
 clean(BTN, "Blizzard's target frame replaced by another addon")

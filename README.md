@@ -156,7 +156,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Width of the target's bar | 130% | 100 to 150% of the other bars' width |
 | Show only my debuffs | off | on the target, hides the debuffs you didn't put on it; its buffs all show |
 | Show the target's target | on | right of the target's bar, on the line of its name; a click targets it |
-| Hide Blizzard's target frame | off | see [Blizzard's target frame](#blizzards-target-frame) |
+| Hide Blizzard's target frame | on | see [Blizzard's target frame](#blizzards-target-frame) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
 | Clearcasting alert | on | druids |
 | Eclipse alert | on | druids |
@@ -180,7 +180,7 @@ If you disable Instinct, turn the option back on in Options > Combat, then the c
 
 ### Blizzard's target frame
 
-Instinct's target bar shows the target's health, level and name, as Blizzard's target frame does. To keep only Instinct's, tick **Hide Blizzard's target frame** in the settings: Blizzard's frame goes into a hidden frame, with its cast bar, its target's target and its combo points, as the game would show it again with each new target. Untick it and it comes back. The game forbids moving it in combat: a change then waits for the end of the fight, as at a `/reload` in combat. The focus frame stays.
+Instinct's target bar shows the target's health, level and name, as Blizzard's target frame does. So only Instinct's shows by default: Blizzard's frame goes into a hidden frame, with its cast bar, its target's target and its combo points, as the game would show it again with each new target. To get it back, untick **Hide Blizzard's target frame** in the settings. The game forbids moving it in combat: a change then waits for the end of the fight, as at a `/reload` in combat. The focus frame stays.
 
 ### Secret values
 
@@ -287,38 +287,6 @@ To publish a version:
 3. The workflow checks that the tag matches both versions and that the changelog has the section. Then it creates the GitHub release with the zip, and the section as notes.
 
 To build the zip locally (committed files only): `scripts/package.sh` writes `dist/Instinct-<version>-<branch>.zip` for the current branch, and `scripts/package.sh ""` writes the release zip, without suffix.
-
-### Still to verify in game
-
-- [x] Hiding at rest: each bar hides on its own, 30 s after combat, and comes back when it moves.
-- [x] Settings panel: each setting applies at once; the bars show again when it closes after a change.
-- [x] Edit Mode: only Instinct's bars show, not Blizzard's block (after one `/reload` at most).
-- [x] Liberation Sans Bold: the texts show in this font after a restart of the game.
-- [x] Target's bar: reaction colors, grey when tapped by another player, portrait twice as high as the bar; for an elite, a boss or a rare, round, Blizzard's dragon over it, centered on it, without covering the bar (`/inst diag` says if the game lacks the dragon); under the mouse, its health out of its total while it isn't full, and clicks through the bar still reach the world.
-- [x] Combo points: lit on the target's bar in cat form, in and out of combat.
-- [x] The target's debuffs and buffs: Blizzard's aura container fills the icons in and out of combat, with the time left readable under each icon, the stacks, the dispel type's border and the tooltip; they follow a new target and the height of the bar; "Show only my debuffs" keeps yours only.
-- [x] Cat and bear forms: the mana bar under the health bar, the energy or rage below it, also when shifting in combat.
-- [x] Barkskin on the health bar and Innervate on the mana bar: a left click casts them, in caster, cat and bear forms; lit under the mouse; right clicks still turn the camera; off while the bars are hidden at rest or unlocked.
-- [x] Innervate's golden border: around the mana bar under 15% mana while Innervate is ready, gone on cooldown, kept during the global cooldown of other spells, in caster, cat and bear forms.
-- [x] Barkskin (22812) and Innervate (29166): the spell IDs of Classic, known on WoW Forever; cast on yourself with "Cast on key down" on or off, from cat or bear form.
-- [x] Icon of the AddOns list: shows after a restart of the game.
-- [x] Eclipse: Starfire's icon and the violet mana while a Wrath's charges are up (the mana bar in cat form, energy keeping its color), gone once they are spent, also with Nature's Grace; `/inst diag` logs Starfire's and Wrath's cast times (to check that the game shortens Starfire's); the number of charges and their time left on the icon; out of combat right after a Wrath, `/inst diag` sees the buff 408255 (else it names a buff called Eclipse, with its ID).
-- [x] Barkskin and Innervate: under the mouse, the spell's icon in the middle of the health or mana bar, in and out of combat; on cooldown, the icon grey and the time left right of it, not during the global cooldown alone.
-- [x] Low health: the red border around the health bar under 30% health, in and out of combat.
-- [x] Combo points: all gold at 5, red again once spent.
-- [x] The time left of the target's auras: yellow in its last 10 seconds, red in its last 5.
-- [ ] Barkskin and Innervate up on you: the spell's icon blinks in the middle of its bar until the buff ends, the buff's time left on its left (not blinking), in and out of combat, hidden with its bar at rest (mana full during Innervate); not for an Innervate cast on someone else; under the mouse, the icon with the cooldown over it.
-- [ ] Battle Shout (warrior): its icon left of the bars while it is up, yours or another warrior's, with its time left, in and out of combat; its tooltip on hover; hidden at rest with the health bar; `/inst diag` says the rank known and sees the buff out of combat.
-- [ ] Target's target: right of the target's bar, on the line of its name, the arrow, its portrait and its name, clear of the auras below; follows the target's new target in combat (UNIT_TARGET); gone without one and while targeting yourself; your own name when the target attacks you; a left click on it targets it, in and out of combat, its portrait lit under the mouse, right clicks still turning the camera.
-- [ ] Raid target markers: the right one, left of the target's portrait (clear of the dragon of an elite, a boss or a rare) and right of its target's name; they follow a marker set, changed or removed, and a new target, in and out of combat.
-- [ ] Opacity: each bar's own, at once, the world showing through evenly (neither the empty part under the fill, nor the black border behind the bar); an empty rage bar still has its dark background; the debuffs' borders still take their dispel type's color; the low health border and the icons stay bright; opaque in Edit Mode.
-- [ ] A right click on the target's bar, portrait or name opens its menu, in and out of combat, for a creature, a player, a group member, your pet and yourself; its entries work (focus, inspect, whisper); left clicks still reach the world; the total still shows under the mouse.
-- [ ] In combat, no "action blocked" message, and: the target's bar shows for a new target and hides without one; a bar size changed with the settings still open applies at the end of the fight; Edit Mode closed in combat lets the clicks through again after it.
-- [ ] Hide Blizzard's target frame: gone at once, with its cast bar and its target's target, even with a new target and in combat; back when unticked; still hidden after a `/reload`; Edit Mode opens and closes without an error.
-- [ ] Minimap's addons menu: Instinct is listed with its icon, and a click on it opens the settings.
-- [ ] Settings: the low health and Innervate thresholds, the width of the target's bar, the sound, the Clearcasting and Eclipse alerts and the clicks on the bars each apply at once; the druid's section only shows for a druid, the warrior's (Battle Shout's icon) for a warrior.
-- [ ] Edit Mode: the target's bar turns blue too, shows its place without a target, and moves on its own, your bars staying in place (and the other way round); both places kept after a `/reload`; once Edit Mode is closed, clicks through it reach the world again.
-- [ ] Target's bar wider than the others and, by default, centered over them; just above it on the left, its level in bigger type, colored by difficulty (grey, green, yellow, orange, red; gold for a friendly target; "??" for a boss or a target far above you), then its name, in line with the percentage, cut short in line with the value, in and out of combat, clear of the dragon of an elite, a boss or a rare.
 
 ---
 
