@@ -41,10 +41,6 @@ local lastTimes -- for /inst diag: the cast times are logged when they change
 local testUntil = 0 -- GetTime() at which a /inst test ends
 local active = false -- a charge is up
 
-local function log(text)
-    if ns.diag then ns.print(text) end
-end
-
 -- The spell's cast time now (ms), for the rank the player knows: by its name.
 -- nil if it isn't known or can't be read.
 local function castTime(spellID)
@@ -58,7 +54,7 @@ local function update()
     local starfire, wrath = castTime(STARFIRE), castTime(WRATH)
     local times = ("Starfire %s ms, Wrath %s ms"):format(tostring(starfire), tostring(wrath))
     if times ~= lastTimes then
-        log(times)
+        ns.log(times)
         lastTimes = times
     end
 
@@ -74,10 +70,10 @@ local function update()
     local charged = gap ~= nil and gap < usualGap - MARGIN
     local now = ns.db.eclipse and (charged or GetTime() < testUntil)
     if now and not active then
-        log(charged and "Eclipse" or "Eclipse test")
+        ns.log(charged and "Eclipse" or "Eclipse test")
         ns.procs.show(icon)
     elseif active and not now then
-        log("Eclipse gone")
+        ns.log("Eclipse gone")
         ns.procs.hide(icon)
     end
     active = now

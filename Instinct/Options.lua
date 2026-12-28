@@ -1,9 +1,10 @@
 -- The addon's page in the game's options (Options > AddOns > Instinct, /inst,
 -- or the minimap's addons menu): the bars' size, texts and low health border,
--- their hiding out of combat, the target's bar and debuffs, and for druids the
--- procs' sound and alerts, the clicks on the bars and Innervate's border. The
--- game saves each value in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua),
--- and it applies at once.
+-- their opacity, their hiding out of combat, the target's bar, debuffs and
+-- target, Blizzard's target frame, for druids the procs' sound and alerts, the
+-- clicks on the bars and Innervate's border, and for warriors Battle Shout's
+-- icon. The game saves each value in InstinctDB (ns.db, see ns.DEFAULTS in
+-- Core.lua), and it applies at once (the bars', once out of combat).
 local ADDON_NAME, ns = ...
 local L = ns.L
 
@@ -13,13 +14,20 @@ ns.options = options
 local category
 local changed = false -- an Instinct setting changed while the options were open
 
+-- The bars, and what hangs on them.
+local function applyBars()
+    ns.bars.applySettings()
+    if ns.isDruid then ns.spellButtons.applySettings() end
+end
+
 -- apply: what changes with the value (default: the bars).
 local function register(key, name, variableType, apply)
+    apply = apply or applyBars
     local setting = Settings.RegisterAddOnSetting(category, ADDON_NAME .. "_" .. key, key, ns.db,
         variableType, name, ns.DEFAULTS[key])
     setting:SetValueChangedCallback(function()
         changed = true
-        if apply then apply() else ns.bars.applySettings() end
+        apply()
     end)
     return setting
 end
@@ -42,6 +50,10 @@ function options.open()
 end
 
 local function percent(value) return L.PERCENT:format(value) end
+-- A bar's opacity, 10% at least: it can't be lost.
+local function addOpacity(key, name, tooltip)
+    addSlider(key, name, 10, 100, 5, percent, nil, tooltip)
+end
 local function nothing() end -- the feature reads the setting itself, when it needs it
 
 function options.init()
@@ -56,6 +68,16 @@ function options.init()
     addCheckbox("showValue", L.OPTION_SHOW_VALUE)
     addSlider("lowHealth", L.OPTION_LOW_HEALTH, 10, 50, 5, percent, nil, L.OPTION_LOW_HEALTH_TOOLTIP)
 
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_OPACITY))
+    addOpacity("healthOpacity", L.OPTION_HEALTH_OPACITY)
+    if ns.isDruid then -- two powers: the mana, and the form's
+        addOpacity("manaOpacity", L.OPTION_MANA_OPACITY)
+        addOpacity("powerOpacity", L.OPTION_FORM_POWER_OPACITY)
+    else
+        addOpacity("powerOpacity", L.OPTION_POWER_OPACITY)
+    end
+    addOpacity("targetOpacity", L.OPTION_TARGET_OPACITY, L.OPTION_TARGET_OPACITY_TOOLTIP)
+
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_HIDING))
     local hide = addCheckbox("hideWhenIdle", L.OPTION_HIDE)
     local delay = addSlider("idleDelay", L.OPTION_HIDE_DELAY, 5, 120, 5,
@@ -66,6 +88,9 @@ function options.init()
     addSlider("targetWidth", L.OPTION_TARGET_WIDTH, 100, 150, 5, percent, nil, L.OPTION_TARGET_WIDTH_TOOLTIP)
     addCheckbox("onlyMyDebuffs", L.OPTION_ONLY_MY_DEBUFFS, function() ns.targetAuras.applySettings() end,
         L.OPTION_ONLY_MY_DEBUFFS_TOOLTIP)
+    addCheckbox("showTargetOfTarget", L.OPTION_TARGET_OF_TARGET, nil, L.OPTION_TARGET_OF_TARGET_TOOLTIP)
+    addCheckbox("hideBlizzardTarget", L.OPTION_HIDE_BLIZZARD_TARGET, function() ns.updateBlizzardTargetFrame() end,
+        L.OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP)
 
     if ns.isDruid then
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_DRUID))
@@ -76,6 +101,11 @@ function options.init()
         addCheckbox("spellClicks", L.OPTION_SPELL_CLICKS, applySpells, L.OPTION_SPELL_CLICKS_TOOLTIP)
         addSlider("innervateMana", L.OPTION_INNERVATE_MANA, 5, 50, 5, percent, applySpells,
             L.OPTION_INNERVATE_MANA_TOOLTIP)
+    end
+    if ns.isWarrior then
+        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_WARRIOR))
+        addCheckbox("battleShout", L.OPTION_BATTLE_SHOUT, function() ns.battleShout.applySettings() end,
+            L.OPTION_BATTLE_SHOUT_TOOLTIP)
     end
 
     Settings.RegisterAddOnCategory(category)

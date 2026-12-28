@@ -89,6 +89,31 @@ local function texture(frame, layer)
         if region.objectType == "Texture" and region.layer == layer then return region end
     end
 end
+-- A thin border's edges, as text: "color, sublevel: left top right bottom" of
+-- each, from the frame's sides (l, t, r, b), in the order of their creation.
+local function borderEdges(frame, subLevel)
+    local edges = {}
+    for _, region in ipairs(frame.regions) do
+        if region.layer == "BACKGROUND" and region.subLevel == subLevel then
+            local from, to = region:anchor("TOPLEFT") or {}, region:anchor("BOTTOMRIGHT") or {}
+            edges[#edges + 1] = ("%s %s %g %g %s %g %g%s"):format(table.concat(region.color, " "), tostring(from[3]),
+                from[4] or 0, from[5] or 0, tostring(to[3]), to[4] or 0, to[5] or 0,
+                from[2] == frame and to[2] == frame and "" or " of another frame")
+        end
+    end
+    return table.concat(edges, ", ")
+end
+-- The four edges of a 1 px border, of that color.
+local function thinBorder(color)
+    return (("C TOPLEFT -1 1 TOPRIGHT 1 0, C BOTTOMLEFT -1 0 BOTTOMRIGHT 1 -1, "
+        .. "C TOPLEFT -1 0 BOTTOMLEFT 0 0, C TOPRIGHT 0 0 BOTTOMRIGHT 1 0"):gsub("C", color))
+end
+-- The frame an aura container fills: its icon's place, which the game doesn't
+-- size (it sizes the container to its groups' icons, 1 px without any).
+local function placeOf(container)
+    local point = (container.points or {})[1] or {}
+    return point[1] == "ALL" and point[2] or { points = {}, width = 0, height = 0, anchor = function() end }
+end
 
 -- 1. Login, as a druid in caster form ------------------------------------------------
 local W = M.newWorld()
@@ -99,7 +124,9 @@ local names = { [W.UIParent] = "UIParent", [b.frame] = "bars", [b.health] = "hea
                 [b.mana] = "mana", [b.target] = "target" }
 eq(W.env.InstinctDB.width, 260, "login: default width saved")
 eq(W.env.InstinctDB.idleDelay, 30, "login: default delay saved")
-eq(anchor(b.frame, "CENTER", names), "CENTER UIParent CENTER 0 -120", "login: bars at their default place")
+eq(anchor(b.frame, "TOP", names), "TOP UIParent CENTER 0 -98", "login: bars at their default place, under the character")
+eq(anchor(b.target, "BOTTOM", names), "BOTTOM UIParent CENTER 0 -86", "login: the target's bar at its own default place")
+eq(b.target:anchor("BOTTOM")[5] - b.frame:anchor("TOP")[5], 12, "login: the target's bar 12 px above the bars")
 eq(size(b.frame), "260x44", "login: the frame holds the health and power bars")
 eq(size(b.health), "260x18", "login: bar size")
 eq(anchor(b.power, "TOP", names), "TOP health BOTTOM 0 -8", "login: power bar under the health bar")
@@ -131,6 +158,20 @@ near(lowOutline.alpha, 1, "low health: shown at 10%")
 W.setHealth(800)
 near(lowOutline.alpha, 0, "low health: gone once healed")
 rgb(b.health.color, 0, 0.8, 0, "login: health green, like Blizzard's")
+-- Nothing under the fill, which would show through a transparent bar: the
+-- border is four edges, and the empty part starts at the end of the fill.
+for _, name in ipairs({ "target", "health", "power", "mana" }) do
+    local bar = b[name]
+    eq(borderEdges(bar, -8), thinBorder("0 0 0 1"), name .. " bar: a thin black border, outside it")
+    local empty
+    for _, region in ipairs(bar.regions) do
+        if region.layer == "BACKGROUND" and not region.subLevel then empty = region end
+    end
+    eq(anchor(empty, "TOPLEFT", { [bar:GetStatusBarTexture()] = "fill" }) .. ", "
+        .. anchor(empty, "BOTTOMRIGHT", { [bar] = "bar" }), "TOPLEFT fill TOPRIGHT 0 0, BOTTOMRIGHT bar BOTTOMRIGHT 0 0",
+        name .. " bar: its empty part from the end of its fill")
+end
+eq(anchor(b.health, "TOP", names), "TOP bars TOP 0 0", "login: the health bar at the top of the bars")
 eq(b.power.leftText.text, "60%", "login: mana percentage")
 eq(b.power.rightText.text, "600", "login: mana value")
 rgb(b.power.color, 0.1, 0.25, 1, "login: mana blue")
@@ -164,7 +205,8 @@ Old.login()
 eq(Old.env.InstinctDB.width, 200, "old settings: kept")
 eq(Old.env.InstinctDB.sound, false, "old settings: kept, even false")
 eq(Old.env.InstinctDB.barHeight, 18, "old settings: new ones by default")
-eq(Old.env.InstinctDB.position.y, -120, "old settings: default place")
+eq(Old.env.InstinctDB.position.y .. " " .. Old.env.InstinctDB.targetPosition.y, "-98 -86",
+    "old settings: default places, the bars' and the target's")
 
 -- 2. Forms: cat (energy), bear (rage), and the mana bar ----------------------------------
 -- In forms, the mana bar takes the power bar's row, next to Innervate's button
@@ -219,8 +261,7 @@ eq(tb.target.max, 1200, "target: max health")
 eq(tb.target.leftText.text, "25%", "target: percentage")
 eq(tb.target.rightText.text, "300", "target: value")
 rgb(tb.target.color, 0.8, 0.3, 0.22, "target: hostile, red")
-eq(anchor(tb.target, "BOTTOM", tnames), "BOTTOM health TOP 0 12", "target: 12 px above the health bar")
-eq(size(tb.target), "338x24", "target: wider than the other bars (x1.3), centered over them, 6 px higher")
+eq(size(tb.target), "338x24", "target: wider than the other bars (x1.3), 6 px higher")
 -- Just above it, on the left: its level, bigger, colored by its difficulty as Blizzard's target frame colors
 -- it, then its name.
 local levelText = tb.target.levelText or { font = {}, anchor = function() end }
@@ -284,6 +325,13 @@ T.target.health, T.target.dead = 600, false
 T.fire("UNIT_HEALTH", "target")
 eq(tb.target.leftText.text, "50%", "target: health follows")
 rgb(tb.target.color, 0.8, 0.3, 0.22, "target: alive again, red")
+-- Its health changes often: its portrait isn't drawn again for it.
+local draws = tb.portrait.texture.draws
+T.target.health = 590
+T.fire("UNIT_HEALTH", "target")
+T.target.health = 600
+T.fire("UNIT_HEALTH", "target")
+eq(tb.portrait.texture.draws, draws, "target: its portrait not drawn again as its health changes")
 T.target.healthMax = 2400
 T.fire("UNIT_MAXHEALTH", "target")
 eq(tb.target.leftText.text, "25%", "target: max health follows")
@@ -314,11 +362,16 @@ eq(tb.portrait.texture.portrait, "target", "target: portrait updated when its lo
 -- Its rank: Blizzard's dragon over a round portrait, placed as Blizzard's
 -- target frame places it on this client, scaled to our portrait (Blizzard's is 58 px).
 local dragon, face = tb.portrait.dragon, tb.portrait.texture
+local function shownEdges(border)
+    local count = 0
+    for _, edge in ipairs(border) do count = count + (edge.shown and 1 or 0) end
+    return count
+end
 local function squarePortrait(msg)
     check(not dragon.shown, msg .. ": no dragon")
     eq(face.masked, false, msg .. ": square portrait")
     eq(table.concat(face.texCoord or {}, " "), "0.1 0.9 0.1 0.9", msg .. ": cropped closer to its face")
-    check(tb.portrait.border.shown ~= false, msg .. ": black border")
+    eq(shownEdges(tb.portrait.border), 4, msg .. ": black border")
 end
 squarePortrait("rank: a normal target")
 eq(dragon.layer .. " " .. tb.portrait.texture.layer, "OVERLAY ARTWORK", "dragon: over the portrait")
@@ -346,7 +399,7 @@ for _, case in ipairs({
     near(a[5], case[6] * scale, msg .. ": as high as Blizzard's")
     eq(face.masked, true, msg .. ": round portrait")
     eq(table.concat(face.texCoord or {}, " "), "0 1 0 1", msg .. ": whole round portrait")
-    check(not tb.portrait.border.shown, msg .. ": no black square")
+    eq(shownEdges(tb.portrait.border), 0, msg .. ": no black border")
 end
 for _, classification in ipairs({ "normal", "trivial", "minus" }) do
     T.setTarget({ health = 1000, healthMax = 1000, reaction = 2, classification = classification })
@@ -368,9 +421,213 @@ T.fire("UNIT_CLASSIFICATION_CHANGED", "target")
 squarePortrait("rank: an atlas missing from the game")
 T.env.C_Texture.GetAtlasInfo = getAtlasInfo
 eq(b.health.value, 800, "target: the player's health untouched")
+-- Its raid target marker, left of its portrait, clear of the dragon's wing.
+-- The game never tells addons which one it is, only whether there is one.
+local marker = tb.portrait.marker or { points = {}, anchor = function() end }
+T.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
+check(not marker.shown, "marker: none, nothing")
+T.setMarker("target", 8)
+check(marker.shown, "marker: shown once set on the target")
+eq((marker.texture or "") .. " " .. (marker.cell or ""), "Interface\\TargetingFrame\\UI-RaidTargetingIcons 8 of 4x4",
+    "marker: the skull, the game's image")
+eq(marker.layer .. " " .. size(marker), "OVERLAY 24x24", "marker: as high as the target's bar")
+eq(anchor(marker, "RIGHT", { [tb.portrait] = "portrait" }), "RIGHT portrait LEFT -4 0", "marker: left of the portrait")
+T.setMarker("target", 7)
+eq(marker.cell, "7 of 4x4", "marker: follows a change, the cross")
+T.enterCombat()
+T.setTarget({ health = 1000, healthMax = 1000, reaction = 2, marker = 1 })
+check(marker.shown and marker.cell == "1 of 4x4", "marker: with a new target, in combat too")
+T.setMarker("target", nil)
+check(not marker.shown, "marker: gone once taken away, in combat too")
+T.leaveCombat()
+for _, case in ipairs({ { "elite", 99, 26 }, { "worldboss", 120, 37 }, { "rare", 110, 34 } }) do
+    T.setTarget({ health = 1000, healthMax = 1000, reaction = 2, classification = case[1], marker = 8 })
+    near((marker:anchor("RIGHT") or {})[4], -4 - (case[2] - case[3] - 58) * scale, "marker: clear of the dragon, " .. case[1])
+    near((marker:anchor("RIGHT") or {})[4], dragon:anchor("TOPRIGHT")[4] - dragon.width + 48 - 4,
+        "marker: 4 px left of the dragon, " .. case[1])
+end
+T.setTarget({ health = 1000, healthMax = 1000, reaction = 2, marker = 8 })
+eq(anchor(marker, "RIGHT", { [tb.portrait] = "portrait" }), "RIGHT portrait LEFT -4 0", "marker: back against a portrait without a dragon")
+T.settings.barHeight:SetValue(24)
+eq(size(marker), "30x30", "marker: follows the bars' height")
+T.settings.barHeight:SetValue(18)
 T.setTarget(nil)
-check(not tb.target.shown, "target: hidden without a target")
+T.fire("RAID_TARGET_UPDATE")
+check(not marker:IsVisible(), "marker: nothing without a target")
+T.slash("/inst unlock")
+check(not marker:IsVisible(), "marker: nothing without a target while unlocked")
+T.slash("/inst lock")
+-- Its target, right of its bar on the line of its name: an arrow, its square portrait and its name.
+local tot = tb.targetOfTarget or { points = {}, anchor = function() end, portrait = { texture = {} }, nameText = {} }
+T.setTarget({ health = 500, healthMax = 1000, reaction = 2, name = "Wolf" })
+check(not tot.shown, "target's target: none, nothing")
+T.setTargetOfTarget({ name = "Tank" })
+check(tot.shown, "target's target: shown when it targets someone")
+eq(anchor(tot, "BOTTOMLEFT", { [tb.target] = "target" }), "BOTTOMLEFT target TOPRIGHT 8 5",
+    "target's target: right of the target's bar, on the line of its name")
+eq((tot.arrow or {}).text, "»", "target's target: an arrow, whose target it is")
+eq(anchor(tot.portrait, "LEFT", { [tot.arrow] = "arrow" }), "LEFT arrow RIGHT 4 0", "target's target: its portrait after it")
+eq(size(tot.portrait) .. " " .. tot.height, "21x21 21", "target's target: higher than the target's level, its parts centered")
+eq(tot.portrait.texture.portrait .. " " .. tostring(tot.portrait.texture.masked), "targettarget false",
+    "target's target: its portrait, square")
+eq(table.concat(tot.portrait.texture.texCoord or {}, " "), "0.1 0.9 0.1 0.9", "target's target: closer to its face")
+eq(table.concat((texture(tot.portrait, "BACKGROUND") or {}).color or {}, " "), "0 0 0 1",
+    "target's target: a thin black border")
+eq(anchor(tot.nameText, "LEFT", { [tot.portrait] = "portrait" }), "LEFT portrait RIGHT 4 0", "target's target: its name after it")
+eq(tot.nameText.text, "Tank", "target's target: its name")
+eq(tot.nameText.font[2] .. " " .. tot.arrow.font[2], "17 17", "target's target: as big as the target's level")
+check(tot.nameText.wordWrap == false, "target's target: one line")
+T.setTargetOfTarget({ name = "Healer" })
+eq(tot.nameText.text, "Healer", "target's target: follows the target's new target")
+T.setTargetOfTarget(T.player)
+check(tot.shown and tot.nameText.text == "Me", "target's target: oneself, when the target attacks you")
+T.setTargetOfTarget(nil)
+check(not tot.shown, "target's target: gone when the target has none")
+T.setTarget({ health = 500, healthMax = 1000, reaction = 5, target = { name = "Bob" } })
+eq(tot.shown and tot.nameText.text, "Bob", "target's target: with a new target")
+T.target = T.player
+T.player.target = { name = "Wolf" }
+T.fire("PLAYER_TARGET_CHANGED")
+check(not tot.shown, "target's target: not while targeting oneself (one's own target, then)")
+T.player.target = nil
+T.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "Tank" } })
+-- Its raid target marker, after its name.
+local totMarker = tot.marker or { points = {}, anchor = function() end }
+check(not totMarker.shown, "target's target's marker: none, nothing")
+T.setMarker("targettarget", 6)
+check(totMarker.shown and not marker.shown, "target's target's marker: its own, not the target's")
+eq((totMarker.texture or "") .. " " .. (totMarker.cell or ""), "Interface\\TargetingFrame\\UI-RaidTargetingIcons 6 of 4x4",
+    "target's target's marker: the square, the game's image")
+eq(anchor(totMarker, "LEFT", { [tot.nameText] = "name" }), "LEFT name RIGHT 4 0", "target's target's marker: right of its name")
+eq(size(totMarker), "21x21", "target's target's marker: as high as its portrait")
+T.setTargetOfTarget({ name = "Healer" })
+check(not totMarker.shown, "target's target's marker: gone with a new target without one")
+T.setTargetOfTarget({ name = "Tank", marker = 2 })
+check(totMarker.shown and totMarker.cell == "2 of 4x4", "target's target's marker: with a new target")
+T.setTargetOfTarget(nil)
+check(not totMarker:IsVisible(), "target's target's marker: gone when the target has none")
+T.setTargetOfTarget({ name = "Tank" })
+T.settings.fontSize:SetValue(15)
+eq(size(totMarker), "23x23", "target's target's marker: follows the text size")
+eq(("%s %s %d %d"):format(size(tot.portrait), tot.height, tot.nameText.font[2], tot.arrow.font[2]), "23x23 23 19 19",
+    "target's target: follows the text size")
+T.settings.fontSize:SetValue(13)
+T.settings.showTargetOfTarget:SetValue(false)
+check(not tot.shown, "target's target: off in the options")
+T.settings.showTargetOfTarget:SetValue(true)
+check(tot.shown, "target's target: on again")
+-- A click on it targets it: a secure button over it, which the game shows while the unit exists.
+local totButton = T.env.InstinctTargetOfTarget or { attributes = {}, points = {}, regions = {}, anchor = function() end }
+check(totButton.template == "SecureActionButtonTemplate" and totButton.parent == T.UIParent,
+    "target's target's click: a secure button, not on the target's bar (hidden in combat)")
+-- It hangs on a frame in the target's bar's place, not on the bar, which the
+-- game would then forbid showing and hiding in combat. Its place and size, and
+-- the button's place from it: the same as the bar's and the line's.
+local totPlace = (totButton.points[1] or {})[2] or { points = {}, width = 0, height = 0, anchor = function() end }
+local function spot(frame) return anchor(frame, "BOTTOM", { [T.UIParent] = "UIParent" }) .. " " .. size(frame) end
+eq(anchor(totButton, "BOTTOMLEFT", { [totPlace] = "bar" }), anchor(tot, "BOTTOMLEFT", { [tb.target] = "bar" }),
+    "target's target's click: over it, from its arrow")
+eq(spot(totPlace), spot(tb.target), "target's target's click: hung in the target's bar's place")
+check(totPlace.clamped, "target's target's click: kept on the screen as the target's bar")
+for name, frame in pairs({ ["the target's bar"] = tb.target, ["its portrait"] = tb.portrait,
+                           ["the target's target"] = tot, ["its portrait too"] = tot.portrait }) do
+    check(not T.isProtected(frame), "target's target's click: " .. name .. " free in combat")
+end
+eq(size(totButton), "150x21", "target's target's click: its portrait and its name, on its line")
+check(totButton.level and tot.portrait.level and totButton.level > tot.portrait.level, "target's target's click: over its portrait")
+eq((totButton.attributes.type or "") .. " " .. (totButton.attributes.unit or ""), "target targettarget",
+    "target's target's click: targets the target's target")
+eq(table.concat(totButton.clicks or {}, " "), "LeftButtonDown LeftButtonUp", "target's target's click: press and release")
+eq(table.concat(totButton.passThrough or {}, " "), "RightButton", "target's target's click: right clicks go to the world")
+local totLight = tot.portrait.light or { points = {} }
+check((totLight.points[1] or {})[1] == "ALL" and (totLight.points[1] or {})[2] == tot.portrait and not totLight.shown
+    and table.concat(totLight.color or {}, " ") == "1 1 1 0.25", "target's target's click: a light over its portrait")
+T.hover(totButton, true)
+check(totLight.shown, "target's target's click: its portrait lit under the mouse")
+T.hover(totButton, false)
+check(not totLight.shown, "target's target's click: no longer lit without the mouse")
+check(totButton.unitWatch and totButton.shown, "target's target's click: shown by the game while the unit exists")
+T.targeted = {}
+totButton:click()
+eq(table.concat(T.targeted, " "), "targettarget", "target's target's click: targets it, once")
+T.setTargetOfTarget(nil)
+check(not totButton.shown, "target's target's click: gone with the unit")
+T.enterCombat()
+T.setTargetOfTarget({ name = "Healer" })
+check(totButton.shown, "target's target's click: shown by the game in combat too")
+T.setTarget(nil)
+check(not totButton.shown and not tb.target.shown, "target's target's click: gone with the target, in combat too")
+T.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "Tank" } })
+check(tb.target.shown and tb.portrait.shown and tot.shown and totButton.shown, "target: a new one in combat shows")
+T.leaveCombat()
+T.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "Tank" } })
+T.settings.fontSize:SetValue(15)
+eq(size(totButton), "150x23", "target's target's click: follows the text size")
+T.settings.fontSize:SetValue(13)
+T.settings.targetWidth:SetValue(150)
+T.settings.barHeight:SetValue(24)
+eq(spot(totPlace), spot(tb.target), "target's target's click: follows the size of the target's bar")
+T.settings.targetWidth:SetValue(130)
+T.settings.barHeight:SetValue(18)
+T.settings.showTargetOfTarget:SetValue(false)
+check(not totButton.shown and not totButton.unitWatch, "target's target's click: off with it in the options")
+T.settings.showTargetOfTarget:SetValue(true)
+check(totButton.shown and totButton.unitWatch, "target's target's click: on again")
+eq(T.settings.showTargetOfTarget.name, "Show the target's target", "target's target: its option")
+-- A right click on the target opens the game's menu for it: a secure button
+-- over its portrait, its name and its bar, in combat too.
+local menu = T.env.InstinctTargetMenu or { attributes = {}, points = {}, anchor = function() end, click = function() end }
+check(menu.template == "SecureUnitButtonTemplate" and menu.parent == T.UIParent, "target's menu: a secure unit button")
+eq(anchor(menu, "BOTTOMRIGHT", { [totPlace] = "place" }), "BOTTOMRIGHT place BOTTOMRIGHT 0 0",
+    "target's menu: hung in the target's bar's place")
+eq(size(menu), "394x48", "target's menu: over the portrait (48), the gap (8) and the bar (338), and over the name")
+check(menu.level and menu.level > tb.target.level, "target's menu: over the bar")
+check(menu.unitWatch and menu.shown, "target's menu: shown by the game while there is a target")
+T.targeted, T.menus = {}, {}
+menu:click("RightButton")
+eq(table.concat(T.menus, " "), "target", "target's menu: opened by a right click, once")
+menu:click("LeftButton")
+eq(#T.menus + #T.targeted, 1, "target's menu: not by a left click")
+eq(table.concat(menu.passThrough or {}, " "), "LeftButton MiddleButton Button4 Button5",
+    "target's menu: the other clicks go to the world")
+eq(menu.attributes["*type2"], "togglemenu", "target's menu: with a modifier key too, as Blizzard's")
+T.hover(menu, true)
+check(tb.target.totalText.shown, "target's menu: the target's total under the mouse")
+T.hover(menu, false)
+check(not tb.target.totalText.shown, "target's menu: no total without the mouse")
+T.enterCombat()
+T.setTarget(nil)
+check(not menu.shown, "target's menu: gone with the target, in combat too")
+T.setTarget({ health = 500, healthMax = 1000, reaction = 2 })
+menu:click("RightButton")
+eq(#T.menus, 2, "target's menu: for a new target in combat")
+T.leaveCombat()
+T.settings.barHeight:SetValue(24)
+eq(size(menu), "406x60", "target's menu: follows the size of the target's bar")
+T.settings.barHeight:SetValue(18)
+T.slash("/inst unlock")
+check(not menu.shown and not menu.unitWatch, "target's menu: off while unlocked, the bar is dragged")
+T.slash("/inst lock")
+check(menu.shown and menu.unitWatch, "target's menu: on again once locked")
+T.setTarget(nil)
+check(not tb.target.shown and not tot.shown, "target: hidden without a target, its target too")
+T.slash("/inst unlock")
+check(tb.target.shown and not tot.shown, "target: its place while unlocked, without a target's target")
+T.slash("/inst lock")
 clean(T, "target")
+-- Its name can be secret: it goes as it is to its text.
+local TS = M.newWorld({ secret = true })
+TS.login()
+TS.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "Tank" } })
+local tsTot = TS.bars().targetOfTarget
+check(tsTot.shown and tsTot.nameText.text == "Tank" and tsTot.nameText.textSecret, "target's target: its secret name shown")
+TS.player.target = { name = "Wolf" }
+TS.target = TS.player
+TS.fire("PLAYER_TARGET_CHANGED")
+check(tsTot.shown, "target's target: targeting oneself, when the game hides it, shown")
+TS.setTarget({ health = 500, healthMax = 1000, reaction = 2, marker = 8, target = { name = "Tank", marker = 6 } })
+eq(TS.bars().portrait.marker.cell .. ", " .. tsTot.marker.cell, "8 of 4x4, 6 of 4x4", "markers: shown with the other secrets")
+clean(TS, "target's target, secret")
 
 -- 4. Combo points, on the target's bar, in cat form ---------------------------------------
 T.shift(3)
@@ -509,6 +766,74 @@ eq(alphas(hb), "1 1 1", "hiding: a new fight before the delay ends cancels it")
 H.leaveCombat()
 clean(H, "hiding")
 
+-- The bars' opacity, each its own (the options): it adds to the hiding at rest.
+local OP = M.newWorld()
+OP.player.power[0] = 1000
+OP.login()
+local opb = OP.bars()
+OP.setTarget({ health = 500, healthMax = 1000, reaction = 2 })
+-- The opacity seen of the health, power, mana and target's bars.
+local function seen(world)
+    local all = world.bars()
+    return ("%g %g %g %g"):format(all.health:seenAlpha(), all.power:seenAlpha(), all.mana:seenAlpha(),
+        all.target:seenAlpha())
+end
+eq(seen(OP), "1 1 1 1", "opacity: opaque by default")
+OP.settings.healthOpacity:SetValue(80)
+OP.settings.manaOpacity:SetValue(60)
+OP.settings.powerOpacity:SetValue(40)
+OP.settings.targetOpacity:SetValue(20)
+eq(seen(OP), "0.8 0.6 0.6 0.2", "opacity: each bar its own, at once; in caster form, the power bar shows the mana")
+OP.shift(3)
+eq(seen(OP), "0.8 0.4 0.6 0.2", "opacity: in cat form, the energy's and the mana's")
+OP.shift(1)
+eq(seen(OP), "0.8 0.4 0.6 0.2", "opacity: in bear form, the rage's and the mana's")
+OP.shift(0)
+eq(seen(OP), "0.8 0.6 0.6 0.2", "opacity: back in caster form")
+-- What warns stays bright: the low health border, the icons and Innervate's border.
+OP.setHealth(200)
+near(opb.health.lowOutline:seenAlpha(), 1, "opacity: the low health border stays bright")
+near(OP.env.InstinctBarkskinActive:seenAlpha(), 1, "opacity: Barkskin's icon stays bright")
+near(OP.env.InstinctInnervateActive:seenAlpha(), 1, "opacity: Innervate's icon stays bright")
+near(OP.env.InstinctClearcasting:seenAlpha(), 1, "opacity: Clearcasting's icon stays bright")
+OP.setPower(0, 100)
+near(OP.env.InstinctInnervateReady:seenAlpha(), 1, "opacity: Innervate's border stays bright")
+OP.setPower(0, 1000)
+-- What is on the target's bar takes its opacity.
+near(opb.portrait:seenAlpha(), 0.2, "opacity: the target's portrait with its bar")
+near(OP.env.InstinctTargetAuras:seenAlpha(), 0.2, "opacity: the target's auras with its bar")
+OP.trigger("EditMode.Enter")
+eq(seen(OP), "1 1 1 1", "opacity: opaque in Edit Mode, to be moved")
+OP.trigger("EditMode.Exit")
+eq(seen(OP), "0.8 0.6 0.6 0.2", "opacity: back after Edit Mode")
+OP.advance(30)
+eq(seen(OP), "0.8 0 0 0.2", "opacity: at rest, a full bar hides, the others keep theirs")
+OP.enterCombat()
+eq(seen(OP), "0.8 0.6 0.6 0.2", "opacity: the options' in combat, not more")
+OP.shift(3)
+eq(seen(OP), "0.8 0.4 0.6 0.2", "opacity: follows the form in combat")
+OP.leaveCombat()
+clean(OP, "opacity")
+local OP2 = OP.reload()
+OP2.login()
+OP2.setTarget({ health = 500, healthMax = 1000, reaction = 2 })
+eq(OP2.bars().health:seenAlpha() .. " " .. OP2.bars().target:seenAlpha(), "0.8 0.2", "opacity: kept after a reload")
+-- With secret values too: the game multiplies the opacities.
+local OPS = M.newWorld({ secret = true, db = { healthOpacity = 50, manaOpacity = 50 } })
+OPS.player.health, OPS.player.power[0] = 1000, 1000
+OPS.login()
+OPS.advance(30)
+eq(OPS.bars().health:seenAlpha() .. " " .. OPS.bars().power:seenAlpha(), "0 0", "opacity, secret: hidden at rest")
+OPS.setHealth(900)
+eq(OPS.bars().health:seenAlpha(), 0.5, "opacity, secret: the options' once hurt")
+clean(OPS, "opacity, secret")
+-- Another class has one power bar, whatever its power.
+local OPW = M.newWorld({ class = "WARRIOR", db = { powerOpacity = 30, manaOpacity = 70 } })
+OPW.login()
+eq(OPW.bars().power:seenAlpha(), 0.3, "opacity: a warrior's power bar, its own")
+eq(OPW.settings.powerOpacity.name, "Power bar", "opacity: a warrior's power bar, in the options")
+eq(OPW.settings.manaOpacity, nil, "opacity: no mana bar in a warrior's options")
+
 -- 7. Options (Options > AddOns > Instinct) --------------------------------------------------
 local O = M.newWorld()
 O.login()
@@ -520,7 +845,8 @@ for _, initializer in ipairs(O.category.initializers) do
     layout[#layout + 1] = initializer.kind == "header" and initializer.text or initializer.setting.key
 end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
-    .. "Out of combat, hideWhenIdle, idleDelay, Target, targetWidth, onlyMyDebuffs, "
+    .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
+    .. "Out of combat, hideWhenIdle, idleDelay, Target, targetWidth, onlyMyDebuffs, showTargetOfTarget, hideBlizzardTarget, "
     .. "Druid, sound, clearcasting, eclipse, spellClicks, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -541,11 +867,19 @@ eq(range("idleDelay"), "5-120/5", "options: delay range")
 eq(range("lowHealth"), "10-50/5", "options: low health range")
 eq(range("targetWidth"), "100-150/5", "options: target's width range")
 eq(range("innervateMana"), "5-50/5", "options: Innervate's border range")
+for key, name in pairs({ healthOpacity = "Health bar", manaOpacity = "Mana bar", powerOpacity = "Energy or rage bar",
+                         targetOpacity = "Target's bar" }) do
+    eq(O.settings[key].name, name, "options: " .. key .. "'s name")
+    eq(range(key), "10-100/5", "options: " .. key .. "'s range, never invisible")
+    eq(O.settings[key].default, 100, "options: " .. key .. ", opaque by default")
+end
 local function shown(key, value)
     return O.settings[key].initializer.options.formatters[O.env.MinimalSliderWithSteppersMixin.Label.Right](value)
 end
-eq(shown("lowHealth", 30) .. " " .. shown("targetWidth", 130) .. " " .. shown("innervateMana", 15), "30% 130% 15%",
-    "options: thresholds and width in percent")
+eq(shown("lowHealth", 30) .. " " .. shown("targetWidth", 130) .. " " .. shown("innervateMana", 15) .. " "
+    .. shown("healthOpacity", 80), "30% 130% 15% 80%", "options: thresholds, width and opacity in percent")
+eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, its buffs and debuffs, and its target.",
+    "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 130, sound = true, clearcasting = true, eclipse = true,
                             spellClicks = true, innervateMana = 15 }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
@@ -697,11 +1031,64 @@ P.trigger("SettingsPanel.OnHide")
 eq(alphas(pb), "0 0 0", "closing options again: the change counts once")
 clean(P, "closing options")
 
+-- Blizzard's target frame, hidden in the options: in a hidden frame, as the
+-- game shows it again for each target, back to its parent when off.
+local BT = M.newWorld()
+BT.login()
+local blizzardTarget = BT.env.TargetFrame
+check(blizzardTarget.parent == BT.UIParent and blizzardTarget:IsVisible(), "Blizzard's target frame: shown by default")
+local hideTargetSetting = BT.settings.hideBlizzardTarget or { initializer = {} }
+eq(hideTargetSetting.name, "Hide Blizzard's target frame", "Blizzard's target frame: its option")
+eq(hideTargetSetting.initializer.tooltip, "The target's bar shows its health, level and name: Blizzard's frame "
+    .. "hides, with its cast bar and its target's target.", "Blizzard's target frame: its option's description")
+eq(hideTargetSetting.default, false, "Blizzard's target frame: kept by default")
+BT.settings.hideBlizzardTarget:SetValue(true)
+local hider = blizzardTarget.parent
+check(hider ~= BT.UIParent and hider ~= nil and not hider.shown, "Blizzard's target frame: in a hidden frame")
+check(blizzardTarget.shown and not blizzardTarget:IsVisible(), "Blizzard's target frame: hidden, even shown by the game")
+BT.settings.hideBlizzardTarget:SetValue(true)
+check(blizzardTarget.parent == hider, "Blizzard's target frame: hidden once")
+BT.settings.hideBlizzardTarget:SetValue(false)
+check(blizzardTarget.parent == BT.UIParent and blizzardTarget:IsVisible(), "Blizzard's target frame: back to its parent")
+BT.settings.hideBlizzardTarget:SetValue(true)
+local BT2 = BT.reload()
+BT2.login()
+check(not BT2.env.TargetFrame:IsVisible(), "Blizzard's target frame: still hidden after a reload")
+clean(BT2, "Blizzard's target frame reloaded")
+BT.enterCombat()
+BT.settings.hideBlizzardTarget:SetValue(false)
+check(not blizzardTarget:IsVisible(), "Blizzard's target frame: in combat, the game forbids moving it: later")
+BT.leaveCombat()
+check(blizzardTarget:IsVisible(), "Blizzard's target frame: shown again at the end of combat")
+BT.enterCombat()
+BT.leaveCombat()
+check(blizzardTarget:IsVisible(), "Blizzard's target frame: left alone at the next end of combat")
+clean(BT, "Blizzard's target frame")
+local BTC = M.newWorld({ inCombat = true, db = { hideBlizzardTarget = true } })
+BTC.login()
+check(BTC.env.TargetFrame:IsVisible(), "Blizzard's target frame: logged in in combat, not yet hidden")
+BTC.leaveCombat()
+check(not BTC.env.TargetFrame:IsVisible(), "Blizzard's target frame: hidden at the end of combat")
+clean(BTC, "Blizzard's target frame, logged in in combat")
+local BTN = M.newWorld({ noTargetFrame = true, db = { hideBlizzardTarget = true } })
+BTN.login()
+BTN.settings.hideBlizzardTarget:SetValue(false)
+clean(BTN, "Blizzard's target frame replaced by another addon")
+check(Warrior.settings.hideBlizzardTarget ~= nil, "Blizzard's target frame: its option for every class")
+local BTP = M.newWorld()
+local ownParent = BTP.targetFrame.parent.children[1] -- any frame of the game's
+BTP.targetFrame.parent = ownParent
+BTP.login()
+BTP.settings.hideBlizzardTarget:SetValue(true)
+BTP.settings.hideBlizzardTarget:SetValue(false)
+check(BTP.targetFrame.parent == ownParent, "Blizzard's target frame: back to its own parent, whichever")
+
 -- 8. Moving the bars --------------------------------------------------------------------------
 local D = M.newWorld()
 D.login()
 local db = D.bars()
-check(db.frame.anchoredBySecure, "moving: the spell buttons hang on the bars")
+check(D.isProtected(db.frame), "moving: the spell buttons hang on the bars")
+check(db.frame.clamped and db.target.clamped, "moving: the bars and the target's kept on the screen")
 D.slash("/inst unlock")
 check(db.highlight.shown and db.frame.mouse, "unlock: highlighted, the mouse drags them")
 contains(D.printed, "bars unlocked", "unlock: says so")
@@ -709,34 +1096,70 @@ D.drag(db.frame, "TOPLEFT", 100, -50)
 local position = D.env.InstinctDB.position
 eq(("%s %s %g %g"):format(position.point, position.relativePoint, position.x, position.y), "TOPLEFT TOPLEFT 100 -50",
     "drag: new place saved")
--- From the target's bar too: it moves them all, highlighted with them.
+eq(anchor(db.target, "BOTTOM", { [D.UIParent] = "UIParent" }), "BOTTOM UIParent CENTER 0 -86",
+    "drag: the target's bar stays in its place")
+-- Without a target: its bar shows its place, to be moved, empty but for its name.
+check(db.target.shown, "unlock without a target: the target's bar shows")
+eq(("%s|%s|%s|%s|%g"):format(db.target.nameText.text, db.target.levelText.text, db.target.leftText.text,
+    db.target.rightText.text, db.target.value), "Target||||0", "unlock without a target: empty, named \"Target\"")
+check(not db.portrait.shown and not db.target.totalText.shown, "unlock without a target: no portrait, no total")
+-- The target's bar moves on its own, highlighted too.
 D.setTarget({ health = 500, healthMax = 1000, reaction = 2 })
+eq(db.target.nameText.text .. " " .. db.target.value, "Wolf 500", "unlock: a target fills its bar")
+check(db.portrait.shown, "unlock: the target's portrait back")
 check(db.targetHighlight.shown and db.targetHighlight.parent == db.target, "unlock: the target's bar highlighted too")
 check(db.target.mouseClick and db.target.dragButton == "LeftButton", "unlock: the target's bar takes the clicks, to drag")
 D.drag(db.target, "TOPLEFT", 40, -30)
-position = D.env.InstinctDB.position
+position = D.env.InstinctDB.targetPosition
 eq(("%s %s %g %g"):format(position.point, position.relativePoint, position.x, position.y), "TOPLEFT TOPLEFT 40 -30",
-    "drag from the target's bar: new place saved")
-eq(anchor(db.frame, "TOPLEFT", { [D.UIParent] = "UIParent" }), "TOPLEFT UIParent TOPLEFT 40 -30",
-    "drag from the target's bar: the bars moved")
-check(not db.target.moving and not db.frame.moving, "drag from the target's bar: dropped")
+    "drag the target's bar: its own place saved")
+eq(anchor(db.target, "TOPLEFT", { [D.UIParent] = "UIParent" }), "TOPLEFT UIParent TOPLEFT 40 -30",
+    "drag the target's bar: it moved")
+eq(D.env.InstinctDB.position.x .. " " .. anchor(db.frame, "TOPLEFT", { [D.UIParent] = "UIParent" }),
+    "100 TOPLEFT UIParent TOPLEFT 100 -50", "drag the target's bar: the player's bars stay")
+check(not db.target.moving and not db.frame.moving, "drag the target's bar: dropped")
+D.hover(db.target, true)
+check(db.target.totalText.shown, "unlock: the target's total under the mouse")
+D.setTarget(nil)
+check(db.target.shown and db.target.nameText.text == "Target" and not db.portrait.shown,
+    "unlock: target gone, its bar shows its place again")
+check(not db.target.totalText.shown, "unlock: target gone under the mouse, no total")
+D.hover(db.target, false)
 D.slash("/inst lock")
 check(not db.highlight.shown and not db.frame.mouse, "lock: no highlight, no mouse")
 check(not db.targetHighlight.shown and not db.target.mouseClick, "lock: the target's bar lets the clicks through again")
 check(db.target.mouseMotion, "lock: the target's bar still hovered (its total)")
+check(not db.target.shown, "lock: no target, no target's bar")
+D.setTarget({ health = 500, healthMax = 1000, reaction = 2 })
 D.drag(db.target, "TOPLEFT", 0, 0)
-eq(D.env.InstinctDB.position.x, 40, "lock: no dragging from the target's bar")
+eq(D.env.InstinctDB.targetPosition.x, 40, "lock: no dragging the target's bar")
+-- The click on the target's target follows its bar.
+local function clickPlace(point)
+    return anchor(D.env.InstinctTargetOfTarget.points[1][2], point, { [D.UIParent] = "UIParent" })
+end
+D.slash("/inst unlock")
+D.drag(db.target, "TOPLEFT", 50, 60)
+D.slash("/inst lock")
+eq(clickPlace("TOPLEFT"), "TOPLEFT UIParent TOPLEFT 50 60", "drag: the click on the target's target follows")
 D.slash("/inst reset")
+eq(clickPlace("BOTTOM"), "BOTTOM UIParent CENTER 0 -86", "reset: the click on the target's target too")
 position = D.env.InstinctDB.position
-eq(("%s %g %g"):format(position.point, position.x, position.y), "CENTER 0 -120", "reset: default place saved")
-eq(anchor(db.frame, "CENTER", { [D.UIParent] = "UIParent" }), "CENTER UIParent CENTER 0 -120", "reset: bars moved back")
+eq(("%s %g %g"):format(position.point, position.x, position.y), "TOP 0 -98", "reset: default place saved")
+eq(anchor(db.frame, "TOP", { [D.UIParent] = "UIParent" }), "TOP UIParent CENTER 0 -98", "reset: bars moved back")
+position = D.env.InstinctDB.targetPosition
+eq(("%s %g %g"):format(position.point, position.x, position.y), "BOTTOM 0 -86", "reset: the target's default place saved")
+eq(anchor(db.target, "BOTTOM", { [D.UIParent] = "UIParent" }), "BOTTOM UIParent CENTER 0 -86",
+    "reset: the target's bar moved back")
 D.slash("/inst unlock")
 D.drag(db.frame, "CENTER", 10, 20)
+D.drag(db.target, "CENTER", 30, 200)
 D.slash("/inst lock")
 local D2 = D.reload()
 D2.login()
 eq(anchor(D2.bars().frame, "CENTER", { [D2.UIParent] = "UIParent" }), "CENTER UIParent CENTER 10 20",
     "reload: place kept")
+eq(anchor(D2.bars().target, "CENTER", { [D2.UIParent] = "UIParent" }), "CENTER UIParent CENTER 30 200",
+    "reload: the target's place kept")
 D.printed = {}
 D.enterCombat()
 D.slash("/inst unlock")
@@ -748,7 +1171,7 @@ D.enterCombat()
 D.drag(db.frame, "CENTER", 300, 300)
 eq(D.env.InstinctDB.position.x, 10, "combat: dragging refused")
 D.drag(db.target, "CENTER", 300, 300)
-eq(D.env.InstinctDB.position.x, 10, "combat: dragging from the target's bar refused")
+eq(D.env.InstinctDB.targetPosition.x, 30, "combat: dragging the target's bar refused")
 D.slash("/inst lock")
 check(db.highlight.shown, "combat: lock refused")
 D.slash("/inst reset")
@@ -758,8 +1181,24 @@ D.slash("/inst lock")
 D.trigger("EditMode.Enter")
 check(db.highlight.shown and db.frame.mouse, "Edit Mode: bars unlocked")
 check(db.targetHighlight.shown and db.target.mouseClick, "Edit Mode: the target's bar too")
+D.setTarget(nil)
+check(db.target.shown and db.target.nameText.text == "Target", "Edit Mode without a target: the target's bar shows its place")
 D.trigger("EditMode.Exit")
 check(not db.highlight.shown and not db.frame.mouse, "Edit Mode closed: bars locked")
+check(not db.target.shown, "Edit Mode closed: no target, no target's bar")
+-- Edit Mode opens and closes in combat too, but the game then forbids changing
+-- the mouse on the bars: at the end of combat.
+D.enterCombat()
+D.trigger("EditMode.Enter")
+check(db.highlight.shown and not db.frame.mouse, "Edit Mode in combat: highlighted, not dragged yet")
+D.leaveCombat()
+check(db.frame.mouse and db.target.mouseClick, "Edit Mode in combat: dragged after it")
+check(not D.env.InstinctTargetMenu.unitWatch, "Edit Mode in combat: the target's menu off after it")
+D.enterCombat()
+D.trigger("EditMode.Exit")
+check(not db.highlight.shown and not db.targetHighlight.shown, "Edit Mode closed in combat: no highlight")
+D.leaveCombat()
+check(not db.frame.mouse and not db.target.mouseClick, "Edit Mode closed in combat: the clicks go through after it")
 clean(D, "moving")
 
 -- 9. Commands -----------------------------------------------------------------------------------
@@ -1137,8 +1576,10 @@ for _, case in ipairs({ { "InstinctBarkskinActive", 22812, "TOP", onHealth, "Bar
     check(active.objectType == "AuraContainer" and active.template == "CustomAuraContainerTemplate",
         msg .. ": Blizzard's aura container")
     check(active.parent == bb.frame, msg .. ": a child of the bars, not secure: in combat too")
-    eq(anchor(active, side, bnames), side .. " bars " .. side .. " 0 0", msg .. ": in the middle of its row")
-    eq(size(active), "18x18", msg .. ": as high as the bar")
+    local activePlace = placeOf(active)
+    check(activePlace.parent == bb.frame, msg .. ": its place, on the bars")
+    eq(anchor(activePlace, side, bnames), side .. " bars " .. side .. " 0 0", msg .. ": in the middle of its row")
+    eq(size(activePlace), "18x18", msg .. ": as high as the bar")
     check(active.level and active.level > bb.mana.leftText.parent.level and active.level < button.level,
         msg .. ": over the bars' texts, under the button's icon (its cooldown, under the mouse)")
     eq(active.unit, "player", msg .. ": the player's buff")
@@ -1147,7 +1588,8 @@ for _, case in ipairs({ { "InstinctBarkskinActive", 22812, "TOP", onHealth, "Bar
     local ids = (activeSlot.options.candidateFilters or {}).includeSpellIDs or {}
     check(ids[id] and next(ids, next(ids)) == nil, msg .. ": its spell's buff only")
     local buffIcon = activeSlot.frame
-    check((buffIcon.points[1] or {})[1] == "ALL" and (buffIcon.points[1] or {})[2] == active, msg .. ": the buff's icon fills it")
+    check((buffIcon.points[1] or {})[1] == "ALL" and (buffIcon.points[1] or {})[2] == activePlace,
+        msg .. ": the buff's icon fills its place, not the container the game sizes")
     local spellIcon = buffIcon.bound.icon or { points = {}, parent = {} }
     local picture = spellIcon.parent
     check(picture.parent == buffIcon and (picture.points[1] or {})[1] == "ALL" and (spellIcon.points[1] or {})[1] == "ALL",
@@ -1170,11 +1612,12 @@ for _, case in ipairs({ { "InstinctBarkskinActive", 22812, "TOP", onHealth, "Bar
     check(not buffIcon.shown, msg .. ": hidden without the buff")
     B.setAura(buffIcon, true)
     check(buffIcon.shown and blink.plays == 1, msg .. ": the game shows it and plays its blinking")
+    eq(size(active) .. " " .. size(activePlace), "1x1 18x18", msg .. ": the container shrunk by the game, its place kept")
     B.setAura(buffIcon, false)
     check(not buffIcon.shown and blink.stops == 1, msg .. ": gone with the buff, its blinking stopped")
 end
 B.settings.barHeight:SetValue(24)
-eq(size(B.env.InstinctBarkskinActive) .. " " .. size(B.env.InstinctInnervateActive), "24x24 24x24",
+eq(size(placeOf(B.env.InstinctBarkskinActive)) .. " " .. size(placeOf(B.env.InstinctInnervateActive)), "24x24 24x24",
     "buff up: the icons follow the bars' height")
 B.settings.barHeight:SetValue(18)
 B.settings.fontSize:SetValue(15)
@@ -1209,7 +1652,14 @@ B.leaveCombat()
 B.settings.fontSize:SetValue(15)
 eq((barkskinTime.font or {})[2], 15, "time left: follows the bars' text size")
 B.settings.fontSize:SetValue(13)
-check(not bb.frame.protected, "bar clicks: the bars' frame stays free to change in combat")
+for name, frame in pairs({ health = bb.health, power = bb.power, mana = bb.mana, target = bb.target }) do
+    check(not B.isProtected(frame), "bar clicks: the " .. name .. " bar stays free to change in combat")
+end
+-- Mana comes back often: nothing to set up again for it.
+local fontChanges = barkskinTime.fontChanges
+B.setPower(0, 500)
+B.setPower(0, 510)
+eq(barkskinTime.fontChanges, fontChanges, "bar clicks: not set up again as the mana changes")
 -- The rows: 18 px each, 8 px apart, in a 44 px frame: the health bar is the top
 -- one, the mana's the bottom one, in caster form as in cat form, in combat too.
 eq(size(bb.frame), "260x44", "bar clicks: the frame holds two rows")
@@ -1272,9 +1722,13 @@ RB.fire("SPELL_UPDATE_COOLDOWN")
 RB.spells[29166].cooldown = nil
 RB.fire("SPELL_UPDATE_COOLDOWN")
 check(ready.shown, "ready border: back once Innervate is ready, seen on SPELL_UPDATE_COOLDOWN")
+-- The options stay open as a fight starts, but the game forbids sizing the bars
+-- in combat: a change waits for its end.
 RB.settings.barHeight:SetValue(24)
-eq(ready.height, 30, "ready border: follows the bars' height, in combat too")
+eq(ready.height .. " " .. rb.health.height .. " " .. rb.frame.height, "24 18 44", "options in combat: the bars keep their size")
 RB.leaveCombat()
+eq(ready.height .. " " .. rb.health.height .. " " .. rb.frame.height, "30 24 56",
+    "options in combat: the bars, their frame and Innervate's border follow after it")
 clean(RB, "ready border")
 -- On while the bars all show and stay in place.
 local MB = M.newWorld()
@@ -1340,6 +1794,7 @@ local IC = M.newWorld({ inCombat = true })
 IC.login()
 eq(IC.env.InstinctBarkskinOnHealth, nil, "logged in in combat: no button yet")
 check(IC.env.InstinctInnervateReady and IC.env.InstinctInnervateReady.shown, "logged in in combat: the ready border at once")
+eq(IC.env.InstinctTargetOfTarget, nil, "logged in in combat: no click on the target's target yet")
 local icTimeLeft = ((IC.env.InstinctBarkskinActive or { slots = {} }).slots.active or { frame = { bound = {} } }).frame.bound.duration
 eq(((icTimeLeft or {}).font or {})[2], 13, "logged in in combat: the buff's time left has its font at once")
 eq(IC.cvars.nameplateShowSelf, "1", "logged in in combat: Blizzard's option left alone")
@@ -1348,6 +1803,9 @@ IC.leaveCombat()
 check(IC.env.InstinctInnervateOnMana and IC.env.InstinctInnervateOnMana.shown
     and IC.env.InstinctBarkskinOnHealth and IC.env.InstinctBarkskinOnHealth.shown,
     "logged in in combat: the bar clicks after combat")
+check(IC.env.InstinctTargetOfTarget and IC.env.InstinctTargetOfTarget.unitWatch,
+    "logged in in combat: the click on the target's target after combat")
+check(IC.env.InstinctTargetMenu and IC.env.InstinctTargetMenu.unitWatch, "logged in in combat: the target's menu after combat")
 clean(IC, "logged in in combat")
 
 -- 12. French client ---------------------------------------------------------------------------------------
@@ -1358,6 +1816,7 @@ contains(F.printed, "|cffff7d0aInstinct|r : les barres d'Instinct remplacent cel
 eq(F.settings.width.name, "Largeur des barres", "frFR: options")
 eq(F.category.initializers[1].text, "Barres", "frFR: options' sections")
 eq(F.settings.onlyMyDebuffs.name, "N'afficher que mes altérations", "frFR: debuffs' option")
+eq(F.settings.powerOpacity.name, "Barre d'énergie ou de rage", "frFR: a bar's opacity")
 eq(F.settings.onlyMyDebuffs.initializer.tooltip, "Masque sur la cible les altérations que vous n'avez pas posées. "
     .. "Ses améliorations restent toutes affichées.", "frFR: debuffs' option's description")
 F.slash("/inst diag")
@@ -1492,7 +1951,9 @@ check(duration.parent and auraCooldown.level and duration.parent.level > auraCoo
 eq(dispel.style, A.env.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
     "aura icon: the dispel type colors the border")
 check(dispel.showWithoutDispelType, "aura icon: debuffs without a dispel type too")
-eq(table.concat((texture(auraIcon, "BACKGROUND") or {}).color or {}, " "), "0 0 0 1", "aura icon: black border under it")
+eq(borderEdges(auraIcon, -8), thinBorder("0 0 0 1"), "aura icon: black border under it")
+eq(borderEdges(auraIcon, -7), thinBorder("1 1 1 1"), "aura icon: the dispel type's border over it, white for the game to color")
+eq(#(auraIcon.dispelTextures or {}), 4, "aura icon: the game colors its four edges")
 for _, group in ipairs(auras.groups) do
     for i, frame in ipairs(group.frames) do
         check(frame.bound.icon and frame.bound.cooldown and frame.bound.count and frame.bound.dispel
@@ -1528,6 +1989,106 @@ eq(A2.env.InstinctTargetAuras.groups[1].filter, "HARMFUL|PLAYER", "only my debuf
 clean(A2, "target auras reloaded")
 -- For every class.
 check(Warrior.env.InstinctTargetAuras ~= nil, "auras: for every class")
+
+-- 15. Battle Shout (warriors) ------------------------------------------------------------------------------
+local BATTLE_SHOUT_RANKS = { 6673, 5242, 6192, 11549, 11550, 11551, 25289 }
+local G = M.newWorld({ class = "WARRIOR" })
+G.player.powerType = 1
+G.spells[6673] = { name = "Battle Shout", known = true } -- each rank learned stays known
+G.spells[6192] = { name = "Battle Shout", known = true }
+G.login()
+clean(G, "Battle Shout")
+local gb = G.bars()
+local shout = G.env.InstinctBattleShout or { slots = {}, points = {}, anchor = function() end }
+check(shout.objectType == "AuraContainer" and shout.template == "CustomAuraContainerTemplate",
+    "Battle Shout: Blizzard's aura container")
+check(shout.parent == gb.frame, "Battle Shout: a child of the bars")
+local shoutPlace = placeOf(shout)
+check(shoutPlace.parent == gb.frame, "Battle Shout: its place, on the bars")
+eq(anchor(shoutPlace, "RIGHT", { [gb.frame] = "bars" }), "RIGHT bars LEFT -8 0", "Battle Shout: left of the bars, as the procs")
+eq(size(shoutPlace), "44x44", "Battle Shout: as high as the bars")
+eq(shout.unit, "player", "Battle Shout: the warrior's buff")
+local shoutSlot = shout.slots.buff or { options = {}, frame = { bound = {}, points = {}, regions = {} } }
+eq(shoutSlot.filter, "HELPFUL", "Battle Shout: a buff")
+local shoutIds = (shoutSlot.options.candidateFilters or {}).includeSpellIDs or {}
+local idCount = 0
+for _ in pairs(shoutIds) do idCount = idCount + 1 end
+local allRanks = idCount == #BATTLE_SHOUT_RANKS
+for _, id in ipairs(BATTLE_SHOUT_RANKS) do allRanks = allRanks and shoutIds[id] == true end
+check(allRanks, "Battle Shout: its 7 ranks, and nothing else")
+local shoutButton = shoutSlot.frame
+check((shoutButton.points[1] or {})[1] == "ALL" and (shoutButton.points[1] or {})[2] == shoutPlace,
+    "Battle Shout: the icon fills its place, not the container the game sizes")
+eq(table.concat((texture(shoutButton, "BACKGROUND") or {}).color or {}, " "), "0 0 0 1", "Battle Shout: a thin black border")
+local shoutPicture = shoutButton.bound.icon or {}
+check(shoutPicture.parent == shoutButton and (shoutPicture.points or {})[1] ~= nil, "Battle Shout: the game gives its picture")
+eq(table.concat(shoutPicture.texCoord or {}, " "), "0.08 0.92 0.08 0.92", "Battle Shout: the picture's own border cropped")
+local shoutCooldown = shoutButton.bound.cooldown or {}
+check(shoutCooldown.reverse == true and shoutCooldown.hideNumbers == false,
+    "Battle Shout: its time left, counted down by the game, as on the procs' icons")
+check(not shoutButton.shown, "Battle Shout: hidden without the buff")
+G.setAura(shoutButton, true)
+check(shoutButton.shown, "Battle Shout: shown by the game while it is up")
+eq(size(shout) .. " " .. size(shoutPlace), "1x1 44x44", "Battle Shout: the container shrunk by the game, its place kept")
+G.settings.barHeight:SetValue(24)
+eq(size(shoutPlace), "56x56", "Battle Shout: follows the bars' height")
+G.settings.barHeight:SetValue(18)
+-- At rest, it hides with the health bar.
+G.setHealth(1000)
+G.advance(30)
+eq(gb.health.alpha .. " " .. gb.power.alpha .. " " .. shout.alpha, "0 0 0",
+    "Battle Shout: hidden at rest with the bars (full health, no rage)")
+G.setHealth(900)
+eq(gb.health.alpha .. " " .. shout.alpha, "1 1", "Battle Shout: shown with the health bar")
+G.enterCombat()
+eq(shout.alpha, 1, "Battle Shout: shown in combat")
+G.leaveCombat()
+-- The options: a warrior's section, the icon on or off.
+eq(G.settings.battleShout and G.settings.battleShout.name, "Battle Shout's icon", "Battle Shout: its option")
+eq(G.settings.battleShout and G.settings.battleShout.initializer.tooltip,
+    "While Battle Shout is up on you, its icon shows left of the bars, with its time left.", "Battle Shout: its description")
+local warriorLayout = {}
+for _, initializer in ipairs(G.category.initializers) do
+    warriorLayout[#warriorLayout + 1] = initializer.kind == "header" and initializer.text or initializer.setting.key
+end
+eq(table.concat(warriorLayout, ", ", #warriorLayout - 1), "Warrior, battleShout", "Battle Shout: the warrior's section, last")
+G.settings.battleShout:SetValue(false)
+check(not shout.shown, "Battle Shout: off in the options")
+G.settings.battleShout:SetValue(true)
+check(shout.shown, "Battle Shout: on again")
+-- /inst diag: the rank known, the buff out of combat.
+G.printed = {}
+G.slash("/inst diag")
+contains(G.printed, "Battle Shout: rank 3 (6192) known, buff not up, icon: on", "Battle Shout: diag, its highest rank known")
+G.slash("/inst diag")
+G.buffs = { { name = "Battle Shout", spellId = 11549 } }
+G.settings.battleShout:SetValue(false)
+G.printed = {}
+G.slash("/inst diag")
+contains(G.printed, "Battle Shout: rank 3 (6192) known, buff up (11549), icon: OFF in the options",
+    "Battle Shout: diag, a buff from another warrior, the icon off")
+G.slash("/inst diag")
+G.enterCombat()
+G.printed = {}
+G.slash("/inst diag")
+contains(G.printed, "Battle Shout: rank 3 (6192) known, buff hidden in combat, icon: OFF in the options",
+    "Battle Shout: diag in combat")
+G.slash("/inst diag")
+G.leaveCombat()
+G.spells[6673], G.spells[6192] = nil, nil
+G.printed = {}
+G.slash("/inst diag")
+contains(G.printed, "Battle Shout: not known (warrior trainer), buff up (11549), icon: OFF in the options",
+    "Battle Shout: diag, not learned")
+G.slash("/inst diag")
+clean(G, "Battle Shout")
+-- The French client.
+local GF = M.newWorld({ class = "WARRIOR", locale = "frFR" })
+GF.login()
+eq(GF.settings.battleShout and GF.settings.battleShout.name, "Icône du Cri de guerre", "Battle Shout: its option in French")
+-- Not for druids.
+eq(W.env.InstinctBattleShout, nil, "druid: no Battle Shout icon")
+eq(W.settings.battleShout, nil, "druid: no Battle Shout option")
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -14,9 +14,9 @@ local KNOWN_EVENTS = {
     PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_TARGET_CHANGED = true,
     COMBO_TARGET_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
     UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true, UNIT_PORTRAIT_UPDATE = true,
-    UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true,
+    UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true, UNIT_TARGET = true,
     UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
-    SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true,
+    SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true, RAID_TARGET_UPDATE = true,
 }
 
 ---------------------------------------------------------------------------
@@ -97,7 +97,8 @@ end
 -- A world: the game, a character and the addon in it.
 -- opts: locale, inCombat (logged in in combat), secret (health and powers are
 -- secret), class ("WARRIOR"...), missingFiles (paths the game doesn't see yet),
--- and the saved state of an earlier session: db, cvars, editMode.
+-- noTargetFrame (Blizzard's replaced by another addon), and the saved state of
+-- an earlier session: db, cvars, editMode.
 ---------------------------------------------------------------------------
 
 function M.newWorld(opts)
@@ -105,7 +106,7 @@ function M.newWorld(opts)
     local env = setmetatable({}, { __index = _G })
     env._G = env -- in WoW, _G is the addon's global environment
     local W = {
-        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {},
+        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {}, targeted = {}, menus = {},
         timers = {}, frames = {}, callbacks = {},
         now = 1000, inCombat = opts.inCombat or false, secret = opts.secret or false,
         missingFiles = opts.missingFiles or {},
@@ -127,7 +128,8 @@ function M.newWorld(opts)
         name = "Me", level = 40,
     }
     -- { health, healthMax, reaction, dead, tapDenied, name, level, difficulty
-    -- (Enum.RelativeContentDifficulty, Fair by default), canAttack (else by its reaction) }
+    -- (Enum.RelativeContentDifficulty, Fair by default), canAttack (else by its reaction),
+    -- target (its own: another such table, or W.player) }
     W.target = nil
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
     -- Spells: known or not, cost (Clearcasting's probe), cooldown.
@@ -205,16 +207,24 @@ function M.newWorld(opts)
     local function unit(name)
         if name == "player" then return W.player end
         if name == "target" then return W.target end
+        if name == "targettarget" then return W.target and W.target.target end
     end
     env.UnitClass = function(name)
         assert(name == "player")
         return W.player.className, W.player.class, W.player.class == "DRUID" and 11 or 1
     end
     env.UnitExists = function(name) return unit(name) ~= nil end
+    -- Secret while the game restricts comparing units: here, with the other secrets.
+    env.UnitIsUnit = function(a, b) return hide(unit(a) ~= nil and unit(a) == unit(b)) end
     env.UnitIsDead = function(name) return unit(name) and unit(name).dead or false end
     env.UnitIsTapDenied = function(name) return unit(name) and unit(name).tapDenied or false end
     env.UnitClassification = function(name) return unit(name) and unit(name).classification or "normal" end
     env.UnitIsBossMob = function(name) return unit(name) and unit(name).boss or false end
+    -- Always secret for addons, but nil without a marker; anything without the unit.
+    env.GetRaidTargetIndex = function(name)
+        if not unit(name) then return M.secret(1) end
+        return unit(name).marker and M.secret(unit(name).marker)
+    end
     env.UnitReaction = function(name, other)
         assert(other == "player")
         return unit(name) and unit(name).reaction
@@ -291,7 +301,6 @@ function M.newWorld(opts)
 
     -- Spells -----------------------------------------------------------------
     local function known(id) return W.spells[id] ~= nil and W.spells[id].known == true end
-    env.IsPlayerSpell = known
     env.C_SpellBook = { IsSpellKnown = known }
     env.C_Spell = {
         GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
@@ -443,23 +452,38 @@ function M.newWorld(opts)
     -- Widgets. Each one records what it was given, secrets revealed.
     ---------------------------------------------------------------------------
 
-    -- What the game forbids in combat: for a secure button, showing, hiding,
-    -- moving, sizing or setting it; for a frame a secure button is anchored to,
-    -- moving it.
+    -- What the game forbids addons in combat, on a secure frame and on all it
+    -- hangs on: its parents and the frames it is anchored to, and theirs
+    -- (warcraft.wiki.gg, API_ScriptRegion_IsProtected). Stopping a drag begun
+    -- before the fight is allowed.
     local PROTECTED = {
-        Show = true, Hide = true, SetPoint = true, ClearAllPoints = true, SetAllPoints = true,
-        SetSize = true, SetWidth = true, SetHeight = true, EnableMouse = true, SetMouseClickEnabled = true,
-        SetAttribute = true,
-        RegisterForClicks = true, SetFrameLevel = true, SetPassThroughButtons = true,
+        Show = true, Hide = true, SetPoint = true, ClearAllPoints = true, SetAllPoints = true, StartMoving = true,
+        SetSize = true, SetWidth = true, SetHeight = true, SetScale = true, SetFrameLevel = true, SetParent = true,
+        EnableMouse = true, SetMouseClickEnabled = true, SetMouseMotionEnabled = true, SetPassThroughButtons = true,
+        SetClampedToScreen = true, SetAttribute = true, RegisterForClicks = true,
     }
-    local MOVES = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, StartMoving = true }
-    local function blocked(region, method)
-        if not W.inCombat then return false end
-        if (region.protected and PROTECTED[method]) or (region.anchoredBySecure and MOVES[method]) then
-            W.blocked[#W.blocked + 1] = (region.name or region.objectType) .. ":" .. method
-            return true
+    W.secureFrames = {}
+    function W.isProtected(region)
+        local seen = {}
+        local function hangsOnIt(frame)
+            if not frame or frame == W.UIParent or seen[frame] then return false end
+            if frame == region then return true end
+            seen[frame] = true
+            if hangsOnIt(frame.parent) then return true end
+            for _, point in ipairs(frame.points) do
+                if hangsOnIt(point[2]) then return true end
+            end
+            return false
+        end
+        for _, frame in ipairs(W.secureFrames) do
+            if hangsOnIt(frame) then return true end
         end
         return false
+    end
+    local function blocked(region, method)
+        if not (W.inCombat and PROTECTED[method] and W.isProtected(region)) then return false end
+        W.blocked[#W.blocked + 1] = (region.name or region.objectType) .. ":" .. method
+        return true
     end
 
     local function runScript(frame, name, ...)
@@ -480,12 +504,18 @@ function M.newWorld(opts)
         return region
     end
     function Region:GetParent() return self.parent end
+    function Region:SetParent(parent)
+        if blocked(self, "SetParent") then return end
+        self.parent = parent
+    end
     function Region:Show() if not blocked(self, "Show") then self.shown = true end end
     function Region:Hide() if not blocked(self, "Hide") then self.shown = false end end
     function Region:SetShown(shown) if shown then self:Show() else self:Hide() end end
     function Region:IsShown() return self.shown end
     function Region:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
     function Region:SetAlpha(alpha) self.alpha = M.reveal(alpha) end
+    -- Test helper: the opacity seen, its parents' included.
+    function Region:seenAlpha() return self.alpha * (self.parent and self.parent:seenAlpha() or 1) end
     -- SetPoint(point [, relativeTo [, relativePoint]] [, x, y]), stored as
     -- { point, relativeTo, relativePoint, x, y }. The same point is replaced.
     function Region:SetPoint(point, a, b, c, d)
@@ -501,7 +531,6 @@ function M.newWorld(opts)
             if p[1] == point then table.remove(self.points, i); break end
         end
         self.points[#self.points + 1] = { point, relativeTo, relativePoint, x or 0, y or 0 }
-        if self.protected and relativeTo and relativeTo ~= W.UIParent then relativeTo.anchoredBySecure = true end
     end
     function Region:SetAllPoints(relativeTo)
         if blocked(self, "SetAllPoints") then return end
@@ -522,6 +551,7 @@ function M.newWorld(opts)
     function Region:SetWidth(width) if not blocked(self, "SetWidth") then self:resize(width, self.height) end end
     function Region:SetHeight(height) if not blocked(self, "SetHeight") then self:resize(self.width, height) end end
     function Region:GetHeight() return self.height end
+    function Region:GetSize() return self.width, self.height end
 
     local Texture = setmetatable({}, { __index = Region })
     Texture.__index = Texture
@@ -530,6 +560,10 @@ function M.newWorld(opts)
     function Texture:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function Texture:SetTexCoord(...) self.texCoord = { ... } end
     function Texture:SetAtlas(name) self.atlas = name end
+    function Texture:SetSpriteSheetCell(cell, rows, columns)
+        assert(not isSecret(rows) and not isSecret(columns), "secret rows or columns")
+        self.cell = ("%d of %dx%d"):format(M.reveal(cell), rows, columns)
+    end
     function Texture:SetDesaturated(desaturated) self.desaturated = desaturated end
 
     local FontString = setmetatable({}, { __index = Region })
@@ -538,6 +572,7 @@ function M.newWorld(opts)
     function FontString:SetFont(path, size, flags)
         if W.missingFiles[path] then return false end
         self.font = { path, size, flags }
+        self.fontChanges = (self.fontChanges or 0) + 1
         return true
     end
     function FontString:GetFont() return unpack(self.font) end
@@ -563,7 +598,7 @@ function M.newWorld(opts)
         text.layer = layer
         return text
     end
-    function Frame:SetScale(scale) self.scale = scale end
+    function Frame:SetScale(scale) if not blocked(self, "SetScale") then self.scale = scale end end
     function Frame:GetScale() return self.scale or 1 end
     function Frame:SetFrameLevel(level) if not blocked(self, "SetFrameLevel") then self.level = level end end
     function Frame:SetPassThroughButtons(...)
@@ -571,11 +606,14 @@ function M.newWorld(opts)
     end
     function Frame:GetFrameLevel() return self.level end
     function Frame:EnableMouse(enabled) if not blocked(self, "EnableMouse") then self.mouse = enabled end end
-    function Frame:SetMouseMotionEnabled(enabled) self.mouseMotion = enabled end
+    function Frame:SetMouseMotionEnabled(enabled)
+        if not blocked(self, "SetMouseMotionEnabled") then self.mouseMotion = enabled end
+    end
     function Frame:SetMouseClickEnabled(enabled)
         if not blocked(self, "SetMouseClickEnabled") then self.mouseClick = enabled end
     end
     function Frame:SetScript(name, fn) self.scripts[name] = fn end
+    function Frame:GetScript(name) return self.scripts[name] end
     function Frame:HookScript(name, fn)
         self.hooks[name] = self.hooks[name] or {}
         table.insert(self.hooks[name], fn)
@@ -588,7 +626,9 @@ function M.newWorld(opts)
         assert(KNOWN_EVENTS[event], "unknown event " .. event)
         self.events[event] = { ... }
     end
-    function Frame:SetClampedToScreen(clamped) self.clamped = clamped end
+    function Frame:SetClampedToScreen(clamped)
+        if not blocked(self, "SetClampedToScreen") then self.clamped = clamped end
+    end
     function Frame:SetMovable(movable) self.movable = movable end
     function Frame:RegisterForDrag(button) self.dragButton = button end
     function Frame:StartMoving() if not blocked(self, "StartMoving") then self.moving = true end end
@@ -617,7 +657,12 @@ function M.newWorld(opts)
 
     local StatusBar = setmetatable({}, { __index = Frame })
     StatusBar.__index = StatusBar
-    function StatusBar:SetStatusBarTexture(path) self.barTexture = path end
+    -- The fill, apart from the regions the addon creates.
+    function StatusBar:SetStatusBarTexture(path)
+        self.fills = {}
+        newRegion(Texture, "Texture", self, "fills"):SetTexture(path)
+    end
+    function StatusBar:GetStatusBarTexture() return self.fills[1] end
     function StatusBar:SetStatusBarColor(r, g, b) self.color = { r, g, b } end
     function StatusBar:SetMinMaxValues(min, max) self.min, self.max = M.reveal(min), M.reveal(max) end
     function StatusBar:SetValue(value, interpolation)
@@ -637,18 +682,29 @@ function M.newWorld(opts)
     -- gives it to a secure action button (SecureActionButton_OnClick): it acts
     -- on the press if "useOnKeyDown" (or else the CVar ActionButtonUseKeyDown)
     -- says so, on the release otherwise, and only on what it is registered for.
-    -- W.casts: { spell, unit } of each spell cast.
-    function Button:click()
+    -- A secure unit button (SecureUnitButton_OnClick) acts on each click it is
+    -- registered for. mouseButton: "LeftButton" by default.
+    -- W.casts: { spell, unit } of each spell cast; W.targeted: each unit
+    -- targeted; W.menus: the unit of each menu opened.
+    function Button:click(mouseButton)
         if not self:IsVisible() then return end -- a hidden button can't be clicked
+        mouseButton = mouseButton or "LeftButton"
+        for _, name in ipairs(self.passThrough or {}) do if name == mouseButton then return end end
         local registered = {}
         for _, kind in ipairs(self.clicks or {}) do registered[kind] = true end
+        local actionType = self.attributes[mouseButton == "RightButton" and "*type2" or "*type1"] or self.attributes.type
         local useOnKeyDown = self.attributes.useOnKeyDown
         if useOnKeyDown == nil then useOnKeyDown = W.cvars.ActionButtonUseKeyDown == "1" end
         for _, down in ipairs({ true, false }) do
             local suffix = down and "Down" or "Up"
-            if (registered["LeftButton" .. suffix] or registered["Any" .. suffix]) and down == useOnKeyDown
-                and self.attributes.type == "spell" then
+            local acts = (registered[mouseButton .. suffix] or registered["Any" .. suffix])
+                and (self.template == "SecureUnitButtonTemplate" or down == useOnKeyDown)
+            if acts and actionType == "spell" then
                 W.casts[#W.casts + 1] = { self.attributes.spell, self.attributes.unit }
+            elseif acts and actionType == "target" then
+                W.targeted[#W.targeted + 1] = self.attributes.unit
+            elseif acts and actionType == "togglemenu" then
+                W.menus[#W.menus + 1] = self.attributes.unit
             end
         end
     end
@@ -672,6 +728,12 @@ function M.newWorld(opts)
         return frame
     end
     W.UIParent = newFrame("Frame", "UIParent")
+    -- Blizzard's target frame: a secure unit button (TargetFrame), unless
+    -- opts.noTargetFrame (replaced by another addon).
+    if not opts.noTargetFrame then
+        W.targetFrame = newFrame("Button", "TargetFrame", W.UIParent, "TargetFrameTemplate")
+        table.insert(W.secureFrames, W.targetFrame)
+    end
 
     -- Blizzard's aura container for addons (CustomAuraContainerTemplate). For
     -- each group, the game creates icons in batches of 10 and lets the addon
@@ -703,7 +765,12 @@ function M.newWorld(opts)
     function AuraButton:SetDurationCooldown(cooldown) bind(self, cooldown, "Cooldown", "cooldown") end
     function AuraButton:SetApplicationCount(text, options) bind(self, text, "FontString", "count", options) end
     function AuraButton:SetDurationText(text, options) bind(self, text, "FontString", "duration", options) end
-    function AuraButton:AddDispelTypeTexture(texture, options) bind(self, texture, "Texture", "dispel", options) end
+    -- dispelTextures: the textures it was given, several being allowed.
+    function AuraButton:AddDispelTypeTexture(texture, options)
+        bind(self, texture, "Texture", "dispel", options)
+        self.dispelTextures = self.dispelTextures or {}
+        table.insert(self.dispelTextures, texture)
+    end
     -- Played by the game as an aura shows on the icon, stopped as it goes: its
     -- own animation group (its animations play on their group's frame).
     function AuraButton:AddAuraShownAnimation(group)
@@ -766,7 +833,8 @@ function M.newWorld(opts)
 
     env.CreateFrame = function(frameType, name, parent, template)
         assert(frameType ~= "AuraButton", "aura buttons are created by their container")
-        if template == "SecureActionButtonTemplate" and W.inCombat then
+        local isSecure = template == "SecureActionButtonTemplate" or template == "SecureUnitButtonTemplate"
+        if isSecure and W.inCombat then
             W.blocked[#W.blocked + 1] = "CreateFrame " .. tostring(name)
         end
         local frame = newFrame(frameType, name, parent, template)
@@ -774,20 +842,37 @@ function M.newWorld(opts)
             assert(template == "CustomAuraContainerTemplate", "an aura container needs its template")
             frame.groups, frame.groupsByKey, frame.slots, frame.refreshes = {}, {}, {}, 0
         end
-        if template == "SecureActionButtonTemplate" then
-            frame.protected = true
-            -- A frame with a secure child becomes secure too.
-            if parent and parent ~= W.UIParent then parent.protected = true end
+        if isSecure then
+            table.insert(W.secureFrames, frame)
         end
         return frame
     end
     env.SetPortraitTexture = function(texture, unitName, disableMasking)
         texture.portrait, texture.masked = unitName, not disableMasking
+        texture.draws = (texture.draws or 0) + 1
     end
     env.NumberFont_Outline_Med = { GetFont = function() return "Fonts\\ARIALN.TTF", 14, "OUTLINE" end }
 
     -- Events, to the frames registered for them, in the order of their creation.
     -- A unit event only goes to the frames registered for that unit.
+    -- The game's unit watch (SecureStateDriver.lua): it shows a watched frame
+    -- while its "unit" attribute exists, and hides it otherwise, in combat too.
+    -- Registering is forbidden to addons in combat.
+    local function refreshUnitWatch()
+        for _, frame in ipairs(W.frames) do
+            if frame.unitWatch then frame.shown = env.UnitExists(frame.attributes.unit) end
+        end
+    end
+    env.RegisterUnitWatch = function(frame)
+        if W.inCombat then W.blocked[#W.blocked + 1] = "RegisterUnitWatch"; return end
+        frame.unitWatch = true
+        refreshUnitWatch()
+    end
+    env.UnregisterUnitWatch = function(frame)
+        if W.inCombat then W.blocked[#W.blocked + 1] = "UnregisterUnitWatch"; return end
+        frame.unitWatch = nil
+    end
+
     function W.fire(event, ...)
         assert(KNOWN_EVENTS[event], "unknown event " .. event)
         local unitName = ...
@@ -802,6 +887,7 @@ function M.newWorld(opts)
             if wanted then W.call(frame.scripts.OnEvent, frame, event, ...) end
         end
         W.firing = outer
+        refreshUnitWatch() -- the game checks units on its own
     end
     -- Callbacks of Blizzard's EventRegistry ("EditMode.Enter"...).
     env.EventRegistry = {
@@ -922,6 +1008,16 @@ function M.newWorld(opts)
         W.target = target
         W.fire("PLAYER_TARGET_CHANGED")
     end
+    -- The target changing its own target (nil: none).
+    function W.setTargetOfTarget(other)
+        W.target.target = other
+        W.fire("UNIT_TARGET", "target")
+    end
+    -- A raid target marker set on a unit, 1 (star) to 8 (skull), or taken away (nil).
+    function W.setMarker(name, index)
+        unit(name).marker = index
+        W.fire("RAID_TARGET_UPDATE")
+    end
     function W.setComboPoints(points)
         W.player.comboPoints = points
         W.fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
@@ -933,13 +1029,17 @@ function M.newWorld(opts)
     end
     -- The game giving an aura to an icon of an aura container (true), or taking
     -- it away (false): it shows the icon and plays its animations, or hides it
-    -- and stops them, as Blizzard's CustomAuraButton does.
+    -- and stops them, as Blizzard's CustomAuraButton does. Then it lays its
+    -- groups' icons out and sizes the container to them, 1 px without any
+    -- group (Blizzard's FlowLayout).
     function W.setAura(button, up)
         local wasShown = button.shown
         button.shown = up
         for _, group in ipairs(button.shownAnimations) do
             if up and not wasShown then group:Play() elseif not up then group:Stop() end
         end
+        local container = button.parent
+        if #container.groups == 0 then container.width, container.height = 1, 1 end
     end
     -- Dragging a frame with the mouse, if it takes the clicks: the frame its
     -- script started moving (itself or another one) goes to a new place.
@@ -953,13 +1053,16 @@ function M.newWorld(opts)
     end
 
     -- The addon's frames: the bars' frame holds the target's, health, power and
-    -- mana bars (in that order), then the highlight. The portrait and the combo
-    -- points' row are on the target's bar, after its texts.
+    -- mana bars (in that order), then the highlight. The portrait, the target's
+    -- target and the combo points' row are on the target's bar, after its texts.
     function W.bars()
         local frame = env.InstinctResourceBars
-        local c = frame.children
-        return { frame = frame, target = c[1], health = c[2], power = c[3], mana = c[4], highlight = c[5],
-                 portrait = c[1].children[2], combo = c[1].children[3], targetHighlight = c[1].children[4] }
+        local c = frame.children -- each bar in a frame of its own; c[3]: the low health outline
+        local target = c[1].children[1]
+        local t = target.children
+        return { frame = frame, target = target, health = c[2].children[1], power = c[4].children[1],
+                 mana = c[5].children[1], highlight = c[6],
+                 portrait = t[2], targetOfTarget = t[3], combo = t[4], targetHighlight = t[5] }
     end
 
     return W

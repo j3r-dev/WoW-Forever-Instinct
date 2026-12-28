@@ -20,7 +20,6 @@ local ICON_SPACING = 4 -- 2 px between the borders, outside each icon
 local GROUP_SPACING = 8 -- between the debuffs and the buffs: wider
 local COUNT_SIZE = 11 -- stacks' text, before scaling
 local DURATION_SIZE = 10 -- time left's text, before scaling: "57 m" fits the icon's width
-local CROP = 0.08 -- of each edge of an icon: its own border
 -- The time left's color, by the seconds left: the game reads the color for
 -- each aura, its time left being secret. Each color from its point on.
 local TIME_LEFT_COLOR = C_CurveUtil.CreateColorCurve()
@@ -42,22 +41,15 @@ end
 -- those the game fills (icon, time left, stacks, dispel type's color).
 local function setUpIcon(button)
     button:SetSize(ICON_SIZE, ICON_SIZE)
-    ns.bars.addBorder(button) -- black, for buffs
+    button:SetIcon(ns.bars.addIcon(button)) -- in a black border, for buffs
 
     -- Over the black border: a debuff's, in the color of its dispel type.
-    local dispelBorder = button:CreateTexture(nil, "BACKGROUND", nil, -7)
-    dispelBorder:SetPoint("TOPLEFT", -1, 1)
-    dispelBorder:SetPoint("BOTTOMRIGHT", 1, -1)
-    dispelBorder:SetColorTexture(1, 1, 1, 1)
-    button:AddDispelTypeTexture(dispelBorder, {
-        style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset, -- only its color changes
-        showWithoutDispelType = true,
-    })
-
-    local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    icon:SetTexCoord(CROP, 1 - CROP, CROP, 1 - CROP)
-    button:SetIcon(icon)
+    for _, edge in ipairs(ns.bars.addBorder(button, { r = 1, g = 1, b = 1 }, -7)) do
+        button:AddDispelTypeTexture(edge, {
+            style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset, -- only its color changes
+            showWithoutDispelType = true,
+        })
+    end
 
     local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
     cooldown:SetAllPoints()

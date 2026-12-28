@@ -14,7 +14,7 @@ ns.L = {
     -- %s: the name of Blizzard's option, as the game writes it
     BLIZZARD_BARS_OFF = "Instinct's bars replace Blizzard's: \"%s\" was turned off (Options > Combat).",
     BLIZZARD_EDIT_MODE_OFF = "Edit Mode now shows Instinct's bars only, not Blizzard's (/reload if they are still there).",
-    UNLOCKED  = "bars unlocked: drag them with the left button, then /inst lock.",
+    UNLOCKED  = "bars unlocked: drag yours or the target's with the left button, then /inst lock.",
     LOCKED    = "bars locked.",
     RESET     = "bars back to their default place.",
     SOUND_ON  = "sound on.",
@@ -34,6 +34,13 @@ ns.L = {
     OPTION_SHOW_VALUE = "Show the value",
     OPTION_LOW_HEALTH = "Low health border under",
     OPTION_LOW_HEALTH_TOOLTIP = "A red border lines the health bar while your health is under this.",
+    SECTION_OPACITY = "Opacity of the bars",
+    OPTION_HEALTH_OPACITY = "Health bar",
+    OPTION_MANA_OPACITY = "Mana bar",
+    OPTION_POWER_OPACITY = "Power bar",
+    OPTION_FORM_POWER_OPACITY = "Energy or rage bar",
+    OPTION_TARGET_OPACITY = "Target's bar",
+    OPTION_TARGET_OPACITY_TOOLTIP = "With its portrait, its name, its buffs and debuffs, and its target.",
     SECTION_HIDING = "Out of combat",
     OPTION_HIDE = "Hide the full bars out of combat",
     OPTION_HIDE_DELAY = "Delay after combat",
@@ -42,6 +49,12 @@ ns.L = {
     OPTION_TARGET_WIDTH_TOOLTIP = "Compared with the width of your bars: wider, it's told apart at a glance.",
     OPTION_ONLY_MY_DEBUFFS = "Show only my debuffs",
     OPTION_ONLY_MY_DEBUFFS_TOOLTIP = "On the target, hides the debuffs you didn't put on it. Its buffs all still show.",
+    OPTION_TARGET_OF_TARGET = "Show the target's target",
+    OPTION_TARGET_OF_TARGET_TOOLTIP = "Its portrait and name right of the target's bar, on the line of its name: "
+        .. "who the target is attacking.",
+    OPTION_HIDE_BLIZZARD_TARGET = "Hide Blizzard's target frame",
+    OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP = "The target's bar shows its health, level and name: Blizzard's frame "
+        .. "hides, with its cast bar and its target's target.",
     SECTION_DRUID = "Druid",
     OPTION_SOUND = "Sound of the procs",
     OPTION_SOUND_TOOLTIP = "Plays a sound on each new Clearcasting or Eclipse proc. /inst sound does the same.",
@@ -57,6 +70,10 @@ ns.L = {
     OPTION_INNERVATE_MANA = "Innervate's border under",
     OPTION_INNERVATE_MANA_TOOLTIP = "A golden border lines the mana bar while Innervate is ready and your mana is "
         .. "under this.",
+    TARGET_PLACE = "Target", -- the target's bar without a target, while unlocked
+    SECTION_WARRIOR = "Warrior",
+    OPTION_BATTLE_SHOUT = "Battle Shout's icon",
+    OPTION_BATTLE_SHOUT_TOOLTIP = "While Battle Shout is up on you, its icon shows left of the bars, with its time left.",
     SECONDS = "%d s",
     PERCENT = "%d%%",
 }

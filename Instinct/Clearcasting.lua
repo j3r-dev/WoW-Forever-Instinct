@@ -34,10 +34,6 @@ local lastCost -- for /inst diag: the probe's cost is logged when it changes
 local testUntil = 0 -- GetTime() at which a /inst test ends
 local active = false -- the buff is up
 
-local function log(text)
-    if ns.diag then ns.print(text) end
-end
-
 -- The probe spell's total cost now (0 while the buff is up), or nil if unknown.
 local function probeCost()
     local costs = read(C_Spell.GetSpellPowerCost, probe)
@@ -54,16 +50,16 @@ end
 local function update()
     local cost = probeCost()
     if cost ~= lastCost then
-        log(("%s cost: %s"):format(tostring(read(C_Spell.GetSpellName, probe)), tostring(cost)))
+        ns.log(("%s cost: %s"):format(tostring(read(C_Spell.GetSpellName, probe)), tostring(cost)))
         lastCost = cost
     end
     local now = ns.db.clearcasting and (cost == 0 or GetTime() < testUntil)
 
     if now and not active then
-        log(cost == 0 and "proc" or "test")
+        ns.log(cost == 0 and "proc" or "test")
         ns.procs.show(icon, DURATION)
     elseif active and not now then
-        log("buff gone")
+        ns.log("buff gone")
         ns.procs.hide(icon)
     end
     active = now
@@ -81,7 +77,7 @@ end
 
 -- Prints whether Omen of Clarity is learned and the probe's cost now.
 function clearcasting.diagnose()
-    local known = read(C_SpellBook.IsSpellKnown, OMEN_OF_CLARITY)
+    local known = ns.isKnown(OMEN_OF_CLARITY)
     ns.print(("%s (%d): %s"):format(tostring(read(C_Spell.GetSpellName, OMEN_OF_CLARITY)), OMEN_OF_CLARITY,
         known == true and "learned" or known == false and "NOT LEARNED (druid trainer, level 20)" or "unknown"))
     ns.print(("%s (%d) cost: %s (0 while the buff is up), alert: %s"):format(
@@ -92,7 +88,7 @@ end
 function clearcasting.init()
     probe = PROBE_SPELLS[1]
     for _, spellID in ipairs(PROBE_SPELLS) do
-        if read(C_SpellBook.IsSpellKnown, spellID) then
+        if ns.isKnown(spellID) then
             probe = spellID
             break
         end

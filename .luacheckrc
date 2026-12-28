@@ -14,16 +14,17 @@ files["Instinct/"] = {
     read_globals = {
         -- Game functions
         "CreateFrame", "GetTime", "GetLocale", "issecretvalue", "CopyTable", "InCombatLockdown",
-        "GetCVarBool", "SetCVar", "PlaySound", "SetPortraitTexture", "IsPlayerSpell",
+        "GetCVarBool", "SetCVar", "PlaySound", "SetPortraitTexture", "GetRaidTargetIndex",
         "UnitClass", "UnitClassification", "UnitExists", "UnitIsBossMob", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
-        "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitName", "UnitEffectiveLevel", "UnitCanAttack",
+        "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitName", "UnitEffectiveLevel", "UnitCanAttack", "UnitIsUnit",
+        "RegisterUnitWatch", "UnregisterUnitWatch",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
         "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
         "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo",
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
         "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound",
-        "GetDifficultyColor",
+        "GetDifficultyColor", "TargetFrame",
         "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE",
         "Settings", "CreateSettingsListSectionHeaderInitializer", "MinimalSliderWithSteppersMixin",
     },

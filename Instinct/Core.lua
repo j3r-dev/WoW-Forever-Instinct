@@ -1,23 +1,28 @@
--- Instinct: helps in combat on WoW Forever, with features by class (druids for
--- now) (README.md).
+-- Instinct: helps in combat on WoW Forever, with features by class (druids and
+-- warriors for now) (README.md).
 --
 -- Files (loaded in the order of Instinct.toc), sharing the addon table `ns`:
 --   Locales/*.lua     strings of the addon's UI (ns.L)
 --   Core.lua          helpers, saved variables (per character), /inst commands
 --   Bars.lua          health, power and mana bars, combo points, in place of
 --                     Blizzard's personal resource display; the target's health,
---                     level and name
+--                     level, name and target
 --   TargetAuras.lua   the target's debuffs and buffs, right of its bar
 --   Procs.lua         proc alerts on the bars: icon, power bar's color, sound
 --   Clearcasting.lua  Clearcasting proc alert on the bars (druids)
 --   Eclipse.lua       Eclipse proc alert: time for Starfire (druids)
 --   SpellButtons.lua  a click on the health or mana bar casts Barkskin or
 --                     Innervate on oneself (druids)
+--   BattleShout.lua   Battle Shout's icon left of the bars while it is up
+--                     (warriors)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
 local ADDON_NAME, ns = ...
 local L = ns.L
 
-local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 0, y = -120 }
+-- Under the character, the target's bar 12 px above the player's: their
+-- top's place, its bottom's.
+local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -98 }
+local DEFAULT_TARGET_POSITION = { point = "BOTTOM", relativePoint = "CENTER", x = 0, y = -86 }
 
 -- Saved settings and their default values (the options' Defaults button too).
 ns.DEFAULTS = {
@@ -27,16 +32,24 @@ ns.DEFAULTS = {
     showPercent = true,
     showValue = true,
     lowHealth = 30, -- % of health under which a red border lines the health bar
+    healthOpacity = 100, -- %, each bar's own
+    manaOpacity = 100, -- druids: in every form
+    powerOpacity = 100, -- druids: energy and rage only
+    targetOpacity = 100,
     hideWhenIdle = true, -- each bar at rest hides, out of combat
     idleDelay = 30, -- seconds out of combat before that
     targetWidth = 130, -- the target's bar, in % of the other bars' width
     onlyMyDebuffs = false, -- on the target, the player's debuffs only
+    showTargetOfTarget = true, -- right of the target's bar
+    hideBlizzardTarget = false, -- Blizzard's target frame, which the target's bar replaces
     -- Druids
     sound = true, -- of the procs
     clearcasting = true, -- its alert
     eclipse = true, -- its alert
     spellClicks = true, -- Barkskin and Innervate with a click on the bars
     innervateMana = 15, -- % of mana under which Innervate's border shows, while it is ready
+    -- Warriors
+    battleShout = true, -- its icon while it is up
 }
 
 ---------------------------------------------------------------------------
@@ -61,6 +74,16 @@ end
 
 function ns.print(text)
     print(L.PREFIX .. text)
+end
+
+-- Only while the diagnostics are on (/inst diag).
+function ns.log(text)
+    if ns.diag then ns.print(text) end
+end
+
+-- Whether the player knows the spell, nil if the game doesn't say.
+function ns.isKnown(spellID)
+    return ns.read(C_SpellBook.IsSpellKnown, spellID)
 end
 
 -- The ## Version of Instinct.toc: tells which version is loaded in game.
@@ -94,6 +117,7 @@ local OUT_OF_COMBAT_COMMANDS = { unlock = true, lock = true, reset = true }
 
 local function resetPosition()
     ns.db.position = CopyTable(DEFAULT_POSITION)
+    ns.db.targetPosition = CopyTable(DEFAULT_TARGET_POSITION)
 end
 
 SLASH_INSTINCT1 = "/inst"
@@ -137,6 +161,7 @@ SlashCmdList.INSTINCT = function(message)
                 ns.eclipse.diagnose()
                 ns.spellButtons.diagnose()
             end
+            if ns.isWarrior then ns.battleShout.diagnose() end
         else
             ns.print(L.DIAG_OFF)
         end
@@ -177,6 +202,30 @@ local function hideBlizzardBarsFromEditMode()
     end
 end
 
+-- Blizzard's target frame, hidden if the options say so: the target's bar
+-- shows the same. It goes into a hidden frame, as the game shows it again for
+-- each target, and back to its own parent when the option is off. The game
+-- forbids moving it in combat: then at the end of combat (and again at the
+-- next ones, with nothing left to do).
+local hiddenParent = CreateFrame("Frame")
+hiddenParent:Hide()
+local targetFrameHidden, targetFrameParent = false, nil
+function ns.updateBlizzardTargetFrame()
+    if not TargetFrame then return end -- replaced by another addon
+    if InCombatLockdown() then
+        hiddenParent:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if ns.db.hideBlizzardTarget and not targetFrameHidden then
+        targetFrameParent = TargetFrame:GetParent()
+        TargetFrame:SetParent(hiddenParent)
+    elseif not ns.db.hideBlizzardTarget and targetFrameHidden then
+        TargetFrame:SetParent(targetFrameParent)
+    end
+    targetFrameHidden = ns.db.hideBlizzardTarget
+end
+hiddenParent:SetScript("OnEvent", ns.updateBlizzardTargetFrame)
+
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
@@ -186,17 +235,21 @@ loader:SetScript("OnEvent", function()
         if db[key] == nil then db[key] = value end
     end
     db.position = db.position or CopyTable(DEFAULT_POSITION)
+    db.targetPosition = db.targetPosition or CopyTable(DEFAULT_TARGET_POSITION)
     ns.db = db
 
     turnOffBlizzardBars()
     hideBlizzardBarsFromEditMode()
-    ns.isDruid = select(2, UnitClass("player")) == "DRUID"
+    ns.updateBlizzardTargetFrame()
+    local class = select(2, UnitClass("player"))
+    ns.isDruid, ns.isWarrior = class == "DRUID", class == "WARRIOR"
     ns.bars.init()
     if ns.isDruid then
         ns.clearcasting.init()
         ns.eclipse.init()
         ns.spellButtons.init()
     end
+    if ns.isWarrior then ns.battleShout.init() end
     ns.options.init()
     -- Last: Blizzard's aura container is the newest API the addon uses, an
     -- error there spares the rest.

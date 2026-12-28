@@ -9,7 +9,6 @@ local _, ns = ...
 
 local ICON_GAP = 8 -- between the bars and the first icon
 local ICON_SPACING = 4 -- between two icons
-local CROP = 0.08 -- of each edge of an icon: its own border
 
 local procs = {}
 ns.procs = procs
@@ -57,13 +56,8 @@ function procs.createIcon(name, texture, color, sound, manaOnly)
     bars:HookScript("OnSizeChanged", function(_, _, height) icon:SetSize(height, height) end) -- options
     icon:SetPoint("RIGHT", bars, "LEFT", -ICON_GAP, 0)
     icon:Hide()
-    ns.bars.addBorder(icon)
+    ns.bars.addIcon(icon):SetTexture(texture)
     icon.color, icon.sound, icon.manaOnly = color, sound, manaOnly
-
-    local picture = icon:CreateTexture(nil, "ARTWORK")
-    picture:SetAllPoints()
-    picture:SetTexture(texture)
-    picture:SetTexCoord(CROP, 1 - CROP, CROP, 1 - CROP)
 
     local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
     cooldown:SetAllPoints()

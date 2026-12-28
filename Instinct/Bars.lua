@@ -2,12 +2,15 @@
 -- resource display: flat bars with a thin black border, the percentage on the
 -- left, the value on the right, in Liberation Sans Bold (Fonts/) with a thin
 -- shadow.
--- Above them, while there is a target: its health, colored by its reaction,
--- on a wider bar centered over theirs (the options' width), with its level,
+-- Above them by default, while there is a target: its health, colored by its
+-- reaction, on a wider bar (the options' width), with its level,
 -- colored by difficulty, and its name just above it on the left, and its
 -- portrait on the left to tell what it is, in Blizzard's dragon for an elite,
--- a boss or a rare. Under the mouse, while it isn't full, its value gives way
--- to its health out of its total ("1500/3000").
+-- a boss or a rare, with its raid target marker (skull, cross...) left of it.
+-- Under the mouse, while it isn't full, its value gives way
+-- to its health out of its total ("1500/3000"). Right of it, on the line of
+-- its name: its target's portrait and name, which a click targets. A right
+-- click on the target's bar opens the game's menu for it.
 -- Under 30% health (the options' threshold), a red outline lines the health
 -- bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
@@ -17,8 +20,9 @@
 -- red, all gold at 5, when a finishing move is due.
 -- Out of combat for a while (30 seconds by default), each bar hides while it is
 -- at rest, unless the options turn that off. The target's bar stays.
--- Their size and texts come from the options (Options.lua); Blizzard's Edit
--- Mode unlocks them to be moved.
+-- Their size, texts and opacity come from the options (Options.lua);
+-- Blizzard's Edit Mode unlocks them to be moved: the player's bars and the
+-- target's each on their own.
 -- Other features add their own information on them (see ns.bars below).
 --
 -- UnitHealth is always secret for addons on this client, and so are powers,
@@ -26,20 +30,27 @@
 -- straight to the widgets, to string.format and to curves, which accept
 -- secrets. This file never compares nor computes with them.
 local ADDON_NAME, ns = ...
+local L = ns.L
 local isSecret, read = ns.isSecret, ns.read
 
 local PADDING = 8 -- between two bars: their colored outlines (3 px out of each) stay apart
-local TARGET_GAP = 12 -- between the target's bar and the player's: set apart from them
 local TARGET_EXTRA_HEIGHT = 6 -- the target's bar is a little higher than the others
 local NAME_GAP = 5 -- between the target's bar and its level and name, above it
 local LEVEL_EXTRA_SIZE = 4 -- the target's level is bigger than the texts: read at a glance
 local LEVEL_SPACING = 4 -- between the target's level and its name
 local TEXT_INSET = 6 -- from a bar's sides to its texts; the target's name too, in line with its percentage
 local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- a level that can't be attacked, gold as Blizzard's
+local TARGET_OF_TARGET_ARROW = "»" -- before the target's target: whose target it is
+local TARGET_OF_TARGET_EXTRA_SIZE = 4 -- the target's target's portrait is higher than its name
+local TARGET_OF_TARGET_CLICK_WIDTH = 150 -- from the arrow: its portrait and its name, but a very long one
+local MARKER_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcons" -- the raid target markers, 4 x 4 cells
+local MARKER_GAP = 4 -- between a raid target marker and what it is next to
 local ICON_GAP = 8 -- between a bar and an icon left of it, like a proc's (Procs.lua)
+local ICON_CROP = 0.08 -- of each edge of a game's icon: its own border
 local PORTRAIT_CROP = 0.1 -- of each edge of the target's portrait: closer to its face
 local PORTRAIT_SCALE = 2 -- the target's portrait is twice as high as its bar: easier to read
 local TEXTURE = "Interface\\Buttons\\WHITE8X8" -- flat: the bar's color only
+local BLACK = { r = 0, g = 0, b = 0 }
 local BACKGROUND_COLOR = { r = 0.1, g = 0.1, b = 0.1 } -- the empty part of a bar
 local SHADE = 0.35 -- how much the bottom of a bar is darkened
 local FONT = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Fonts\\LiberationSans-Bold.ttf"
@@ -89,7 +100,8 @@ local HIDE_WHEN_EMPTY = ns.createCurve({ { 0, 0 }, { 0.001, 1 }, { 1, 1 } }) -- 
 local bars = {}
 ns.bars = bars
 
-local frame, target, portrait, health, power, mana, highlight
+local frame, target, portrait, targetOfTarget, health, power, mana, highlight
+local targetButtons -- the secure buttons on the target's bar and its target; created out of combat
 local combo -- the combo points' row, on the target's bar
 local powerColorOverrides = {} -- { source, color, manaOnly } of each proc up (Procs.lua), the latest last
 local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
@@ -99,14 +111,39 @@ local targetHovered = false
 local rowFollowers = {} -- frame -> its row, "TOP" or "BOTTOM": hidden at rest with it (bars.fadeWithRow)
 local lowHealthShown -- the low health outline's opacity: a curve from the options' threshold
 
--- A black square one pixel larger than the frame on each side, under it: a thin
--- black border, and black wherever nothing covers the frame.
-local function addBorder(region)
-    local border = region:CreateTexture(nil, "BACKGROUND", nil, -8)
-    border:SetPoint("TOPLEFT", -1, 1)
-    border:SetPoint("BOTTOMRIGHT", 1, -1)
-    border:SetColorTexture(0, 0, 0, 1)
-    return border
+-- A thin border around the frame, outside it: four edges, 1 px. Not a square
+-- behind the frame, which would show through once the options make it
+-- transparent. Black, under the frame's textures, unless told otherwise.
+local function addBorder(region, color, subLevel)
+    color = color or BLACK
+    local edges = {}
+    local function addEdge(topLeft, x1, y1, bottomRight, x2, y2)
+        local edge = region:CreateTexture(nil, "BACKGROUND", nil, subLevel or -8)
+        edge:SetPoint("TOPLEFT", region, topLeft, x1, y1)
+        edge:SetPoint("BOTTOMRIGHT", region, bottomRight, x2, y2)
+        edge:SetColorTexture(color.r, color.g, color.b, 1)
+        edges[#edges + 1] = edge
+    end
+    addEdge("TOPLEFT", -1, 1, "TOPRIGHT", 1, 0) -- with the corners
+    addEdge("BOTTOMLEFT", -1, 0, "BOTTOMRIGHT", 1, -1)
+    addEdge("TOPLEFT", -1, 0, "BOTTOMLEFT", 0, 0)
+    addEdge("TOPRIGHT", 0, 0, "BOTTOMRIGHT", 1, 0)
+    return edges
+end
+
+-- Without the game's own border of an icon, cut off.
+local function cropIcon(icon)
+    icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
+end
+
+-- A game's icon filling the frame, in a thin black border instead of its own.
+-- Returns its texture, to be given its picture.
+local function addIcon(region)
+    addBorder(region)
+    local icon = region:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    cropIcon(icon)
+    return icon
 end
 
 -- Four edges of the given color along the outline frame's sides, inside it:
@@ -143,14 +180,18 @@ local function createText(parent, point, x)
 end
 
 -- A flat bar with a border, darker at the bottom, and a text on each side.
--- Its size and font come from applyLayout.
+-- Its size and font come from applyLayout. It is in a frame of its own, which
+-- takes the options' opacity (updateOpacity).
 local function createBar()
-    local bar = CreateFrame("StatusBar", nil, frame)
+    local bar = CreateFrame("StatusBar", nil, CreateFrame("Frame", nil, frame))
     bar:SetStatusBarTexture(TEXTURE)
     addBorder(bar)
 
+    -- From the end of the fill, not under it: it would show through a
+    -- transparent bar.
     local background = bar:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints()
+    background:SetPoint("TOPLEFT", bar:GetStatusBarTexture(), "TOPRIGHT")
+    background:SetPoint("BOTTOMRIGHT")
     background:SetColorTexture(BACKGROUND_COLOR.r, BACKGROUND_COLOR.g, BACKGROUND_COLOR.b, 1)
 
     local shade = bar:CreateTexture(nil, "ARTWORK", nil, 1) -- over the fill
@@ -167,8 +208,17 @@ local function createBar()
     return bar
 end
 
+-- A unit's raid target marker (skull, cross...), filled by updateMarker.
+local function createMarker(parent)
+    local marker = parent:CreateTexture(nil, "OVERLAY")
+    marker:SetTexture(MARKER_TEXTURE)
+    marker:Hide()
+    return marker
+end
+
 -- The target's portrait, a square left of its bar, with the same border. It
 -- rises from the bar's bottom edge: it stays clear of the procs' icons below.
+-- Its raid target marker is left of it.
 -- Its size comes from applyLayout, its look from updatePortrait.
 local function createPortrait()
     local icon = CreateFrame("Frame", nil, target)
@@ -178,7 +228,115 @@ local function createPortrait()
     icon.texture:SetAllPoints()
     icon.dragon = icon:CreateTexture(nil, "OVERLAY") -- over the portrait, as Blizzard draws it
     icon.dragon:Hide()
+    icon.marker = createMarker(icon) -- placed by updatePortrait
     return icon
+end
+
+-- The target's target, right of the target's bar, on the line of its name:
+-- an arrow, its portrait (square), its name and its raid target marker. Its
+-- size comes from applyLayout; a text needs its font before its text.
+local function createTargetOfTarget()
+    local tot = CreateFrame("Frame", nil, target)
+    tot:SetPoint("BOTTOMLEFT", target, "TOPRIGHT", ICON_GAP, NAME_GAP)
+    tot:SetWidth(1) -- its parts reach out of it
+    tot.arrow = tot:CreateFontString(nil, "OVERLAY")
+    tot.arrow:SetPoint("LEFT")
+    setFont(tot.arrow, ns.db.fontSize)
+    tot.arrow:SetText(TARGET_OF_TARGET_ARROW)
+    tot.portrait = CreateFrame("Frame", nil, tot)
+    tot.portrait:SetPoint("LEFT", tot.arrow, "RIGHT", LEVEL_SPACING, 0)
+    addBorder(tot.portrait)
+    tot.portrait.texture = tot.portrait:CreateTexture(nil, "ARTWORK")
+    tot.portrait.texture:SetAllPoints()
+    tot.portrait.texture:SetTexCoord(PORTRAIT_CROP, 1 - PORTRAIT_CROP, PORTRAIT_CROP, 1 - PORTRAIT_CROP)
+    tot.portrait.light = tot.portrait:CreateTexture(nil, "OVERLAY") -- under the mouse: a click targets it
+    tot.portrait.light:SetAllPoints()
+    tot.portrait.light:SetColorTexture(1, 1, 1, 0.25)
+    tot.portrait.light:Hide()
+    tot.nameText = tot:CreateFontString(nil, "OVERLAY")
+    tot.nameText:SetPoint("LEFT", tot.portrait, "RIGHT", LEVEL_SPACING, 0)
+    tot.nameText:SetWordWrap(false)
+    tot.marker = createMarker(tot)
+    tot.marker:SetPoint("LEFT", tot.nameText, "RIGHT", MARKER_GAP, 0)
+    tot:Hide()
+    return tot
+end
+
+-- A right click on the target (its bar, portrait, level and name) opens the
+-- game's menu for it, as on Blizzard's target frame. The other clicks go
+-- through it, to the world. It takes the mouse from the bar: it tells when the
+-- target is hovered.
+local function createTargetMenuButton(place)
+    local button = CreateFrame("Button", "InstinctTargetMenu", UIParent, "SecureUnitButtonTemplate")
+    button:SetPoint("BOTTOMRIGHT", place, "BOTTOMRIGHT")
+    button:SetFrameLevel(target:GetFrameLevel() + 1)
+    button:RegisterForClicks("RightButtonUp")
+    button:SetPassThroughButtons("LeftButton", "MiddleButton", "Button4", "Button5")
+    button:SetAttribute("*type2", "togglemenu") -- with a modifier key too
+    button:SetAttribute("unit", "target")
+    button:SetScript("OnEnter", target:GetScript("OnEnter"))
+    button:SetScript("OnLeave", target:GetScript("OnLeave"))
+    return button
+end
+
+-- A click on the target's target targets it. Under the mouse, its portrait
+-- lights up. Right clicks go through it, to the camera.
+local function createTargetOfTargetButton(place)
+    local button = CreateFrame("Button", "InstinctTargetOfTarget", UIParent, "SecureActionButtonTemplate")
+    button:SetPoint("BOTTOMLEFT", place, "TOPRIGHT", ICON_GAP, NAME_GAP)
+    button:SetFrameLevel(targetOfTarget.portrait:GetFrameLevel() + 1)
+    -- On the press or on the release, as the game's "Cast on key down" says:
+    -- both are needed (SpellButtons.lua).
+    button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    button:SetPassThroughButtons("RightButton")
+    button:SetAttribute("type", "target")
+    button:SetAttribute("unit", "targettarget")
+    local light = targetOfTarget.portrait.light
+    button:SetScript("OnEnter", function() light:Show() end)
+    button:SetScript("OnLeave", function() light:Hide() end)
+    return button
+end
+
+-- A frame at its saved place (ns.db.position or ns.db.targetPosition).
+local function moveTo(moved, position)
+    moved:ClearAllPoints()
+    moved:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
+end
+
+-- On: the game itself shows the button while its unit exists (its unit watch),
+-- in combat too. Off: hidden.
+local function setOn(button, on)
+    if on then
+        RegisterUnitWatch(button)
+    else
+        UnregisterUnitWatch(button)
+        button:Hide()
+    end
+end
+
+-- The secure buttons over the target's bar and its target, as the game forbids
+-- addons to target and to open its menus. In combat, it also forbids showing or
+-- hiding the parents of a secure button and what it is anchored to: they hang on
+-- a frame of their own, in the target's bar's place, not on the bar. Out of
+-- combat only: created, placed, sized, and on, but for the menu while the bars
+-- are unlocked, to be dragged, and for the target's target when the options turn
+-- it off. Done again when combat ends.
+local function setUpTargetButtons()
+    if InCombatLockdown() then return end
+    if not targetButtons then
+        local place = CreateFrame("Frame", nil, UIParent)
+        place:SetClampedToScreen(true) -- as the target's bar
+        targetButtons = { place = place, menu = createTargetMenuButton(place),
+                          targetOfTarget = createTargetOfTargetButton(place) }
+    end
+    local width, height = target:GetSize()
+    targetButtons.place:SetSize(width, height)
+    moveTo(targetButtons.place, ns.db.targetPosition)
+    -- From the portrait to the bar's right, as high as the portrait: with the name.
+    targetButtons.menu:SetSize(portrait:GetHeight() + ICON_GAP + width, portrait:GetHeight())
+    setOn(targetButtons.menu, not unlocked)
+    targetButtons.targetOfTarget:SetSize(TARGET_OF_TARGET_CLICK_WIDTH, targetOfTarget:GetHeight())
+    setOn(targetButtons.targetOfTarget, ns.db.showTargetOfTarget)
 end
 
 -- A bar from i - 1 to i given the number of combo points: empty below i
@@ -214,6 +372,23 @@ local function createComboPoints()
     return row
 end
 
+-- Dragged with the left button while unlocked, its place saved in ns.db[key].
+-- Out of combat only, for both: the spell buttons hang on the player's bars.
+local function makeMovable(moved, key)
+    moved:SetClampedToScreen(true)
+    moved:SetMovable(true)
+    moved:RegisterForDrag("LeftButton")
+    moved:SetScript("OnDragStart", function()
+        if not InCombatLockdown() then moved:StartMoving() end
+    end)
+    moved:SetScript("OnDragStop", function()
+        moved:StopMovingOrSizing()
+        local point, _, relativePoint, x, y = moved:GetPoint()
+        ns.db[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
+        setUpTargetButtons() -- they follow the target's bar
+    end)
+end
+
 -- Like Edit Mode's frames: a blue veil over the frame, texts included, while
 -- the bars can be moved.
 local function createVeil(parent)
@@ -245,7 +420,16 @@ local function applyLayout()
     target:SetSize(targetWidth, targetHeight)
     setFont(target.levelText, db.fontSize + LEVEL_EXTRA_SIZE)
     setFont(target.nameText, db.fontSize)
+    -- The target's target: its name as big as the level, its portrait higher.
+    local totFontSize = db.fontSize + LEVEL_EXTRA_SIZE
+    local totSize = totFontSize + TARGET_OF_TARGET_EXTRA_SIZE
+    targetOfTarget:SetHeight(totSize)
+    targetOfTarget.portrait:SetSize(totSize, totSize)
+    targetOfTarget.marker:SetSize(totSize, totSize)
+    setFont(targetOfTarget.arrow, totFontSize)
+    setFont(targetOfTarget.nameText, totFontSize)
     portrait:SetSize(targetHeight * PORTRAIT_SCALE, targetHeight * PORTRAIT_SCALE)
+    portrait.marker:SetSize(targetHeight, targetHeight)
     local width = (targetWidth - 2 * COMBO_INSET - (MAX_COMBO_POINTS - 1) * COMBO_SPACING) / MAX_COMBO_POINTS
     for i = 1, MAX_COMBO_POINTS do -- the red point inside, its border around it
         combo[i].outline:SetSize(width + 2, COMBO_HEIGHT + 2)
@@ -275,8 +459,9 @@ end
 -- through curves.
 local function updateTargetTotal()
     local total = target.totalText
-    total:SetShown(targetHovered)
-    if not targetHovered then
+    local shown = targetHovered and UnitExists("target")
+    total:SetShown(shown)
+    if not shown then
         target.rightText:SetAlpha(1)
         return
     end
@@ -302,6 +487,18 @@ local function updateTargetName()
     target.nameText:SetText(name)
 end
 
+-- The unit's raid target marker, if any. Its index is always secret for addons,
+-- but the game lets them test whether there is one, and the texture accepts it.
+local function updateMarker(marker, unit)
+    local index = GetRaidTargetIndex(unit)
+    if index then
+        marker:SetSpriteSheetCell(index, 4, 4)
+        marker:Show()
+    else
+        marker:Hide()
+    end
+end
+
 -- The target's dragon, if any: a dungeon's boss is classified as an elite, the
 -- game tells it apart (as Blizzard's target frame does).
 local function targetDragon()
@@ -311,6 +508,7 @@ end
 
 -- An elite, a boss or a rare: round, with Blizzard's dragon over it, which
 -- is drawn around a round portrait. The others: square, cropped closer to their face.
+-- The raid target marker is left of it, clear of the dragon, which reaches out of it.
 -- ns.read: neither the classification nor being a boss is secret, per the game's docs.
 local function updatePortrait()
     local dragon = targetDragon()
@@ -318,31 +516,67 @@ local function updatePortrait()
     SetPortraitTexture(portrait.texture, "target", not atlas) -- round in the dragon
     local crop = atlas and 0 or PORTRAIT_CROP
     portrait.texture:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
-    portrait.border:SetShown(not atlas)
+    for _, edge in ipairs(portrait.border) do edge:SetShown(not atlas) end
     portrait.dragon:SetShown(atlas ~= nil)
-    if not atlas then return end
-    local scale = portrait:GetHeight() / BLIZZARD_PORTRAIT_SIZE
-    portrait.dragon:SetAtlas(dragon.atlas)
-    portrait.dragon:SetSize(atlas.width * scale, atlas.height * scale)
-    portrait.dragon:SetPoint("TOPRIGHT", portrait, "TOPRIGHT", dragon.x * scale, dragon.y * scale)
+    local reach = 0 -- how far left of the portrait the dragon goes
+    if atlas then
+        local scale = portrait:GetHeight() / BLIZZARD_PORTRAIT_SIZE
+        portrait.dragon:SetAtlas(dragon.atlas)
+        portrait.dragon:SetSize(atlas.width * scale, atlas.height * scale)
+        portrait.dragon:SetPoint("TOPRIGHT", portrait, "TOPRIGHT", dragon.x * scale, dragon.y * scale)
+        reach = (atlas.width - dragon.x - BLIZZARD_PORTRAIT_SIZE) * scale
+    end
+    updateMarker(portrait.marker, "target")
+    portrait.marker:SetPoint("RIGHT", portrait, "LEFT", -MARKER_GAP - reach, 0)
 end
 
--- Whether the target is dead or tapped can change with its health: both are
--- checked again on each update. ns.read: neither is secret, per the game's docs.
-local function updateTarget()
-    if not UnitExists("target") then
-        target:Hide()
-        return
-    end
-    target:Show()
+-- The target's target, unless the options turn it off or the target is
+-- oneself (one's own target, then). Its name can be secret: the text accepts
+-- it. ns.read: whether two units are the same can be secret; then it shows.
+local function updateTargetOfTarget()
+    local shown = ns.db.showTargetOfTarget and UnitExists("targettarget")
+        and not read(UnitIsUnit, "target", "player")
+    targetOfTarget:SetShown(shown)
+    if not shown then return end
+    SetPortraitTexture(targetOfTarget.portrait.texture, "targettarget", true) -- square
+    local name = UnitName("targettarget")
+    targetOfTarget.nameText:SetText(name)
+    updateMarker(targetOfTarget.marker, "targettarget")
+end
+
+-- What changes with the target's health, often in combat: its values, and its
+-- color, grey once it is dead or tapped. ns.read: neither is secret, per the
+-- game's docs.
+local function updateTargetHealth()
     setHealthValues(target, "target")
-    updateTargetName()
     updateTargetTotal()
-    updatePortrait()
     local color = (read(UnitIsDead, "target") or read(UnitIsTapDenied, "target")) and GREY
         or REACTION_COLORS[read(UnitReaction, "target", "player")]
         or NEUTRAL_COLOR
     target:SetStatusBarColor(color.r, color.g, color.b)
+end
+
+-- All of the target's bar.
+local function updateTarget()
+    if not UnitExists("target") then
+        -- Unlocked: its place, to be moved, empty but for its name.
+        target:SetShown(unlocked)
+        target:SetValue(0)
+        target.leftText:SetText("")
+        target.rightText:SetText("")
+        updateTargetTotal()
+        target.levelText:SetText("")
+        target.nameText:SetText(L.TARGET_PLACE)
+        portrait:Hide()
+        targetOfTarget:Hide()
+        return
+    end
+    target:Show()
+    portrait:Show()
+    updateTargetHealth()
+    updateTargetName()
+    updateTargetOfTarget()
+    updatePortrait()
 end
 
 local function setPowerValues(bar, powerType, showPercent)
@@ -413,6 +647,20 @@ local function updateLayout()
     combo:SetShown(powerToken == "ENERGY")
 end
 
+-- The options' opacity of each bar, on the frame around it: the bar itself has
+-- its hiding at rest (updateVisibility), a secret opacity, and the game
+-- multiplies both. Out of cat and bear forms, a druid's power bar shows the
+-- mana, and takes its opacity. Unlocked, all are opaque, to be seen and moved.
+local function updateOpacity()
+    local db = ns.db
+    local _, powerToken = UnitPowerType("player")
+    local powerOpacity = ns.isDruid and powerToken == "MANA" and db.manaOpacity or db.powerOpacity
+    for bar, opacity in pairs({ [health] = db.healthOpacity, [power] = powerOpacity, [mana] = db.manaOpacity,
+                                [target] = db.targetOpacity }) do
+        bar:GetParent():SetAlpha(unlocked and 1 or opacity / 100)
+    end
+end
+
 -- When idle, each bar hides while at rest: full, or empty for rage. Values are
 -- secret, so the game turns each one into its bar's opacity through a curve:
 -- they cannot be combined to hide the bars all together. All bars stay shown
@@ -451,19 +699,27 @@ local function startIdleTimer()
     stopIdleTimer()
     idleTimer = C_Timer.NewTimer(ns.db.idleDelay, function()
         idle = true
-        if ns.diag then ns.print(("%d s out of combat: each bar hides when at rest"):format(ns.db.idleDelay)) end
+        ns.log(("%d s out of combat: each bar hides when at rest"):format(ns.db.idleDelay))
         updateVisibility()
     end)
 end
 
+-- The bars catch the mouse while unlocked, to be dragged. Out of combat only,
+-- as the spell buttons hang on them: done again when combat ends.
+local function updateMouse()
+    if InCombatLockdown() then return end
+    frame:EnableMouse(unlocked)
+    target:SetMouseClickEnabled(unlocked)
+end
+
 local function onEvent(_, event, unit)
-    -- The target's: UNIT_HEALTH, UNIT_MAXHEALTH, UNIT_FACTION, UNIT_PORTRAIT_UPDATE,
-    -- UNIT_CLASSIFICATION_CHANGED, UNIT_NAME_UPDATE, UNIT_LEVEL; the player's
-    -- level too, for the target's difficulty.
-    if unit == "target" or event == "UNIT_LEVEL" then
+    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+        if unit == "target" then updateTargetHealth() else updateHealth() end
+    -- The target's: UNIT_FACTION, UNIT_PORTRAIT_UPDATE, UNIT_CLASSIFICATION_CHANGED,
+    -- UNIT_NAME_UPDATE, UNIT_LEVEL, UNIT_TARGET (its target); the player's level
+    -- too, for the target's difficulty. RAID_TARGET_UPDATE: a marker changed.
+    elseif unit == "target" or event == "UNIT_LEVEL" or event == "RAID_TARGET_UPDATE" then
         updateTarget()
-    elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-        updateHealth()
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
         updatePower() -- all powers, combo points included
     elseif event == "PLAYER_TARGET_CHANGED" then
@@ -475,8 +731,13 @@ local function onEvent(_, event, unit)
         stopIdleTimer()
     elseif event == "PLAYER_REGEN_ENABLED" then -- leaving combat
         startIdleTimer()
+        -- What the game forbade in combat: a change in the options or in Edit
+        -- Mode, the target's buttons after a login.
+        updateMouse()
+        bars.applySettings()
     else -- PLAYER_ENTERING_WORLD, UNIT_DISPLAYPOWER (shapeshift: mana, energy, rage)
         updateLayout()
+        updateOpacity()
         updateTarget()
         updateHealth()
         updatePower()
@@ -491,10 +752,13 @@ end
 
 -- bars.frame: the frame holding the health bar and the one under it (power, or
 -- mana in cat and bear forms), which moves when unlocked, dragged from these
--- bars or the target's (the target's bar above it and the third bar below it
--- follow).
--- bars.target: the target's bar, hidden without a target.
--- bars.addBorder(frame): the bars' thin black border, for what is shown next to them.
+-- bars (the third bar below it follows).
+-- bars.target: the target's bar, hidden without a target but while unlocked;
+-- it moves on its own.
+-- bars.addBorder(frame, color, subLevel): the bars' thin border, black by
+-- default, for what is shown next to them. Returns its four edges.
+-- bars.addIcon(frame): a game's icon filling the frame, in that border. Returns
+-- its texture; bars.cropIcon(texture): cuts off the game's own border of one.
 -- bars.setFont(fontString, size): the bars' font, with its shadow.
 -- bars.addOutline(frame, color): a colored outline along the frame's sides,
 -- which reaches bars.OUTLINE_WIDTH out of the bar it outlines.
@@ -506,6 +770,8 @@ end
 -- ("TOP": health; "BOTTOM": the row under it), hides at rest with it. Not
 -- secure: in combat too.
 bars.addBorder = addBorder
+bars.addIcon = addIcon
+bars.cropIcon = cropIcon
 bars.setFont = setFont
 bars.addOutline = addOutline
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
@@ -513,28 +779,36 @@ bars.allShown = allShown
 function bars.isUnlocked() return unlocked end
 function bars.fadeWithRow(follower, side) rowFollowers[follower] = side end -- shown at login
 
+-- The player's bars and the target's, each at its saved place.
 function bars.place()
-    local position = ns.db.position
-    frame:ClearAllPoints()
-    frame:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
+    moveTo(frame, ns.db.position)
+    moveTo(target, ns.db.targetPosition)
+    setUpTargetButtons()
 end
 
--- /inst unlock and Edit Mode: the bars can be dragged, from the target's bar
--- too, highlighted, and stay shown. Locked, the target's bar lets the clicks
--- through again, but still knows when it is hovered.
+-- /inst unlock and Edit Mode: the player's bars and the target's can each be
+-- dragged, highlighted, and stay shown, the target's without a target too.
+-- Locked, the target's bar lets the clicks through again, but for its menu's.
 function bars.setUnlocked(value)
     unlocked = value
-    frame:EnableMouse(value)
-    target:SetMouseClickEnabled(value)
+    updateMouse()
+    setUpTargetButtons() -- no menu while unlocked
     highlight:SetShown(value)
     target.highlight:SetShown(value)
+    updateOpacity()
+    updateTarget()
     updateVisibility()
 end
 
--- The options changed: new sizes, texts, threshold or hiding. A new delay counts from the
--- next fight, or from closing the options (bars.wake).
+-- The options changed: new sizes, texts, threshold, opacity or hiding. A new
+-- delay counts from the next fight, or from closing the options (bars.wake).
+-- The options stay open as a fight starts, but the game forbids sizing the bars
+-- in combat, as the spell buttons hang on them: done again when combat ends.
 function bars.applySettings()
+    if InCombatLockdown() then return end
     applyLayout()
+    updateOpacity()
+    setUpTargetButtons() -- the sizes, the target's target on or off
     updateHealth() -- the low health threshold
     updateTarget() -- the dragon's scale
     updateVisibility()
@@ -587,20 +861,7 @@ end
 
 function bars.init()
     frame = CreateFrame("Frame", "InstinctResourceBars", UIParent)
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    -- Dragged from the health bar, the one under it or the target's bar.
-    local function startMoving()
-        if not InCombatLockdown() then frame:StartMoving() end -- the spell buttons hang on the bars
-    end
-    local function stopMoving()
-        frame:StopMovingOrSizing()
-        local point, _, relativePoint, x, y = frame:GetPoint()
-        ns.db.position = { point = point, relativePoint = relativePoint, x = x, y = y }
-    end
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", startMoving)
-    frame:SetScript("OnDragStop", stopMoving)
+    makeMovable(frame, "position") -- dragged from the health bar or the one under it
     bars.frame = frame
 
     target = createBar()
@@ -618,28 +879,27 @@ function bars.init()
     target.nameText:SetJustifyH("LEFT")
     target.nameText:SetWordWrap(false) -- one line, cut short
     target:SetMouseMotionEnabled(true) -- hovered, without catching the clicks, but when unlocked
-    target:RegisterForDrag("LeftButton")
-    target:SetScript("OnDragStart", startMoving)
-    target:SetScript("OnDragStop", stopMoving)
+    makeMovable(target, "targetPosition")
     target:SetScript("OnEnter", function()
         targetHovered = true
-        updateTarget()
+        updateTargetTotal()
     end)
     target:SetScript("OnLeave", function()
         targetHovered = false
-        updateTarget()
+        updateTargetTotal()
     end)
     portrait = createPortrait()
+    targetOfTarget = createTargetOfTarget()
     bars.target = target
 
     health = createBar()
-    health:SetPoint("TOP")
+    health:SetPoint("TOP", frame, "TOP")
     local out = OUTLINE_GAP + OUTLINE_SIZE
-    health.lowOutline = CreateFrame("Frame", nil, health) -- low health
-    health.lowOutline:SetPoint("TOPLEFT", -out, out)
-    health.lowOutline:SetPoint("BOTTOMRIGHT", out, -out)
+    -- Low health. Not a child of the bar: bright even if the bar is transparent.
+    health.lowOutline = CreateFrame("Frame", nil, frame)
+    health.lowOutline:SetPoint("TOPLEFT", health, "TOPLEFT", -out, out)
+    health.lowOutline:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", out, -out)
     addOutline(health.lowOutline, LOW_HEALTH_COLOR)
-    target:SetPoint("BOTTOM", health, "TOP", 0, TARGET_GAP)
     -- Blizzard's display's green
     health:SetStatusBarColor((PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR or CreateColor(0, 0.8, 0)):GetRGB())
 
@@ -660,6 +920,7 @@ function bars.init()
     frame:RegisterEvent("PLAYER_ENTERING_WORLD")
     frame:RegisterEvent("PLAYER_TARGET_CHANGED")
     frame:RegisterEvent("COMBO_TARGET_CHANGED") -- points moved to a new target: same count, no power event
+    frame:RegisterEvent("RAID_TARGET_UPDATE")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
     frame:RegisterUnitEvent("UNIT_HEALTH", "player", "target")
@@ -669,6 +930,7 @@ function bars.init()
     frame:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", "target") -- became elite or rare, or no longer
     frame:RegisterUnitEvent("UNIT_NAME_UPDATE", "target")
     frame:RegisterUnitEvent("UNIT_LEVEL", "player", "target") -- the target's difficulty
+    frame:RegisterUnitEvent("UNIT_TARGET", "target") -- the target's target
     for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
         frame:RegisterUnitEvent(event, "player")
     end
