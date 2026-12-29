@@ -1,0 +1,11 @@
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Release archives
+*.zip
+
+# Built by scripts/package.sh
+dist/
