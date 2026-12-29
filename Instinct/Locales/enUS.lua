@@ -14,7 +14,7 @@ ns.L = {
     -- %s: the name of Blizzard's option, as the game writes it
     BLIZZARD_BARS_OFF = "Instinct's bars replace Blizzard's: \"%s\" was turned off (Options > Combat).",
     BLIZZARD_EDIT_MODE_OFF = "Edit Mode now shows Instinct's bars only, not Blizzard's (/reload if they are still there).",
-    UNLOCKED  = "bars unlocked: drag yours or the target's with the left button, then /inst lock.",
+    UNLOCKED  = "bars unlocked: drag each blue block with the left button, then /inst lock.",
     LOCKED    = "bars locked.",
     RESET     = "bars back to their default place.",
     SOUND_ON  = "sound on.",
@@ -70,6 +70,18 @@ ns.L = {
     OPTION_INNERVATE_MANA = "Innervate's border under",
     OPTION_INNERVATE_MANA_TOOLTIP = "A golden border lines the mana bar while Innervate is ready and your mana is "
         .. "under this.",
+    OPTION_PARTY_CURES = "Cure the party's poisons and curses",
+    OPTION_PARTY_CURES_TOOLTIP = "In a group, a row of cells, one per member. A poison (green) or a curse (purple) "
+        .. "blinks there: a left click cures the poison, a right click removes the curse. It moves on its own with "
+        .. "/inst unlock or in Edit Mode.",
+    OPTION_POISON_SPELL = "Spell against the poisons",
+    OPTION_POISON_SPELL_TOOLTIP = "The one a left click on a cell casts. Until you know it, the other one is cast.",
+    OPTION_CURES_WIDTH = "Width of the party's cells",
+    OPTION_CURES_HEIGHT = "Height of the party's cells",
+    OPTION_MISSING_MARK = "Show who lacks Mark of the Wild",
+    OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows under the cell of each member without it, and "
+        .. "for you alone too: a left click casts it. In combat, the game hides the party's buffs from addons.",
+    CURES_PLACE = "Party", -- the party's cells, while unlocked
     TARGET_PLACE = "Target", -- the target's bar without a target, while unlocked
     SECTION_WARRIOR = "Warrior",
     OPTION_BATTLE_SHOUT = "Battle Shout's icon",

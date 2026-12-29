@@ -13,22 +13,27 @@
 --   Eclipse.lua       Eclipse proc alert: time for Starfire (druids)
 --   SpellButtons.lua  a click on the health or mana bar casts Barkskin or
 --                     Innervate on oneself (druids)
+--   PartyCures.lua    a row of cells, to cure the party's poisons and curses
+--                     with a click, and who lacks Mark of the Wild (druids)
 --   BattleShout.lua   Battle Shout's icon left of the bars while it is up
 --                     (warriors)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
 local ADDON_NAME, ns = ...
 local L = ns.L
 
--- Under the character, the target's bar 12 px above the player's: their
--- top's place, its bottom's.
+-- The bars, under the character.
 local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -98 }
-local DEFAULT_TARGET_POSITION = { point = "BOTTOM", relativePoint = "CENTER", x = 0, y = -86 }
+-- The target's bar, centered at the bottom of the screen's first quarter,
+-- whatever its height.
+local function defaultTargetPosition()
+    return { point = "BOTTOM", relativePoint = "TOP", x = 0, y = -UIParent:GetHeight() / 4 }
+end
 
 -- Saved settings and their default values (the options' Defaults button too).
 ns.DEFAULTS = {
     width = 260,
-    barHeight = 18,
-    fontSize = 13,
+    barHeight = 20,
+    fontSize = 14,
     showPercent = true,
     showValue = true,
     lowHealth = 30, -- % of health under which a red border lines the health bar
@@ -38,7 +43,7 @@ ns.DEFAULTS = {
     targetOpacity = 100,
     hideWhenIdle = true, -- each bar at rest hides, out of combat
     idleDelay = 30, -- seconds out of combat before that
-    targetWidth = 130, -- the target's bar, in % of the other bars' width
+    targetWidth = 150, -- the target's bar, in % of the other bars' width
     onlyMyDebuffs = false, -- on the target, the player's debuffs only
     showTargetOfTarget = true, -- right of the target's bar
     hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
@@ -47,6 +52,11 @@ ns.DEFAULTS = {
     clearcasting = true, -- its alert
     eclipse = true, -- its alert
     spellClicks = true, -- Barkskin and Innervate with a click on the bars
+    partyCures = true, -- the party's cells, to cure poisons and curses
+    poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
+    curesWidth = 260, -- the five cells together
+    curesHeight = 28,
+    missingMark = true, -- under the cells, Mark of the Wild's icon for each member without it
     innervateMana = 15, -- % of mana under which Innervate's border shows, while it is ready
     -- Warriors
     battleShout = true, -- its icon while it is up
@@ -113,11 +123,21 @@ end
 
 local DRUID_COMMANDS = { test = true, sound = true }
 -- The game may refuse to move the bars in combat: the spell buttons hang on them.
-local OUT_OF_COMBAT_COMMANDS = { unlock = true, lock = true, reset = true }
+local OUT_OF_COMBAT_COMMANDS = { unlock = true, lock = true }
 
-local function resetPosition()
+-- /inst reset, and the options' Defaults button: every block back to its default
+-- place. Out of combat only too.
+function ns.resetPlaces()
+    if InCombatLockdown() then
+        ns.print(L.MOVE_IN_COMBAT)
+        return
+    end
     ns.db.position = CopyTable(DEFAULT_POSITION)
-    ns.db.targetPosition = CopyTable(DEFAULT_TARGET_POSITION)
+    ns.db.targetPosition = defaultTargetPosition()
+    ns.db.curesPosition = nil -- under the bars again (PartyCures.lua)
+    ns.bars.place()
+    if ns.isDruid then ns.partyCures.applySettings() end
+    ns.print(L.RESET)
 end
 
 SLASH_INSTINCT1 = "/inst"
@@ -136,9 +156,7 @@ SlashCmdList.INSTINCT = function(message)
         ns.bars.setUnlocked(false)
         ns.print(L.LOCKED)
     elseif command == "reset" then
-        resetPosition()
-        ns.bars.place()
-        ns.print(L.RESET)
+        ns.resetPlaces()
     elseif command == "test" then
         ns.clearcasting.test()
         ns.eclipse.test()
@@ -160,6 +178,7 @@ SlashCmdList.INSTINCT = function(message)
                 ns.clearcasting.diagnose()
                 ns.eclipse.diagnose()
                 ns.spellButtons.diagnose()
+                ns.partyCures.diagnose()
             end
             if ns.isWarrior then ns.battleShout.diagnose() end
         else
@@ -235,7 +254,7 @@ loader:SetScript("OnEvent", function()
         if db[key] == nil then db[key] = value end
     end
     db.position = db.position or CopyTable(DEFAULT_POSITION)
-    db.targetPosition = db.targetPosition or CopyTable(DEFAULT_TARGET_POSITION)
+    db.targetPosition = db.targetPosition or defaultTargetPosition()
     ns.db = db
 
     turnOffBlizzardBars()
@@ -248,6 +267,7 @@ loader:SetScript("OnEvent", function()
         ns.clearcasting.init()
         ns.eclipse.init()
         ns.spellButtons.init()
+        ns.partyCures.init()
     end
     if ns.isWarrior then ns.battleShout.init() end
     ns.options.init()

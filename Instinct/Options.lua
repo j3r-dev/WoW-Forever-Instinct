@@ -2,9 +2,10 @@
 -- or the minimap's addons menu): the bars' size, texts and low health border,
 -- their opacity, their hiding out of combat, the target's bar, debuffs and
 -- target, Blizzard's target frame, for druids the procs' sound and alerts, the
--- clicks on the bars and Innervate's border, and for warriors Battle Shout's
--- icon. The game saves each value in InstinctDB (ns.db, see ns.DEFAULTS in
--- Core.lua), and it applies at once (the bars', once out of combat).
+-- clicks on the bars, Innervate's border and the party's cures (their spell,
+-- size and missing marks), and for warriors Battle Shout's icon. The game saves
+-- each value in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and it applies
+-- at once (the bars', once out of combat).
 local ADDON_NAME, ns = ...
 local L = ns.L
 
@@ -49,6 +50,15 @@ function options.open()
     Settings.OpenToCategory(category:GetID())
 end
 
+-- The choices of the party's poison spell, named by the game.
+local function poisonSpells()
+    local container = Settings.CreateControlTextContainer()
+    for _, spell in ipairs(ns.partyCures.POISON_SPELLS) do
+        container:Add(spell.id, tostring(ns.read(C_Spell.GetSpellName, spell.id)))
+    end
+    return container:GetData()
+end
+
 local function percent(value) return L.PERCENT:format(value) end
 -- A bar's opacity, 10% at least: it can't be lost.
 local function addOpacity(key, name, tooltip)
@@ -85,7 +95,7 @@ function options.init()
     delay:SetParentInitializer(hide, function() return ns.db.hideWhenIdle end) -- greyed out when off
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_TARGET))
-    addSlider("targetWidth", L.OPTION_TARGET_WIDTH, 100, 150, 5, percent, nil, L.OPTION_TARGET_WIDTH_TOOLTIP)
+    addSlider("targetWidth", L.OPTION_TARGET_WIDTH, 100, 200, 5, percent, nil, L.OPTION_TARGET_WIDTH_TOOLTIP)
     addCheckbox("onlyMyDebuffs", L.OPTION_ONLY_MY_DEBUFFS, function() ns.targetAuras.applySettings() end,
         L.OPTION_ONLY_MY_DEBUFFS_TOOLTIP)
     addCheckbox("showTargetOfTarget", L.OPTION_TARGET_OF_TARGET, nil, L.OPTION_TARGET_OF_TARGET_TOOLTIP)
@@ -101,6 +111,18 @@ function options.init()
         addCheckbox("spellClicks", L.OPTION_SPELL_CLICKS, applySpells, L.OPTION_SPELL_CLICKS_TOOLTIP)
         addSlider("innervateMana", L.OPTION_INNERVATE_MANA, 5, 50, 5, percent, applySpells,
             L.OPTION_INNERVATE_MANA_TOOLTIP)
+        local function applyCures() ns.partyCures.applySettings() end
+        local cures = addCheckbox("partyCures", L.OPTION_PARTY_CURES, applyCures, L.OPTION_PARTY_CURES_TOOLTIP)
+        for _, option in ipairs({
+            Settings.CreateDropdown(category,
+                register("poisonSpell", L.OPTION_POISON_SPELL, Settings.VarType.Number, applyCures),
+                poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP),
+            addSlider("curesWidth", L.OPTION_CURES_WIDTH, 120, 400, 10, nil, applyCures),
+            addSlider("curesHeight", L.OPTION_CURES_HEIGHT, 16, 48, 2, nil, applyCures),
+            addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyCures, L.OPTION_MISSING_MARK_TOOLTIP),
+        }) do
+            option:SetParentInitializer(cures, function() return ns.db.partyCures end) -- greyed out when off
+        end
     end
     if ns.isWarrior then
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_WARRIOR))
@@ -109,6 +131,17 @@ function options.init()
     end
 
     Settings.RegisterAddOnCategory(category)
+
+    -- The game's Defaults button only knows the settings above, not the places:
+    -- "Settings.CategoryDefaulted" for the page shown, "Settings.Defaulted" for all.
+    local function resetPlaces()
+        changed = true
+        ns.resetPlaces()
+    end
+    EventRegistry:RegisterCallback("Settings.Defaulted", resetPlaces, options)
+    EventRegistry:RegisterCallback("Settings.CategoryDefaulted", function(_, defaulted)
+        if defaulted == category then resetPlaces() end
+    end, options)
 
     -- Out of combat, full bars are hidden: once the options close, they show
     -- again for a while, so that the changes can be seen.

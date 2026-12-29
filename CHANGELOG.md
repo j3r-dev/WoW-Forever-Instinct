@@ -2,6 +2,18 @@
 
 Changes of each version of Instinct, newest first. Each section is also the changelog of the version on GitHub.
 
+## 1.1.0
+
+- Druids: **cure your party's poisons and curses with a click**. In a group, a row of cells shows, one per member, you included. A poison (green) or a curse (purple) blinks in its member's cell, with its icon and its time left: a left click casts Abolish Poison or Cure Poison, as you choose in the settings, and a right click Remove Curse. A member out of range is dimmed. The row is independent of your bars: first under them, it moves on its own in Edit Mode or with `/inst unlock`, and has its own width and height in the settings, which can also turn it off.
+- Druids: **see who lacks Mark of the Wild**. Out of combat, its icon shows under the cell of each party member without it (nor Gift of the Wild), you included, and for you without a group too: a left click casts it. In combat, the game hides the party's buffs from addons, so the icons hide. A setting turns them off.
+- The target's **debuffs and buffs show in a grid** right of its bar, 7 in a line, instead of a single row: up to 21 debuffs on 3 lines, then up to 14 buffs on 2 lines (it was 8 of each).
+- The **target's bar** is now at the bottom of the screen's first quarter by default, centered, instead of just above your bars. If you already used Instinct, its place doesn't change: `/inst reset` puts all your bars in their default places.
+- New default sizes: the bars are 20 px high (it was 18), their text is of size 14 (13), and the target's bar is 150% of your bars' width (130%), up to **200%** in the settings (150%). Your own settings don't change.
+- The **Defaults** button of the settings also puts your bars back in their default places.
+- Druids: the **Eclipse** alert no longer misses charges during a whole fight after opening it with Wrath, after a `/reload` with charges up, or while something slows your casts. It no longer shows without a charge after a critical strike with Nature's Grace.
+
+Restart the game after updating: it only sees the addon's new file when it starts.
+
 ## 1.0.0
 
 First published version.

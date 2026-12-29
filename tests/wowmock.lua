@@ -17,6 +17,7 @@ local KNOWN_EVENTS = {
     UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true, UNIT_TARGET = true,
     UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
     SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true, RAID_TARGET_UPDATE = true,
+    GROUP_ROSTER_UPDATE = true,
 }
 
 ---------------------------------------------------------------------------
@@ -95,7 +96,7 @@ end
 
 ---------------------------------------------------------------------------
 -- A world: the game, a character and the addon in it.
--- opts: locale, inCombat (logged in in combat), secret (health and powers are
+-- opts: locale, screenHeight, inCombat (logged in in combat), secret (health and powers are
 -- secret), class ("WARRIOR"...), missingFiles (paths the game doesn't see yet),
 -- noTargetFrame (Blizzard's replaced by another addon), and the saved state of
 -- an earlier session: db, cvars, editMode.
@@ -131,11 +132,18 @@ function M.newWorld(opts)
     -- (Enum.RelativeContentDifficulty, Fair by default), canAttack (else by its reaction),
     -- target (its own: another such table, or W.player) }
     W.target = nil
+    -- The other members, 1 to 4: { name, outOfRange, far (the game doesn't know its buffs), dead, buffs }
+    W.party = {}
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
     -- Spells: known or not, cost (Clearcasting's probe), cooldown.
     W.spells = {
         [22812] = { name = "Barkskin", known = true, texture = "barkskin.blp" },
         [29166] = { name = "Innervate", known = true, texture = "innervate.blp" },
+        [2782] = { name = "Remove Curse", known = true },
+        [2893] = { name = "Abolish Poison", known = true },
+        [8946] = { name = "Cure Poison", known = true },
+        [1126] = { name = "Mark of the Wild", known = true, texture = "mark.blp" },
+        [21849] = { name = "Gift of the Wild" },
         [5185] = { name = "Healing Touch", known = true, cost = 50 },
         [774] = { name = "Rejuvenation", known = true, cost = 40 },
         [8921] = { name = "Moonfire", known = true, cost = 30 },
@@ -208,6 +216,8 @@ function M.newWorld(opts)
         if name == "player" then return W.player end
         if name == "target" then return W.target end
         if name == "targettarget" then return W.target and W.target.target end
+        local member = name:match("^party([1-4])$")
+        if member then return W.party[tonumber(member)] end
     end
     env.UnitClass = function(name)
         assert(name == "player")
@@ -217,6 +227,8 @@ function M.newWorld(opts)
     -- Secret while the game restricts comparing units: here, with the other secrets.
     env.UnitIsUnit = function(a, b) return hide(unit(a) ~= nil and unit(a) == unit(b)) end
     env.UnitIsDead = function(name) return unit(name) and unit(name).dead or false end
+    env.UnitIsDeadOrGhost = env.UnitIsDead
+    env.UnitIsVisible = function(name) return unit(name) ~= nil and not unit(name).far end
     env.UnitIsTapDenied = function(name) return unit(name) and unit(name).tapDenied or false end
     env.UnitClassification = function(name) return unit(name) and unit(name).classification or "normal" end
     env.UnitIsBossMob = function(name) return unit(name) and unit(name).boss or false end
@@ -281,7 +293,9 @@ function M.newWorld(opts)
         assert(name == "player" and on == "target")
         return hide(W.target and W.player.comboPoints or 0)
     end
-    env.C_Secrets = { GetPowerTypeSecrecy = function() return 1 end }
+    -- W.battleground: the auras are secret there out of combat too.
+    local function aurasSecret() return W.inCombat or W.battleground == true end
+    env.C_Secrets = { GetPowerTypeSecrecy = function() return 1 end, ShouldAurasBeSecret = aurasSecret }
     -- The player's buffs: secret in combat.
     local function readableBuff(buff)
         if not buff or not W.inCombat then return buff end
@@ -291,6 +305,15 @@ function M.newWorld(opts)
         GetPlayerAuraBySpellID = function(spellID)
             for _, buff in ipairs(W.buffs) do
                 if buff.spellId == spellID then return readableBuff(buff) end
+            end
+        end,
+        -- Nothing for a secret aura, nor for a unit too far.
+        GetAuraDataBySpellName = function(unitName, spellName, filter)
+            assert(type(spellName) == "string" and filter == "HELPFUL", "GetAuraDataBySpellName: a buff's name")
+            local u = unit(unitName)
+            if aurasSecret() or not u or u.far then return end
+            for _, buff in ipairs(unitName == "player" and W.buffs or u.buffs or {}) do
+                if buff.name == spellName then return buff end
             end
         end,
         GetAuraDataByIndex = function(unitName, index, filter)
@@ -304,6 +327,11 @@ function M.newWorld(opts)
     env.C_SpellBook = { IsSpellKnown = known }
     env.C_Spell = {
         GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
+        -- nil when it can't tell: a spell not known, no such unit.
+        IsSpellInRange = function(id, name)
+            local u = unit(name)
+            if u and W.spells[id] and W.spells[id].known then return not u.outOfRange end
+        end,
         GetSpellTexture = function(id) return W.spells[id] and W.spells[id].texture end,
         -- By name: the player's own spells only. W.secretCastTimes: the game hides cast times.
         GetSpellInfo = function(nameOrID)
@@ -692,7 +720,8 @@ function M.newWorld(opts)
         for _, name in ipairs(self.passThrough or {}) do if name == mouseButton then return end end
         local registered = {}
         for _, kind in ipairs(self.clicks or {}) do registered[kind] = true end
-        local actionType = self.attributes[mouseButton == "RightButton" and "*type2" or "*type1"] or self.attributes.type
+        local number = mouseButton == "RightButton" and 2 or 1
+        local actionType = self.attributes["*type" .. number] or self.attributes.type
         local useOnKeyDown = self.attributes.useOnKeyDown
         if useOnKeyDown == nil then useOnKeyDown = W.cvars.ActionButtonUseKeyDown == "1" end
         for _, down in ipairs({ true, false }) do
@@ -700,7 +729,7 @@ function M.newWorld(opts)
             local acts = (registered[mouseButton .. suffix] or registered["Any" .. suffix])
                 and (self.template == "SecureUnitButtonTemplate" or down == useOnKeyDown)
             if acts and actionType == "spell" then
-                W.casts[#W.casts + 1] = { self.attributes.spell, self.attributes.unit }
+                W.casts[#W.casts + 1] = { self.attributes["*spell" .. number] or self.attributes.spell, self.attributes.unit }
             elseif acts and actionType == "target" then
                 W.targeted[#W.targeted + 1] = self.attributes.unit
             elseif acts and actionType == "togglemenu" then
@@ -728,6 +757,7 @@ function M.newWorld(opts)
         return frame
     end
     W.UIParent = newFrame("Frame", "UIParent")
+    W.UIParent:SetSize(1365, opts.screenHeight or 768)
     -- Blizzard's target frame: a secure unit button (TargetFrame), unless
     -- opts.noTargetFrame (replaced by another addon).
     if not opts.noTargetFrame then
@@ -790,35 +820,85 @@ function M.newWorld(opts)
             assert(AURA_FILTERS[component:gsub("^!", "")], "unknown aura filter " .. component)
         end
     end
-    function AuraContainer:AddAuraGroup(key, filterString, options)
-        assert(type(key) == "string" and key ~= "" and not self.groupsByKey[key], "AddAuraGroup: bad or used key")
-        checkFilter(filterString)
-        local group = { key = key, filter = filterString, options = options or {}, frames = {} }
+    -- The first batch comes with the group, the next ones once the auras need them, in combat too.
+    function W.createAuraBatch(container, group)
         for _ = 1, AURA_BATCH do
-            local button = newFrame("AuraButton", nil, self, "CustomAuraButtonTemplate")
+            local button = newFrame("AuraButton", nil, container, "CustomAuraButtonTemplate")
             button.shown, button.bound, button.boundOptions = false, {}, {} -- until an aura is assigned
             button.shownAnimations = {}
             W.call(group.options.initializeFrame, button)
             group.frames[#group.frames + 1] = button
         end
+    end
+    local LAYOUT_OPTIONS = { elementSpacing = "number", lineSpacing = "number", groupSpacing = "number",
+                             groupLineSpacing = "number", forceNewLine = "boolean" }
+    function AuraContainer:AddAuraGroup(key, filterString, options)
+        assert(type(key) == "string" and key ~= "" and not self.groupsByKey[key], "AddAuraGroup: bad or used key")
+        checkFilter(filterString)
+        local group = { key = key, filter = filterString, options = options or {}, frames = {} }
+        for option, value in pairs(group.options.layout or {}) do
+            assert(type(value) == LAYOUT_OPTIONS[option], "AddAuraGroup: bad layout option " .. option)
+        end
+        W.createAuraBatch(self, group)
         self.groups[#self.groups + 1] = group
         self.groupsByKey[key] = group
+    end
+    function AuraContainer:SetFlowLayoutMaximumLineSize(size)
+        assert(size == nil or type(size) == "number", "maximumLineSize must be a number or nil")
+        self.maximumLineSize = size
+    end
+    -- Where the game lays out each group's icons, "x,y" to the right and down
+    -- from the container's corner, for these numbers of auras: by group's key
+    -- (Blizzard's AnchorUtil.ApplyFlowLayout).
+    function W.auraPlaces(container, counts)
+        local maximum = container.maximumLineSize or math.huge
+        local places, x, y, lineHeight = {}, 0, 0, 0
+        local function newLine(gap) x, y, lineHeight = 0, y + lineHeight + (gap or 0), 0 end
+        for _, group in ipairs(container.groups) do
+            local layout, list = group.options.layout or {}, {}
+            local count = math.min(counts[group.key], group.options.maxFrameCount or math.huge)
+            local gap = layout.groupSpacing or 0
+            if x > 0 and count > 0 then -- after another group
+                if layout.forceNewLine or gap > 0 and x + gap > maximum then
+                    newLine(layout.groupLineSpacing)
+                else
+                    x = x + gap
+                end
+            end
+            for i = 1, count do
+                local width, height = group.frames[1]:GetSize()
+                if x > 0 and x + width > maximum then newLine(layout.lineSpacing) end
+                list[i] = ("%g,%g"):format(x, y)
+                x, lineHeight = x + width + (layout.elementSpacing or 0), math.max(lineHeight, height)
+            end
+            places[group.key] = table.concat(list, " ")
+        end
+        return places
+    end
+    local function checkCandidateFilters(filters)
+        assert(filters == nil or type(filters) == "table", "candidateFilters must be a table or nil")
+        for _, field in ipairs({ "includeSpellIDs", "includeDispelTypes" }) do
+            assert(not filters or filters[field] == nil or type(filters[field]) == "table", field .. " must be a table or nil")
+        end
     end
     -- One aura's icon, placed by the addon: built at once (initializeFrame).
     function AuraContainer:AddAuraSlot(key, filterString, options)
         assert(type(key) == "string" and key ~= "" and not self.slots[key], "AddAuraSlot: bad or used key")
         checkFilter(filterString)
         options = options or {}
-        local filters = options.candidateFilters
-        assert(filters == nil or type(filters) == "table", "candidateFilters must be a table or nil")
-        assert(filters == nil or filters.includeSpellIDs == nil or type(filters.includeSpellIDs) == "table",
-            "includeSpellIDs must be a table or nil")
+        checkCandidateFilters(options.candidateFilters)
         local button = newFrame("AuraButton", nil, self, "CustomAuraButtonTemplate")
         button.shown, button.bound, button.boundOptions = false, {}, {} -- until an aura is assigned
         button.shownAnimations = {}
         W.call(options.initializeFrame, button)
         self.slots[key] = { key = key, filter = filterString, options = options, frame = button }
         return button
+    end
+    function AuraContainer:SetAuraSlotCandidateFilters(key, filters)
+        local slot = assert(self.slots[key], "SetAuraSlotCandidateFilters: unknown slot")
+        checkCandidateFilters(filters)
+        slot.options.candidateFilters = filters
+        self:UpdateAllAuras()
     end
     -- Like the game: a known group, a valid filter, and a refresh if it changed.
     function AuraContainer:SetAuraGroupFilterString(key, filterString)
@@ -873,6 +953,24 @@ function M.newWorld(opts)
         frame.unitWatch = nil
     end
 
+    -- Its state driver (SecureStateDriver.lua), for the visibility in a group
+    -- only: the game shows and hides the frame itself, in combat too.
+    local function refreshStateDrivers()
+        for _, frame in ipairs(W.frames) do
+            if frame.stateDriver then frame.shown = next(W.party) ~= nil end
+        end
+    end
+    env.RegisterStateDriver = function(frame, state, values)
+        if W.inCombat then W.blocked[#W.blocked + 1] = "RegisterStateDriver"; return end
+        assert(state == "visibility" and values == "[group] show; hide", "a state driver the mock doesn't know")
+        frame.stateDriver = true
+        refreshStateDrivers()
+    end
+    env.UnregisterStateDriver = function(frame)
+        if W.inCombat then W.blocked[#W.blocked + 1] = "UnregisterStateDriver"; return end
+        frame.stateDriver = nil
+    end
+
     function W.fire(event, ...)
         assert(KNOWN_EVENTS[event], "unknown event " .. event)
         local unitName = ...
@@ -887,7 +985,8 @@ function M.newWorld(opts)
             if wanted then W.call(frame.scripts.OnEvent, frame, event, ...) end
         end
         W.firing = outer
-        refreshUnitWatch() -- the game checks units on its own
+        refreshUnitWatch() -- the game checks units and the group on its own
+        refreshStateDrivers()
     end
     -- Callbacks of Blizzard's EventRegistry ("EditMode.Enter"...).
     env.EventRegistry = {
@@ -937,8 +1036,26 @@ function M.newWorld(opts)
             table.insert(category.initializers, initializer)
             return initializer
         end,
+        CreateControlTextContainer = function()
+            local container = { data = {} }
+            function container:Add(value, label)
+                assert(type(label) == "string", "a choice without a label")
+                table.insert(self.data, { value = value, label = label })
+            end
+            function container:GetData() return self.data end
+            return container
+        end,
+        CreateDropdown = function(category, setting, options, tooltip)
+            assert(type(options) == "function", "a dropdown's choices are a function")
+            local initializer = { kind = "dropdown", setting = setting, options = options, tooltip = tooltip }
+            function initializer:SetParentInitializer(parent, modifier) self.parent, self.modifier = parent, modifier end
+            setting.initializer = initializer
+            table.insert(category.initializers, initializer)
+            return initializer
+        end,
         CreateCheckbox = function(category, setting, tooltip)
             local initializer = { kind = "checkbox", setting = setting, tooltip = tooltip }
+            function initializer:SetParentInitializer(parent, modifier) self.parent, self.modifier = parent, modifier end
             setting.initializer = initializer
             table.insert(category.initializers, initializer)
             return initializer
@@ -1012,6 +1129,11 @@ function M.newWorld(opts)
     function W.setTargetOfTarget(other)
         W.target.target = other
         W.fire("UNIT_TARGET", "target")
+    end
+    -- The other members of the group (none: out of it).
+    function W.setParty(...)
+        W.party = { ... }
+        W.fire("GROUP_ROSTER_UPDATE")
     end
     -- A raid target marker set on a unit, 1 (star) to 8 (skull), or taken away (nil).
     function W.setMarker(name, index)

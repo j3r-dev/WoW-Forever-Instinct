@@ -2,13 +2,13 @@
 -- resource display: flat bars with a thin black border, the percentage on the
 -- left, the value on the right, in Liberation Sans Bold (Fonts/) with a thin
 -- shadow.
--- Above them by default, while there is a target: its health, colored by its
--- reaction, on a wider bar (the options' width), with its level,
--- colored by difficulty, and its name just above it on the left, and its
--- portrait on the left to tell what it is, in Blizzard's dragon for an elite,
--- a boss or a rare, with its raid target marker (skull, cross...) left of it.
--- Under the mouse, while it isn't full, its value gives way
--- to its health out of its total ("1500/3000"). Right of it, on the line of
+-- At the bottom of the screen's first quarter by default, while there is a
+-- target: its health, colored by its reaction, on a wider bar (the options'
+-- width), with its level, colored by difficulty, and its name just above it on
+-- the left, and its portrait on the left to tell what it is, in Blizzard's
+-- dragon for an elite, a boss or a rare, with its raid target marker (skull,
+-- cross...) left of it. Under the mouse, while it isn't full, its value gives
+-- way to its health out of its total ("1500/3000"). Right of it, on the line of
 -- its name: its target's portrait and name, which a click targets. A right
 -- click on the target's bar opens the game's menu for it.
 -- Under 30% health (the options' threshold), a red outline lines the health
@@ -68,6 +68,8 @@ local COMBO_FULL_COLOR = { r = 1, g = 0.82, b = 0 } -- the gold of the game's pr
 local OUTLINE_SIZE = 2 -- a colored outline's edges, around a bar
 local OUTLINE_GAP = 1 -- between an outline and its bar: the bar's own black border
 local LOW_HEALTH_COLOR = { r = 1, g = 0.1, b = 0.1 }
+local BLINK_ALPHA = 0.3 -- an icon that blinks goes down to this opacity
+local BLINK_DURATION = 0.5 -- seconds, each way
 local HIGHLIGHT_COLOR = { r = 0.25, g = 0.6, b = 1, a = 0.35 } -- over the bars while they can be moved
 -- The target's bar by its reaction to the player (1 hated to 8 exalted), muted
 -- like the classic target frame's colors: the white text reads on them.
@@ -144,6 +146,18 @@ local function addIcon(region)
     icon:SetAllPoints()
     cropIcon(icon)
     return icon
+end
+
+-- Makes the picture (a frame of an aura container's icon) blink while its aura
+-- is up: the game plays it.
+local function addBlink(auraButton, picture)
+    local blink = picture:CreateAnimationGroup()
+    blink:SetLooping("BOUNCE")
+    local fade = blink:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(BLINK_ALPHA)
+    fade:SetDuration(BLINK_DURATION)
+    auraButton:AddAuraShownAnimation(blink)
 end
 
 -- Four edges of the given color along the outline frame's sides, inside it:
@@ -297,7 +311,7 @@ local function createTargetOfTargetButton(place)
     return button
 end
 
--- A frame at its saved place (ns.db.position or ns.db.targetPosition).
+-- A frame at its saved place (ns.db.position, ns.db.targetPosition...).
 local function moveTo(moved, position)
     moved:ClearAllPoints()
     moved:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
@@ -372,16 +386,18 @@ local function createComboPoints()
     return row
 end
 
--- Dragged with the left button while unlocked, its place saved in ns.db[key].
--- Out of combat only, for both: the spell buttons hang on the player's bars.
-local function makeMovable(moved, key)
+-- Dragged with the left button while unlocked, from its handle (default:
+-- itself), its place saved in ns.db[key]. Out of combat only, for all: the spell
+-- buttons hang on the player's bars.
+local function makeMovable(moved, key, handle)
+    handle = handle or moved
     moved:SetClampedToScreen(true)
     moved:SetMovable(true)
-    moved:RegisterForDrag("LeftButton")
-    moved:SetScript("OnDragStart", function()
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", function()
         if not InCombatLockdown() then moved:StartMoving() end
     end)
-    moved:SetScript("OnDragStop", function()
+    handle:SetScript("OnDragStop", function()
         moved:StopMovingOrSizing()
         local point, _, relativePoint, x, y = moved:GetPoint()
         ns.db[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
@@ -759,23 +775,34 @@ end
 -- default, for what is shown next to them. Returns its four edges.
 -- bars.addIcon(frame): a game's icon filling the frame, in that border. Returns
 -- its texture; bars.cropIcon(texture): cuts off the game's own border of one.
+-- bars.addBlink(auraButton, picture): a part of an aura container's icon blinks
+-- while its aura is up.
 -- bars.setFont(fontString, size): the bars' font, with its shadow.
 -- bars.addOutline(frame, color): a colored outline along the frame's sides,
 -- which reaches bars.OUTLINE_WIDTH out of the bar it outlines.
+-- bars.PADDING: the space between two bars.
 -- bars.allShown(): whether every bar shows, whatever its value: not hidden at
 -- rest. Always true in combat.
 -- bars.isUnlocked(): whether the bars can be dragged.
 -- bars.onVisibilityChanged: called when either of them may have changed.
+-- bars.onUnlockedChanged: called when the bars are unlocked or locked.
+-- bars.makeMovable(frame, key, handle), bars.moveTo(frame, position),
+-- bars.createVeil(frame): for another block that moves with them unlocked.
 -- bars.fadeWithRow(frame, side): the frame, shown on a row of bars.frame
 -- ("TOP": health; "BOTTOM": the row under it), hides at rest with it. Not
 -- secure: in combat too.
 bars.addBorder = addBorder
 bars.addIcon = addIcon
 bars.cropIcon = cropIcon
+bars.addBlink = addBlink
 bars.setFont = setFont
 bars.addOutline = addOutline
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
+bars.PADDING = PADDING
 bars.allShown = allShown
+bars.makeMovable = makeMovable
+bars.moveTo = moveTo
+bars.createVeil = createVeil
 function bars.isUnlocked() return unlocked end
 function bars.fadeWithRow(follower, side) rowFollowers[follower] = side end -- shown at login
 
@@ -798,6 +825,7 @@ function bars.setUnlocked(value)
     updateOpacity()
     updateTarget()
     updateVisibility()
+    if bars.onUnlockedChanged then bars.onUnlockedChanged() end -- PartyCures.lua
 end
 
 -- The options changed: new sizes, texts, threshold, opacity or hiding. A new

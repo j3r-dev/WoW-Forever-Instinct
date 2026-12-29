@@ -1,10 +1,10 @@
--- The target's debuffs and buffs, in a row right of its bar (Bars.lua):
--- debuffs first, yours before the others' (or yours only, in the options), then
--- buffs, 8 of each at most. Each icon shows the stacks, and the time left under
--- it, yellow in its last 10 seconds, red in its last 5. A debuff's border takes
--- the color the game gives its dispel type (magic, curse, disease, poison,
--- bleed), like Blizzard's target frame. The mouse over an icon shows its
--- tooltip.
+-- The target's debuffs and buffs, in a grid right of its bar (Bars.lua) and
+-- downwards, 7 icons in a line at most: debuffs first, yours before the others'
+-- (or yours only, in the options), on 3 lines at most, then buffs on lines of
+-- their own, 2 at most. Each icon shows the stacks, and the time left under it,
+-- yellow in its last 10 seconds, red in its last 5. A debuff's border takes the
+-- color the game gives its dispel type (magic, curse, disease, poison, bleed),
+-- like Blizzard's target frame. The mouse over an icon shows its tooltip.
 --
 -- Auras are secret in combat: the addon can't read them. Blizzard's aura
 -- container (CustomAuraContainerTemplate, made for addons) reads them itself:
@@ -13,11 +13,14 @@
 -- So the icons follow the target's bar through the container's scale.
 local _, ns = ...
 
-local MAX_AURAS = 8 -- of each kind
-local ICON_SIZE = 24 -- before scaling: the default height of the target's bar
+local COLUMNS = 7
+local DEBUFF_LINES = 3 -- at most
+local BUFF_LINES = 2 -- at most
+local ICON_SIZE = 24 -- before scaling: as high as the target's bar over 18 px bars
 local ICON_GAP = 8 -- from the target's bar
 local ICON_SPACING = 4 -- 2 px between the borders, outside each icon
-local GROUP_SPACING = 8 -- between the debuffs and the buffs: wider
+local LINE_SPACING = 15 -- room for the time left under each icon
+local GROUP_SPACING = 20 -- between the debuffs' lines and the buffs': wider
 local COUNT_SIZE = 11 -- stacks' text, before scaling
 local DURATION_SIZE = 10 -- time left's text, before scaling: "57 m" fits the icon's width
 -- The time left's color, by the seconds left: the game reads the color for
@@ -73,7 +76,7 @@ local function setUpIcon(button)
     })
 end
 
--- As high as the target's bar, ICON_GAP away from it. The offset is in the
+-- Icons as high as the target's bar, ICON_GAP away from it. The offset is in the
 -- container's scale.
 local function fitTo(bar)
     local scale = bar:GetHeight() / ICON_SIZE
@@ -94,15 +97,17 @@ function targetAuras.init()
     local bar = ns.bars.target
     container = CreateFrame("AuraContainer", "InstinctTargetAuras", bar, "CustomAuraContainerTemplate")
     container:SetUnit("target")
+    container:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
     container:AddAuraGroup("debuffs", debuffFilter(), {
-        maxFrameCount = MAX_AURAS,
+        maxFrameCount = DEBUFF_LINES * COLUMNS,
         initializeFrame = setUpIcon,
-        layout = { elementSpacing = ICON_SPACING },
+        layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
     })
     container:AddAuraGroup("buffs", "HELPFUL", {
-        maxFrameCount = MAX_AURAS,
+        maxFrameCount = BUFF_LINES * COLUMNS,
         initializeFrame = setUpIcon,
-        layout = { elementSpacing = ICON_SPACING, groupSpacing = GROUP_SPACING },
+        layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
+                   forceNewLine = true, groupLineSpacing = GROUP_SPACING },
     })
     fitTo(bar)
     bar:HookScript("OnSizeChanged", fitTo) -- options

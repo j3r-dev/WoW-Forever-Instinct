@@ -8,9 +8,11 @@
 --
 -- In combat, the game hides auras from addons, but not cast times, like
 -- Clearcasting's costs: a charge is up while Starfire is quicker than usual.
--- It is measured against Wrath, as Nature's Grace ("Grâce de la nature")
--- shortens the next spell, Wrath as well as Starfire: their gap doesn't change.
--- The usual gap is the one seen out of combat, once the charges have run out.
+-- It is measured against Wrath, as haste (Nature's Grace, "Grâce de la nature":
+-- 10%) and slowed casts change both by the same percentage: their ratio stays.
+-- The usual ratio is the one that stays the same out of combat for longer than
+-- the charges last: being out of combat isn't enough, as the Wrath that opens a
+-- fight gives its charges just before it. Until then, the highest one seen.
 --
 -- The charges and their time left show on the icon: Blizzard's aura container
 -- (CustomAuraContainerTemplate, as for the target's auras) reads the buff
@@ -23,20 +25,20 @@ local STARFIRE = 2912
 local WRATH = 5176
 local ECLIPSE_BUFF = 408255 -- the charges, per the Warcraft Wiki (its Forever section)
 local DURATION = 15 -- seconds, the charges' duration
-local SETTLED = DURATION + 1 -- out of combat for this long: no charge left
+local STEADY = DURATION + 1 -- a ratio unchanged out of combat for this long: no charge up
 local MARGIN = 100 -- ms: a charge takes 170 ms off at least (rank 1)
 local POWER_COLOR = { r = 0.7, g = 0.45, b = 1 } -- violet mana while a charge is up
 local DEFAULT_ICON = "Interface\\Icons\\Spell_Arcane_StarFire" -- Starfire's icon
 local SOUND = "ALARM_CLOCK_WARNING_2"
-local ICON_SIZE = 44 -- the icon's default size (Procs.lua): as high as two 18 px bars and the 8 px between them
+local ICON_SIZE = 44 -- the icon's size for the charges' scale 1: two 18 px bars and the 8 px between them
 local COUNT_SIZE = 16 -- the charges' number, at that size
 
 local eclipse = {}
 ns.eclipse = eclipse
 
 local icon -- built by init()
-local usualGap -- Starfire's cast time minus Wrath's without a charge (ms), nil until seen
-local outOfCombatSince -- GetTime() when combat ended, nil in combat
+local usualRatio -- Starfire's cast time over Wrath's without a charge, nil until seen
+local lastRatio, steadySince -- the ratio last seen, and GetTime() since when it is the same out of combat
 local lastTimes -- for /inst diag: the cast times are logged when they change
 local testUntil = 0 -- GetTime() at which a /inst test ends
 local active = false -- a charge is up
@@ -58,16 +60,16 @@ local function update()
         lastTimes = times
     end
 
-    local gap = starfire and wrath and starfire - wrath
-    if InCombatLockdown() then
-        outOfCombatSince = nil
-    elseif not outOfCombatSince then
-        outOfCombatSince = GetTime()
+    local ratio = starfire and wrath and wrath > 0 and starfire / wrath or nil
+    if InCombatLockdown() or ratio ~= lastRatio or not steadySince then
+        lastRatio, steadySince = ratio, GetTime()
     end
-    local settled = outOfCombatSince and GetTime() - outOfCombatSince >= SETTLED
-    if gap and (settled or not usualGap) then usualGap = gap end -- talents, ranks, curses change it
+    if ratio then
+        local steady = GetTime() - steadySince >= STEADY
+        usualRatio = steady and ratio or math.max(usualRatio or ratio, ratio) -- talents, ranks change it
+    end
 
-    local charged = gap ~= nil and gap < usualGap - MARGIN
+    local charged = ratio ~= nil and starfire < usualRatio * wrath - MARGIN
     local now = ns.db.eclipse and (charged or GetTime() < testUntil)
     if now and not active then
         ns.log(charged and "Eclipse" or "Eclipse test")
@@ -141,12 +143,13 @@ function eclipse.test()
     update()
 end
 
--- Prints the cast times now and the usual gap between them.
+-- Prints the cast times now, and Starfire's without a charge.
 function eclipse.diagnose()
     local starfire, wrath = castTime(STARFIRE), castTime(WRATH)
     local function ms(value) return value and value .. " ms" or "not known" end
-    ns.print(("Eclipse: Starfire (%d) %s, Wrath (%d) %s, usual gap %s, Starfire quicker: %s, alert: %s"):format(
-        STARFIRE, ms(starfire), WRATH, ms(wrath), usualGap and usualGap .. " ms" or "not measured yet",
+    local usual = usualRatio and wrath and math.floor(usualRatio * wrath + 0.5)
+    ns.print(("Eclipse: Starfire (%d) %s, Wrath (%d) %s, Starfire without a charge %s, quicker: %s, alert: %s"):format(
+        STARFIRE, ms(starfire), WRATH, ms(wrath), ms(usual),
         active and "yes" or "no", ns.db.eclipse and "on" or "OFF in the options"))
     diagnoseBuff()
 end

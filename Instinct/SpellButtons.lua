@@ -46,8 +46,6 @@ local SPELLS = {
 local TIME_LEFT_GAP = 4 -- between the spell's icon and its time left
 local BUTTON_LEVEL = 20 -- above the bars: the button's light over their texts
 local ACTIVE_LEVEL = 15 -- the active spell's icon: over the bars' texts, under the button's light and icon
-local BLINK_ALPHA = 0.3 -- the active spell's icon blinks down to this opacity
-local BLINK_DURATION = 0.5 -- seconds, each way
 
 local spellButtons = {}
 ns.spellButtons = spellButtons
@@ -202,13 +200,7 @@ local function createActiveIcon(spell)
             ns.bars.setFont(timeLeft, ns.db.fontSize)
             button:SetDurationText(timeLeft)
             spell.activeTimeLeft = timeLeft
-            local blink = picture:CreateAnimationGroup()
-            blink:SetLooping("BOUNCE")
-            local fade = blink:CreateAnimation("Alpha")
-            fade:SetFromAlpha(1)
-            fade:SetToAlpha(BLINK_ALPHA)
-            fade:SetDuration(BLINK_DURATION)
-            button:AddAuraShownAnimation(blink)
+            ns.bars.addBlink(button, picture)
         end,
     })
 end
