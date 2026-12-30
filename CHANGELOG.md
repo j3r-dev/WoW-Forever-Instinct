@@ -11,6 +11,7 @@ Changes of each version of Instinct, newest first. Each section is also the chan
 - New default sizes: the bars are 20 px high (it was 18), their text is of size 14 (13), and the target's bar is 150% of your bars' width (130%), up to **200%** in the settings (150%). Your own settings don't change.
 - The **Defaults** button of the settings also puts your bars back in their default places.
 - Druids: the **Eclipse** alert no longer misses charges during a whole fight after opening it with Wrath, after a `/reload` with charges up, or while something slows your casts. It no longer shows without a charge after a critical strike with Nature's Grace.
+- No more Lua error, nor false alert, while the game hasn't loaded your character yet (around a loading screen).
 
 Restart the game after updating: it only sees the addon's new file when it starts.
 

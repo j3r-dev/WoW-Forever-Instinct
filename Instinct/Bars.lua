@@ -595,6 +595,14 @@ local function updateTarget()
     updatePortrait()
 end
 
+-- The player's power, as UnitPowerType gives it: its type, its token, its color.
+-- The last one while the player isn't loaded: the game gives nothing then.
+local lastPower = { Enum.PowerType.Mana, "MANA" }
+local function playerPower()
+    if ns.isPlayerLoaded() then lastPower = { UnitPowerType("player") } end
+    return unpack(lastPower)
+end
+
 local function setPowerValues(bar, powerType, showPercent)
     local value = UnitPower("player", powerType)
     bar:SetMinMaxValues(0, UnitPowerMax("player", powerType))
@@ -618,7 +626,7 @@ local function updateComboPoints()
 end
 
 local function updatePower()
-    local powerType, powerToken = UnitPowerType("player")
+    local powerType, powerToken = playerPower()
     setPowerValues(power, powerType, powerToken == "MANA") -- like Blizzard's: a percentage for mana only
     if mana:IsShown() then setPowerValues(mana, Enum.PowerType.Mana, true) end
     if powerToken == "ENERGY" then updateComboPoints() end
@@ -628,7 +636,7 @@ end
 -- mana-only one's only while it shows mana; in cat and bear forms, the mana
 -- bar the mana-only ones'.
 local function updatePowerColor()
-    local powerType, powerToken, altR, altG, altB = UnitPowerType("player")
+    local powerType, powerToken, altR, altG, altB = playerPower()
     local isMana = powerToken == "MANA"
     local powerOverride, manaOverride
     for _, override in ipairs(powerColorOverrides) do
@@ -651,7 +659,7 @@ end
 -- the power bar goes below it. Each bar is cleared before being anchored: never
 -- a loop between them.
 local function updateLayout()
-    local _, powerToken = UnitPowerType("player")
+    local _, powerToken = playerPower()
     local showMana = ns.isDruid and powerToken ~= "MANA"
     local second, third = power, mana
     if showMana then second, third = mana, power end
@@ -669,7 +677,7 @@ end
 -- mana, and takes its opacity. Unlocked, all are opaque, to be seen and moved.
 local function updateOpacity()
     local db = ns.db
-    local _, powerToken = UnitPowerType("player")
+    local _, powerToken = playerPower()
     local powerOpacity = ns.isDruid and powerToken == "MANA" and db.manaOpacity or db.powerOpacity
     for bar, opacity in pairs({ [health] = db.healthOpacity, [power] = powerOpacity, [mana] = db.manaOpacity,
                                 [target] = db.targetOpacity }) do
@@ -691,7 +699,7 @@ local function updateVisibility()
     if bars.onVisibilityChanged then bars.onVisibilityChanged() end -- SpellButtons.lua
     local healthAlpha, powerAlpha, manaAlpha = 1, 1, 1
     if not allShown() then
-        local powerType, powerToken = UnitPowerType("player")
+        local powerType, powerToken = playerPower()
         healthAlpha = UnitHealthPercent("player", false, HIDE_WHEN_FULL)
         powerAlpha = UnitPowerPercent("player", powerType, false,
             powerToken == "RAGE" and HIDE_WHEN_EMPTY or HIDE_WHEN_FULL)

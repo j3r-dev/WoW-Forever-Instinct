@@ -1599,6 +1599,46 @@ local function testEclipseCalibration()
     check(not alert.shown, "Eclipse, slowed casts: no charge after them")
 end
 testEclipseCalibration()
+-- For a moment around a loading screen, the player isn't loaded: the game gives
+-- no power type (seen in game), and costs and cast times can be wrong.
+local function testLoadingScreen()
+    local LO = M.newWorld()
+    LO.spells[2912].castTime, LO.spells[5176].castTime = 3000, 1500 -- with a talent
+    LO.login()
+    LO.shift(3)
+    LO.advance(20)
+    local lb = LO.bars()
+    LO.loading = true
+    LO.spells[2912].castTime, LO.spells[5176].castTime = 3500, 2000 -- without it: a lower ratio, as with a charge
+    LO.spells[5185].cost = 0
+    LO.advance(0.5)
+    check(not LO.env.InstinctEclipse.shown, "loading screen: no false Eclipse")
+    check(not LO.env.InstinctClearcasting.shown, "loading screen: no false Clearcasting")
+    LO.fire("UNIT_DISPLAYPOWER", "player")
+    LO.fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+    LO.advance(31)
+    check(lb.mana.shown and lb.combo.shown, "loading screen: the bars keep the last form")
+    rgb(lb.power.color, 0.8, 0.65, 0, "loading screen: energy keeps its color")
+    LO.loading = nil
+    LO.spells[2912].castTime, LO.spells[5176].castTime, LO.spells[5185].cost = 3000, 1500, 50
+    LO.shift(0)
+    LO.advance(1)
+    check(not lb.mana.shown, "after a loading screen: the form followed again")
+    LO.spells[2912].castTime = 2500
+    LO.advance(0.1)
+    check(LO.env.InstinctEclipse.shown, "after a loading screen: Eclipse seen again")
+    clean(LO, "loading screen")
+    -- Logged in with the player not loaded yet: the bars follow once it is.
+    local LI = M.newWorld()
+    LI.loading = true
+    LI.login()
+    LI.advance(1)
+    LI.loading = nil
+    LI.shift(3)
+    check(LI.bars().mana.shown and LI.bars().combo.shown, "login while loading: the form followed after it")
+    clean(LI, "login while loading")
+end
+testLoadingScreen()
 -- Cast times the addon can't read, or a spell not known: no proc.
 local EU = M.newWorld()
 EU.login()

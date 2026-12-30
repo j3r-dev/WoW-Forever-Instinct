@@ -53,6 +53,7 @@ local function castTime(spellID)
 end
 
 local function update()
+    if not ns.isPlayerLoaded() then return end
     local starfire, wrath = castTime(STARFIRE), castTime(WRATH)
     local times = ("Starfire %s ms, Wrath %s ms"):format(tostring(starfire), tostring(wrath))
     if times ~= lastTimes then

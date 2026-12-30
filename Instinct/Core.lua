@@ -96,6 +96,12 @@ function ns.isKnown(spellID)
     return ns.read(C_SpellBook.IsSpellKnown, spellID)
 end
 
+-- Not for a moment, probably around a loading screen: the game gives no power
+-- type then (seen in game), and the spells' costs and cast times can be wrong.
+function ns.isPlayerLoaded()
+    return UnitPowerType("player") ~= nil
+end
+
 -- The ## Version of Instinct.toc: tells which version is loaded in game.
 function ns.addonVersion()
     return ns.read(C_AddOns.GetAddOnMetadata, ADDON_NAME, "Version") or "?"

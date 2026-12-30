@@ -273,6 +273,7 @@ function M.newWorld(opts)
     end
     env.UnitPowerType = function(name)
         assert(name == "player")
+        if W.loading then return end -- W.loading: the player isn't loaded, the game returns nothing
         return W.player.powerType, POWER_TOKENS[W.player.powerType]
     end
     env.UnitPower = function(name, powerType)

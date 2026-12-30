@@ -48,6 +48,7 @@ local function probeCost()
 end
 
 local function update()
+    if not ns.isPlayerLoaded() then return end
     local cost = probeCost()
     if cost ~= lastCost then
         ns.log(("%s cost: %s"):format(tostring(read(C_Spell.GetSpellName, probe)), tostring(cost)))
