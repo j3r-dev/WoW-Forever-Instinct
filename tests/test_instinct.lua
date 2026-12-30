@@ -881,8 +881,8 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
-    .. "Druid, sound, clearcasting, eclipse, innervateMana, partyCures, "
-    .. "poisonSpell, curesWidth, curesHeight, raidCures, raidColumns, missingMark", "options: their order")
+    .. "Group and raid, groupFrames, memberWidth, memberHeight, raidWidth, raidLines, partyCures, poisonSpell, missingMark, "
+    .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
 eq(O.settings.idleDelay.name, "Delay after combat", "options: delay's name")
@@ -902,6 +902,7 @@ eq(range("idleDelay"), "5-120/5", "options: delay range")
 eq(range("lowHealth"), "10-50/5", "options: low health range")
 eq(range("targetWidth"), "100-200/5", "options: target's width range")
 eq(range("innervateMana"), "5-50/5", "options: Innervate's border range")
+eq(range("memberWidth") .. " " .. range("memberHeight") .. " " .. range("raidWidth"), "120-300/10 40-52/2 60-160/5", "options: the group's ranges")
 for key, name in pairs({ healthOpacity = "Health bar", manaOpacity = "Mana bar", powerOpacity = "Energy or rage bar",
                          targetOpacity = "Target's bar" }) do
     eq(O.settings[key].name, name, "options: " .. key .. "'s name")
@@ -916,7 +917,8 @@ eq(shown("lowHealth", 30) .. " " .. shown("targetWidth", 130) .. " " .. shown("i
 eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, its buffs and debuffs, and its target.",
     "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
-                            healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15, partyCures = true, poisonSpell = 2893 }) do
+                            healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
+                            groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, missingMark = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -1076,17 +1078,17 @@ local function testDefaultsButton()
     local function places()
         local db = DB.env.InstinctDB
         return ("%s %g, %s %g, %s %g"):format(db.position.point, db.position.y, db.targetPosition.point, db.targetPosition.y,
-            db.curesPosition.point, db.curesPosition.y)
+            db.groupPosition.point, db.groupPosition.y)
     end
     local defaults = places()
     local function moveAll()
         DB.slash("/inst unlock")
         DB.drag(bars.frame, "TOPLEFT", 10, -10)
         DB.drag(bars.target, "TOPLEFT", 20, -20)
-        DB.drag(DB.env.InstinctPartyCures.veil, "TOPLEFT", 30, -30)
+        DB.drag(DB.env.InstinctGroup.veil, "TOPLEFT", 30, -30)
         DB.slash("/inst lock")
     end
-    local moved = "TOPLEFT -10, TOPLEFT -20, TOPLEFT -30"
+    local moved = "TOPLEFT -10, TOPLEFT -20, TOPLEFT 738"
     moveAll()
     eq(places(), moved, "Defaults: moved before")
     DB.trigger("Settings.CategoryDefaulted", { name = "another page" })
@@ -2478,79 +2480,468 @@ eq(GF.settings.battleShout and GF.settings.battleShout.name, "Icône du Cri de g
 eq(W.env.InstinctBattleShout, nil, "druid: no Battle Shout icon")
 eq(W.settings.battleShout, nil, "druid: no Battle Shout option")
 
--- 16. The party's poisons and curses (druids) ---------------------------------------------------------
--- A row of cells under the bars, one per member: a click cures.
-local function testPartyCures() -- its own function: Lua allows 200 local variables in one
-local PC = M.newWorld()
-PC.login()
-local pcRow = PC.env.InstinctPartyCures or NO_BUTTON
-local function cure(world, name) return world.env["InstinctCure_" .. name] or NO_BUTTON end
+-- 16. The group's cells, in place of Blizzard's frames (every class) ----------------------------------
+local function testGroup() -- its own function: Lua allows 200 local variables in one
 local MEMBERS = { "player", "party1", "party2", "party3", "party4" }
-local function shownCures(world)
+local function memberCell(world, name) return world.env["InstinctGroup_" .. name] or NO_BUTTON end
+local function shownCells(world)
     local list = {}
-    for _, name in ipairs(MEMBERS) do if cure(world, name):IsVisible() then list[#list + 1] = name end end
+    for _, name in ipairs(MEMBERS) do if memberCell(world, name):IsVisible() then list[#list + 1] = name end end
     return table.concat(list, " ")
 end
-eq(shownCures(PC), "", "cures: nothing alone")
-PC.setParty({ name = "Bob" }, { name = "Lea" })
-eq(shownCures(PC), "player party1 party2", "cures: in a group, the player and each member")
-local function curesPlace(world, point)
-    return anchor(world.env.InstinctPartyCures, point, { [world.UIParent] = "UIParent" })
+local function groupPlace(world, point)
+    return anchor(world.env.InstinctGroup, point, { [world.UIParent] = "UIParent" })
 end
-eq(curesPlace(PC, "TOP"), "TOP UIParent CENTER 0 -188",
-    "cures: first under the bars (-98 - 48), clear of their third row (8 + 20), and 14 px")
-eq(size(pcRow), "260x28", "cures: their size")
-check(pcRow.clamped, "cures: kept on the screen")
-check(pcRow.parent == PC.UIParent, "cures: not a child of the bars")
+local function testGroupCells()
+local GC = M.newWorld({ class = "WARRIOR" })
+GC.login()
+eq(shownCells(GC) .. " " .. memberCell(GC, "player").nameText.text, "player |cffffd10040|r Me", "group: the player's cell, alone too, with the level")
+GC.enterCombat()
+eq(shownCells(GC), "player", "group: alone, in combat")
+GC.leaveCombat()
+local bob = { name = "Bob", class = "MAGE", health = 300, healthMax = 400, power = { [0] = 50 }, powerMax = { [0] = 200 } }
+local lea = { name = "Lea", class = "DRUID", health = 500, healthMax = 500, powerType = 3, power = { [3] = 80 }, powerMax = { [3] = 100 } }
+GC.setParty(bob, lea)
+eq(shownCells(GC), "player party1 party2", "group: the player and each member, for a warrior too")
+local block = GC.env.InstinctGroup
+eq(groupPlace(GC, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -147", "group: on the left of the screen, as Blizzard's")
+eq(size(block), "200x234", "group: five cells high")
+check(block.clamped and block.parent == GC.UIParent, "group: kept on the screen")
 for i, name in ipairs(MEMBERS) do
-    local button, msg = cure(PC, name), "cures, " .. name
-    local cell = button.cell or NO_BUTTON
-    eq(tostring(button.template) .. " " .. tostring(button.attributes.unit), "SecureActionButtonTemplate " .. name,
-        msg .. ": a secure button on this member")
-    near(button.width, (260 - 16) / 5, msg .. ": a fifth of the row, 4 px apart")
-    eq(button.height, 28, msg .. ": as high as the row")
-    near((button:anchor("LEFT") or {})[4], (i - 1) * ((260 - 16) / 5 + 4), msg .. ": its place, from left to right")
-    eq(table.concat(button.clicks or {}, " "), "LeftButtonDown LeftButtonUp RightButtonDown RightButtonUp",
-        msg .. ": left and right clicks, press and release")
+    local button, msg = memberCell(GC, name), "group, " .. name
+    eq(tostring(button.template) .. " " .. tostring(button.attributes.unit), "SecureUnitButtonTemplate " .. name,
+        msg .. ": a secure unit button")
+    eq(size(button) .. " " .. anchor(button, "TOPLEFT", { [block] = "block" }), ("200x42 TOPLEFT block TOPLEFT 0 %g"):format(-(i - 1) * 48),
+        msg .. ": its size, and its place from top to bottom")
+    eq(table.concat(button.clicks or {}, " "), "LeftButtonUp RightButtonUp", msg .. ": left and right clicks")
     eq(table.concat(button.passThrough or {}, " "), "MiddleButton Button4 Button5", msg .. ": the other clicks go to the world")
-    eq(table.concat((texture(button, "HIGHLIGHT") or {}).color or {}, " "), "1 1 1 0.25", msg .. ": lit under the mouse")
-    check(cell.parent == button and not PC.isProtected(cell), msg .. ": its cell hides with it, but changes in combat")
-    local background = cell.regions[5] or {}
-    eq(table.concat(background.color or {}, " "), "0.1 0.1 0.1 0.6", msg .. ": dark and discreet at rest")
-    eq(shownEdges({ unpack(cell.regions, 1, 4) }), 4, msg .. ": in a thin black border")
-    -- The debuff, shown by Blizzard's aura container.
-    local container = button.container or { slots = {}, points = {} }
-    eq(tostring(container.unit) .. " " .. tostring(container.template), name .. " CustomAuraContainerTemplate",
-        msg .. ": Blizzard's aura container reads this member's auras")
-    check(container.parent == cell and cell.level < container.level, msg .. ": over its cell")
-    local debuffSlot = container.slots.debuff or { options = {}, frame = { bound = {}, points = {}, shownAnimations = {}, children = {} } }
-    eq(debuffSlot.filter, "HARMFUL", msg .. ": a debuff")
-    local types = (debuffSlot.options.candidateFilters or {}).includeDispelTypes or {}
-    check(types.Poison and types.Curse and not types.Magic and not types.Disease, msg .. ": poisons and curses only")
-    local debuff = debuffSlot.frame
-    check((debuff.points[1] or {})[1] == "ALL" and (debuff.points[1] or {})[2] == cell, msg .. ": the debuff fills the cell")
-    local color, picture = debuff.bound.dispel or {}, debuff.bound.icon or { parent = { points = {} } }
-    check(color.layer == "BACKGROUND" and (color.points[1] or {})[1] == "ALL" and table.concat(color.color, " ") == "1 1 1 1"
-        and debuff.boundOptions.dispel.style == PC.env.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
-        msg .. ": the whole cell in the color of its type, the game's")
-    check((picture.parent.points[1] or {})[2] == cell.iconPlace, msg .. ": its icon in the middle")
-    eq(size(cell.iconPlace or NO_BUTTON), "28x28", msg .. ": its icon as high as the cell")
-    eq(anchor(cell.iconPlace or NO_BUTTON, "CENTER", { [cell] = "cell" }), "CENTER cell CENTER 0 0", msg .. ": centered")
-    local blink = debuff.shownAnimations[1] or { animations = { {} } }
-    check(blink.parent == color.parent and picture.parent.parent == color.parent and blink.looping == "BOUNCE"
-        and blink.animations[1].toAlpha == 0.3, msg .. ": the color and the icon blink")
-    local timeLeft = debuff.bound.duration or { font = {}, parent = { level = 0 } }
-    check(timeLeft.parent.parent == debuff and timeLeft.parent.level > picture.parent.level,
-        msg .. ": its time left over the icon, not blinking")
-    eq(timeLeft.font[2], 12, msg .. ": its time left in small type")
-    check(button.level > timeLeft.parent.level, msg .. ": the button over all of it: it takes the clicks")
-    local memberName = cell.nameText or NO_BUTTON
-    eq(anchor(memberName, "TOPLEFT", { [cell] = "cell" }) .. ", " .. anchor(memberName, "TOPRIGHT", { [cell] = "cell" }),
-        "TOPLEFT cell BOTTOMLEFT 0 -3, TOPRIGHT cell BOTTOMRIGHT 0 -3", msg .. ": its name under the cell")
-    check(memberName.wordWrap == false, msg .. ": its name on one line, cut short")
+    GC.targeted, GC.menus = {}, {}
+    local before = button.shown
+    button.shown = true
+    button:click()
+    button:click("RightButton")
+    button.shown = before
+    eq(table.concat(GC.targeted, " ") .. ", " .. table.concat(GC.menus, " "), name .. ", " .. name,
+        msg .. ": a left click targets, a right click opens the menu")
+    local cell = button.cell
+    check(cell.parent == button and not GC.isProtected(cell), msg .. ": its cell hides with it, but changes in combat")
+    eq(anchor(cell, "TOPLEFT", { [button] = "button" }) .. ", " .. anchor(cell, "BOTTOMRIGHT", { [button] = "button" }),
+        "TOPLEFT button TOPLEFT 0 0, BOTTOMRIGHT button BOTTOMLEFT 200 0", msg .. ": the cell fills it, without a square")
+    check(button.square == nil and button.mark == nil, msg .. ": no cures for a warrior")
+    eq(anchor(button.health, "BOTTOMRIGHT", { [cell] = "cell" }), "BOTTOMRIGHT cell BOTTOMRIGHT 0 6", msg .. ": its health")
+    eq(anchor(button.power, "BOTTOMLEFT", { [cell] = "cell" }) .. " " .. button.power.height, "BOTTOMLEFT cell BOTTOMLEFT 0 0 5",
+        msg .. ": its power under it")
+    eq((button.nameText.font or {})[2] .. " " .. (button.statusText.font or {})[2] .. " " .. tostring(button.nameText.wordWrap),
+        "11 10 false", msg .. ": its texts")
+    -- The levels: everything under the button, which takes the clicks.
+    local highest = 0
+    for _, frame in ipairs(GC.frames) do
+        local parent = frame.parent
+        while parent and parent ~= cell do parent = parent.parent end
+        if parent == cell then highest = math.max(highest, frame.level) end
+    end
+    check(button.level > highest, msg .. ": the button over all that its cell shows")
+    check(block.veil.level > button.level, msg .. ": under the block's veil")
 end
-eq(cure(PC, "player").cell.nameText.text .. " " .. cure(PC, "party1").cell.nameText.text .. " "
-    .. cure(PC, "party2").cell.nameText.text, "Me Bob Lea", "cures: the members' names")
+-- What a cell shows.
+local mine, his, hers = memberCell(GC, "player"), memberCell(GC, "party1"), memberCell(GC, "party2")
+eq(mine.nameText.text .. " " .. his.nameText.text .. " " .. hers.nameText.text, "|cffffd10040|r Me Bob Lea", "group: the names")
+eq(("%g/%g %s"):format(his.health.value, his.health.max, his.statusText.text), "300/400 75%", "group: the health and its percentage")
+eq(his.health.interpolation, GC.env.Enum.StatusBarInterpolation.ExponentialEaseOut, "group: the health glides")
+rgb(his.health.color, 0.25 * 0.8, 0.78 * 0.8, 0.92 * 0.8, "group: the class's color, darker")
+eq(("%g/%g"):format(his.power.value, his.power.max), "50/200", "group: the mana")
+rgb(his.power.color, 0.1, 0.25, 1, "group: the mana's color")
+eq(("%g/%g"):format(hers.power.value, hers.power.max), "80/100", "group: the energy")
+rgb(hers.power.color, 0.8, 0.65, 0, "group: the energy's color")
+local function event(world, name, unitName, changes)
+    local member = unitName == "player" and world.player or world.party[tonumber(unitName:match("%d"))]
+    for key, value in pairs(changes) do member[key] = value ~= "nil" and value or nil end
+    world.fire(name, unitName)
+end
+for _, name in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_FLAGS" }) do
+    event(GC, name, "party1", { health = 100 })
+    eq(his.health.value .. " " .. his.statusText.text, "100 25%", "group: the health followed, " .. name)
+    event(GC, name, "party1", { health = 300 })
+end
+for _, name in ipairs({ "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
+    event(GC, name, "party1", { power = { [0] = 150 } })
+    eq(his.power.value, 150, "group: the power followed, " .. name)
+    event(GC, name, "party1", { power = { [0] = 50 } })
+end
+event(GC, "UNIT_DISPLAYPOWER", "party2", { powerType = 0, power = { [0] = 7 }, powerMax = { [0] = 10 } })
+rgb(hers.power.color, 0.1, 0.25, 1, "group: another power, another color")
+-- The heals and the shields to come.
+local function predictions(button)
+    local list = {}
+    for _, key in ipairs({ "heals", "shields", "healAbsorbs" }) do
+        list[#list + 1] = ("%g/%g"):format(button[key].value, button[key].max)
+    end
+    return table.concat(list, " ")
+end
+eq(predictions(his), "0/400 0/400 0/400", "group: no heal on its way")
+for _, name in ipairs({ "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" }) do
+    event(GC, name, "party1", { heals = 60, shields = 40, healAbsorbs = 20 })
+    eq(predictions(his), "60/400 40/400 20/400", "group: the heals, the shields and what absorbs heals, " .. name)
+    event(GC, name, "party1", { heals = "nil", shields = "nil", healAbsorbs = "nil" })
+    eq(predictions(his), "0/400 0/400 0/400", "group: over, " .. name)
+end
+local fill, healed = his.health.fills[1], his.heals.fills[1]
+local ends = { [fill] = "fill", [healed] = "heals" }
+eq(anchor(his.heals, "TOPLEFT", ends) .. ", " .. anchor(his.heals, "BOTTOMLEFT", ends), "TOPLEFT fill TOPRIGHT 0 0, BOTTOMLEFT fill BOTTOMRIGHT 0 0",
+    "group: the heals from the end of the health")
+eq(anchor(his.shields, "TOPLEFT", ends), "TOPLEFT heals TOPRIGHT 0 0", "group: the shields after them")
+eq(anchor(his.healAbsorbs, "TOPRIGHT", ends) .. " " .. tostring(his.healAbsorbs.reversed) .. " " .. tostring(his.heals.reversed),
+    "TOPRIGHT fill TOPRIGHT 0 0 true false", "group: what absorbs heals, back over the health")
+check(his.heals.parent.clips and his.heals.parent.parent == his.health and his.heals.width == 200,
+    "group: at the health's scale, cut off at its end")
+-- Dead, ghost, offline.
+event(GC, "UNIT_HEALTH", "party1", { health = 0, dead = true })
+eq(his.statusText.text, "Dead", "group: dead")
+event(GC, "UNIT_HEALTH", "party1", { health = 1, ghost = true })
+eq(his.statusText.text, "Ghost", "group: a ghost")
+event(GC, "UNIT_CONNECTION", "party1", { dead = "nil", ghost = "nil", offline = true, health = 0 })
+eq(his.statusText.text .. " " .. his.health.value, "Offline 400", "group: offline, the bar full")
+rgb(his.health.color, 0.4, 0.4, 0.4, "group: offline, grey")
+event(GC, "UNIT_CONNECTION", "party1", { offline = "nil", health = 300 })
+eq(his.statusText.text, "75%", "group: back online")
+rgb(his.health.color, 0.2, 0.624, 0.736, "group: back online, in color")
+-- The icons on the name's line, which make room for each other.
+local function nameLine(button)
+    local parts = {}
+    for _, shownIcon in ipairs({ button.roleIcon, button.leaderIcon, button.pvpIcon }) do
+        if shownIcon:IsVisible() then
+            parts[#parts + 1] = ("%s %g"):format(shownIcon.atlas:match("(%a+)$"),
+                (shownIcon:anchor("TOPLEFT") or shownIcon:anchor("TOPRIGHT"))[4])
+        end
+    end
+    parts[#parts + 1] = ("name %g to %g"):format(button.nameText:anchor("TOPLEFT")[4], button.nameText:anchor("TOPRIGHT")[4])
+    return table.concat(parts, ", ")
+end
+eq(nameLine(his), "name 3 to -3", "group: no icon, the name alone")
+event(GC, "PLAYER_ROLES_ASSIGNED", "party1", { role = "TANK" })
+eq(nameLine(his), "tank 3, name 16 to -3", "group: a tank")
+event(GC, "PARTY_LEADER_CHANGED", "party1", { leader = true })
+eq(nameLine(his), "tank 3, LeaderIcon 16, name 29 to -3", "group: the leader")
+event(GC, "UNIT_FACTION", "party1", { pvp = true, faction = "Horde" })
+eq(nameLine(his), "tank 3, LeaderIcon 16, Horde -3, name 29 to -16", "group: PvP on")
+event(GC, "UNIT_FACTION", "party1", { faction = "Alliance" })
+eq(his.pvpIcon.atlas, "UI-HUD-UnitFrame-SmallCircle-Alliance", "group: PvP, the Alliance's")
+event(GC, "UNIT_FACTION", "party1", { pvp = "FFA" })
+eq(his.pvpIcon.atlas, "UI-HUD-UnitFrame-Player-PVP-FFAIcon", "group: PvP, a free for all")
+event(GC, "PLAYER_ROLES_ASSIGNED", "party1", { role = "DAMAGER", pvp = "nil" })
+eq(nameLine(his), "LeaderIcon 3, name 16 to -3", "group: no icon for a damage dealer, the leader's takes its place")
+event(GC, "UNIT_NAME_UPDATE", "party1", { leader = "nil", role = "HEALER", name = "Bobby" })
+eq(his.nameText.text .. ", " .. nameLine(his), "Bobby, healer 3, name 16 to -3", "group: a healer, and a new name")
+eq(size(his.roleIcon) .. " " .. size(his.leaderIcon) .. " " .. size(his.pvpIcon), "12x12 12x12 12x12", "group: small icons")
+event(GC, "UNIT_NAME_UPDATE", "party1", { role = "nil", name = "Bob" })
+-- In the middle: what is asked of the member.
+local Summon = GC.env.Enum.SummonStatus
+local function status(button) return button.statusIcon:IsVisible() and button.statusIcon.atlas or "none" end
+eq(status(his) .. " " .. size(his.statusIcon), "none 20x20", "group: nothing asked")
+event(GC, "INCOMING_SUMMON_CHANGED", "party1", { summon = Summon.Pending })
+eq(status(his), "RaidFrame-Icon-SummonPending", "group: a summon")
+event(GC, "INCOMING_SUMMON_CHANGED", "party1", { summon = Summon.Accepted })
+eq(status(his), "RaidFrame-Icon-SummonAccepted", "group: a summon accepted")
+event(GC, "INCOMING_SUMMON_CHANGED", "party1", { summon = Summon.Declined })
+eq(status(his), "RaidFrame-Icon-SummonDeclined", "group: a summon declined")
+event(GC, "INCOMING_SUMMON_CHANGED", "party1", { summon = "nil" })
+eq(status(his), "none", "group: no more summon")
+event(GC, "INCOMING_RESURRECT_CHANGED", "party1", { resurrected = true })
+eq(status(his), "RaidFrame-Icon-Rez", "group: a resurrection on its way")
+event(GC, "INCOMING_RESURRECT_CHANGED", "party1", { resurrected = "nil" })
+event(GC, "UNIT_PHASE", "party1", { phase = 0 })
+eq(status(his), "RaidFrame-Icon-Phasing", "group: in another phase")
+event(GC, "UNIT_PHASE", "party1", { offline = true })
+eq(status(his), "none", "group: offline, no phase")
+event(GC, "UNIT_OTHER_PARTY_CHANGED", "party1", { offline = "nil", phase = "nil", otherGroup = true })
+eq(status(his), "RaidFrame-Icon-LFR", "group: in another group")
+event(GC, "UNIT_OTHER_PARTY_CHANGED", "party1", { otherGroup = "nil" })
+-- A ready check: the answers stay 11 seconds after it, the silence is a no.
+local function readyCheck(name, first, second)
+    bob.ready, lea.ready = first, second
+    GC.fire(name, "party1")
+    return status(his) .. " " .. status(hers)
+end
+eq(readyCheck("READY_CHECK", "waiting", "waiting"), "UI-LFG-PendingMark-Raid UI-LFG-PendingMark-Raid", "ready check: waiting")
+eq(readyCheck("READY_CHECK_CONFIRM", "ready", "waiting"), "UI-LFG-ReadyMark-Raid UI-LFG-PendingMark-Raid", "ready check: ready")
+eq(readyCheck("READY_CHECK_FINISHED"), "UI-LFG-ReadyMark-Raid UI-LFG-DeclineMark-Raid", "ready check: over, no answer")
+GC.advance(10)
+eq(status(his), "UI-LFG-ReadyMark-Raid", "ready check: the answers stay")
+eq(readyCheck("READY_CHECK", "waiting", "notready"), "UI-LFG-PendingMark-Raid UI-LFG-DeclineMark-Raid", "ready check: another one")
+GC.advance(2)
+eq(status(his), "UI-LFG-PendingMark-Raid", "ready check: not erased by the last one")
+readyCheck("READY_CHECK_FINISHED")
+GC.advance(11)
+eq(status(his) .. " " .. status(hers), "none none", "ready check: gone")
+-- The player's level, and the resting icon, left of the PvP one.
+GC.player.level = 41
+GC.fire("UNIT_LEVEL", "player")
+eq(mine.nameText.text, "|cffffd10041|r Me", "group: a level gained")
+local restIcon = mine.restIcon
+check(not restIcon:IsVisible(), "group: not resting")
+GC.player.resting = true
+GC.fire("PLAYER_UPDATE_RESTING")
+check(restIcon:IsVisible() and restIcon.loop.playing, "group: resting, its icon plays")
+eq(restIcon.atlas .. " " .. size(restIcon) .. " " .. anchor(restIcon, "TOPRIGHT", { [mine.health.texts] = "cell" }), "UI-HUD-UnitFrame-Player-Rest-Flipbook 18x18 TOPRIGHT cell TOPRIGHT 0 1",
+    "group: resting, its icon")
+local flipBook = restIcon.loop.animations[1]
+eq(("%s %s %d %d %d %g"):format(restIcon.loop.looping, flipBook.animationType, flipBook.rows, flipBook.columns, flipBook.frames, flipBook.duration),
+    "REPEAT FlipBook 7 6 42 1.5", "group: resting, its animation")
+eq(mine.nameText:anchor("TOPRIGHT")[4], -16, "group: resting, the name leaves its room")
+event(GC, "UNIT_FACTION", "player", { pvp = true })
+eq(restIcon:anchor("TOPRIGHT")[4] .. " " .. mine.nameText:anchor("TOPRIGHT")[4], "-13 -29", "group: resting, left of the PvP icon")
+event(GC, "UNIT_FACTION", "player", { pvp = "nil" })
+GC.player.resting = nil
+GC.fire("PLAYER_UPDATE_RESTING")
+eq(tostring(restIcon:IsVisible()) .. " " .. tostring(restIcon.loop.playing) .. " " .. mine.nameText:anchor("TOPRIGHT")[4], "false false -3",
+    "group: no longer resting")
+check(his.restIcon == nil, "group: the player's only")
+-- The target, the threat, the range.
+eq(his.selection.alpha .. " " .. hers.selection.alpha, "0 0", "group: no target")
+GC.setTarget(bob)
+eq(his.selection.alpha .. " " .. hers.selection.alpha, "1 0", "group: the target outlined")
+eq(outlineEdges(his.selection):match("^OVERLAY 1 1 1 1") ~= nil, true, "group: in white")
+GC.setTarget(nil)
+eq(his.selection.alpha, 0, "group: no longer")
+check(not his.threat:IsVisible(), "group: no threat")
+event(GC, "UNIT_THREAT_SITUATION_UPDATE", "party1", { threat = 3 })
+check(his.threat:IsVisible(), "group: attacked")
+rgb(his.threat.regions[1].color, 1, 0, 0, "group: attacked, in red")
+event(GC, "UNIT_THREAT_SITUATION_UPDATE", "party1", { threat = 1 })
+check(his.threat:IsVisible(), "group: about to be attacked")
+rgb(his.threat.regions[4].color, 1, 1, 0.5, "group: about to be, in yellow")
+event(GC, "UNIT_THREAT_SITUATION_UPDATE", "party1", { threat = 0 })
+check(not his.threat:IsVisible(), "group: no longer attacked")
+eq(anchor(his.threat, "TOPLEFT", { [his.cell] = "cell" }) .. ", " .. anchor(his.threat, "BOTTOMRIGHT", { [his.cell] = "cell" }),
+    "TOPLEFT cell TOPLEFT -3 3, BOTTOMRIGHT cell BOTTOMRIGHT 3 -3", "group: the threat's outline around the cell")
+event(GC, "UNIT_IN_RANGE_UPDATE", "party1", { notInRange = true })
+eq(("%g %g %g"):format(mine.cell.alpha, his.cell.alpha, hers.cell.alpha), "1 0.4 1", "group: out of range, dimmed")
+event(GC, "UNIT_IN_RANGE_UPDATE", "party1", { notInRange = "nil" })
+eq(his.cell.alpha, 1, "group: back in range")
+-- The debuffs and the player's own buffs, at the bottom of the health.
+local hisAuras, clip = his.auras, his.aurasClip
+eq(tostring(hisAuras.unit) .. " " .. hisAuras.template, "party1 CustomAuraContainerTemplate", "group's auras: read by Blizzard's container")
+eq(hisAuras.groups[1].key .. " " .. hisAuras.groups[1].filter .. ", " .. hisAuras.groups[2].key .. " " .. hisAuras.groups[2].filter,
+    "debuffs HARMFUL, buffs HELPFUL|PLAYER|RAID", "group's auras: the debuffs, then one's own buffs")
+eq(hisAuras.groups[1].options.maxFrameCount .. " " .. hisAuras.groups[2].options.maxFrameCount, "4 4", "group's auras: four of each at most")
+local places = GC.auraPlaces(hisAuras, { debuffs = 2, buffs = 1 })
+eq(places.debuffs .. " " .. places.buffs, "0,0 16,0 32,0", "group's auras: on one line")
+eq(size(hisAuras.groups[1].frames[1]) .. " " .. hisAuras.groups[1].frames[1].bound.count.font[2], "14x14 9", "group's auras: small icons")
+check(hisAuras.groups[1].frames[1].bound.cooldown and hisAuras.groups[1].frames[1].bound.dispel, "group's auras: their time left and their type")
+eq(size(clip) .. " " .. tostring(clip.clips), "160x16 true", "group's auras: as many as the room left of the percentage")
+-- From the bottom of the name to the top of the icons.
+local function gap()
+    return his.height - his.health:anchor("BOTTOMRIGHT")[5] - clip:anchor("BOTTOMLEFT")[5] - clip.height
+        + his.nameText:anchor("TOPLEFT")[5] - his.nameText.font[2]
+end
+eq(gap(), 4, "group's auras: clear of the name")
+GC.settings.memberHeight:SetValue(40)
+eq(gap(), 2, "group's auras: clear of the name in the lowest cells too")
+GC.settings.memberHeight:SetValue(42)
+eq(anchor(clip, "BOTTOMLEFT", { [his.health] = "health" }) .. ", " .. anchor(hisAuras, "TOPLEFT", { [clip] = "clip" }),
+    "BOTTOMLEFT health BOTTOMLEFT 2 2, TOPLEFT clip TOPLEFT 1 -1", "group's auras: at the bottom of the health")
+-- Under the mouse: the tooltip, and all the auras beside the cell.
+local all = GC.env.InstinctGroupAuras
+check(not all:IsVisible(), "group, hovered: nothing before")
+GC.hover(his, true)
+eq(tostring(GC.tooltip) .. " " .. tostring(all:IsVisible()) .. " " .. all.unit, "party1 true party1", "group, hovered: the tooltip and the auras")
+eq(anchor(all, "TOPLEFT", { [his] = "cell" }) .. " " .. #all.points, "TOPLEFT cell TOPRIGHT 8 0 1", "group, hovered: beside the cell")
+eq(all.groups[1].filter .. " " .. all.groups[2].filter .. " " .. all.groups[2].options.maxFrameCount, "HARMFUL HELPFUL 21",
+    "group, hovered: all the debuffs and buffs")
+check(all.clamped and all.strata == "TOOLTIP", "group, hovered: over the rest, on the screen")
+GC.hover(his, false)
+GC.enterCombat()
+GC.hover(hers, true)
+eq(tostring(GC.tooltip) .. " " .. all.unit .. " " .. #all.points, "party2 party2 1", "group, hovered: another one, in combat")
+GC.hover(hers, false)
+eq(tostring(GC.tooltip) .. " " .. tostring(all:IsVisible()), "nil false", "group, hovered: gone with the mouse")
+-- The group changes in combat: the game shows and hides the cells.
+local refreshesBefore = his.auras.refreshes
+GC.setParty({ name = "Lea", health = 5, healthMax = 10 })
+eq(shownCells(GC) .. " " .. his.nameText.text .. " " .. his.statusText.text, "player party1 Lea 50%", "group: another member in the same place, in combat")
+check(his.auras.refreshes > refreshesBefore, "group: this member's auras, not the former's")
+GC.setParty({ name = "Lea" }, { name = "Tom", health = 1, healthMax = 4 }, { name = "Zoe" }, { name = "Bob" })
+eq(shownCells(GC), "player party1 party2 party3 party4", "group: new members in combat")
+eq(memberCell(GC, "party2").nameText.text .. " " .. memberCell(GC, "party2").statusText.text, "Tom 25%", "group: a new member's cell up to date")
+-- What the game doesn't tell: checked now and then, and after a loading screen.
+local bobby = memberCell(GC, "party4")
+GC.party[4].name, GC.party[4].threat, GC.party[4].phase = "Bobby", 3, 1
+GC.advance(3)
+eq(bobby.nameText.text .. " " .. status(bobby) .. " " .. tostring(bobby.threat:IsVisible()), "Bobby RaidFrame-Icon-Phasing true",
+    "group: what the game doesn't tell, a little later")
+GC.party[4].name = "Bob"
+GC.fire("PLAYER_ENTERING_WORLD", false, false)
+eq(bobby.nameText.text, "Bob", "group: up to date after a loading screen")
+GC.setParty()
+eq(shownCells(GC), "player", "group: the player's cell only once out of it, in combat too")
+GC.setParty({ name = "Lea" })
+eq(shownCells(GC), "player party1", "group: back with one, in combat too")
+-- The options, in combat: at its end.
+GC.settings.groupFrames:SetValue(false)
+eq(shownCells(GC), "player party1", "group: turned off in combat, not yet")
+GC.leaveCombat()
+eq(shownCells(GC), "", "group: off at the end of combat")
+GC.setParty({ name = "Lea" }, { name = "Tom" })
+eq(shownCells(GC), "", "group: still off when the group changes")
+GC.settings.groupFrames:SetValue(true)
+eq(shownCells(GC), "player party1 party2", "group: on again at once")
+GC.settings.memberWidth:SetValue(120)
+GC.settings.memberHeight:SetValue(48)
+eq(size(block) .. " " .. size(his) .. " " .. his:anchor("TOPLEFT")[5], "120x264 120x48 -54", "group: resized")
+eq(his.cell:anchor("BOTTOMRIGHT")[4] .. " " .. his.heals.width .. " " .. clip.width, "120 120 80", "group: what the cells show too")
+eq(GC.settings.groupFrames.name, "Instinct's character, group and raid frames", "group: its option")
+for _, key in ipairs({ "memberWidth", "memberHeight", "raidWidth", "raidLines" }) do
+    local initializer = GC.settings[key].initializer
+    check(initializer.parent == GC.settings.groupFrames.initializer and initializer.modifier() == true, "group: " .. key .. " under its checkbox")
+    GC.env.InstinctDB.groupFrames = false
+    eq(initializer.modifier(), false, "group: " .. key .. " greyed out when it is off")
+    GC.env.InstinctDB.groupFrames = true
+end
+for _, key in ipairs({ "partyCures", "poisonSpell", "missingMark" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
+GC.printed = {}
+GC.slash("/inst diag")
+contains(GC.printed, "Group frames: shown", "group: diag, shown")
+contains(GC.printed, "Raid: not in one", "group: diag, no raid")
+lacks(GC.printed, "Party cures", "group: diag, no cures for a warrior")
+GC.slash("/inst diag")
+clean(GC, "group")
+eq(F.settings.groupFrames.name, "Cadres de personnage, de groupe et de raid d'Instinct", "group: its option in French")
+-- What the game keeps secret goes straight to the widgets, or isn't known.
+local GS = M.newWorld({ secret = true })
+GS.login()
+GS.enterCombat()
+GS.setParty({ name = "Bob", class = "MAGE", health = 1, healthMax = 2, power = { [0] = 3 }, powerMax = { [0] = 4 }, role = "TANK",
+    leader = true, pvp = true, threat = 3, phase = 1, heals = 1 })
+GS.setTarget(GS.party[1])
+GS.advance(3)
+local secretCell = memberCell(GS, "party1")
+eq(("%s %s %g %g %g"):format(secretCell.nameText.text, secretCell.statusText.text, secretCell.health.value, secretCell.power.value,
+    secretCell.selection.alpha), "Bob 50% 1 3 1", "group, secret: shown all the same")
+rgb(secretCell.health.color, 0, 0.6, 0.096, "group, secret: a class not known, green")
+eq(nameLine(secretCell) .. " " .. status(secretCell) .. " " .. tostring(secretCell.threat:IsVisible()), "name 3 to -3 none false",
+    "group, secret: nothing guessed")
+GS.secret = false
+GS.fire("PLAYER_ROLES_ASSIGNED")
+GS.secret = true
+GS.advance(3)
+eq(nameLine(secretCell), "tank 3, name 16 to -3", "group, secret: the last role known stays")
+clean(GS, "group, secret")
+-- Moved, while the bars are unlocked.
+local GM = M.newWorld({ class = "WARRIOR" })
+GM.login()
+local veil = GM.env.InstinctGroup.veil
+check(not veil:IsVisible(), "group's place: no veil while locked")
+GM.slash("/inst unlock")
+check(veil:IsVisible() and veil.mouse, "group's place: shown without a group while unlocked, under the mouse")
+eq(veil.regions[2].text .. " " .. tostring(veil.dragButton), "Group LeftButton", "group's place: named, dragged with the left button")
+GM.drag(veil, "BOTTOMRIGHT", -30, 40)
+local savedPlace = GM.env.InstinctDB.groupPosition
+eq(("%s %s %g %g"):format(savedPlace.point, savedPlace.relativePoint, savedPlace.x, savedPlace.y), "TOPLEFT BOTTOMLEFT 1135 274",
+    "group's place: dragged, its top left corner saved")
+eq(GM.env.InstinctDB.position.y .. " " .. GM.env.InstinctDB.targetPosition.y, "-98 -192", "group's place: the bars stay")
+GM.setParty({ name = "Bob" })
+check(veil:IsVisible(), "group's place: in a group too")
+GM.settings.groupFrames:SetValue(false)
+check(not GM.env.InstinctGroup:IsVisible(), "group's place: hidden when it is off")
+GM.settings.groupFrames:SetValue(true)
+check(veil:IsVisible(), "group's place: back when it is on")
+GM.slash("/inst lock")
+eq(tostring(veil:IsVisible()) .. " " .. shownCells(GM), "false player party1", "group's place: locked, the cells clickable")
+GM.setParty()
+eq(shownCells(GM), "player", "group's place: locked, the player's cell only without a group")
+GM.trigger("EditMode.Enter")
+check(veil:IsVisible(), "group's place: in Edit Mode too")
+GM.setParty({ name = "Bob" })
+GM.enterCombat()
+GM.drag(veil, "TOP", 1, 1)
+eq(GM.env.InstinctDB.groupPosition.x, 1135, "group's place: no dragging in combat")
+GM.trigger("EditMode.Exit")
+eq(tostring(veil:IsVisible()) .. " " .. shownCells(GM), "false player party1", "group's place: Edit Mode closed in combat")
+GM.leaveCombat()
+GM.setParty()
+eq(shownCells(GM), "player", "group's place: the player's cell only without a group after it")
+local GR = GM.reload()
+GR.login()
+eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 1135 274", "group's place: kept after a reload")
+GR.slash("/inst reset")
+eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -147", "group's place: reset")
+clean(GM, "group moved")
+clean(GR, "group reset")
+-- Blizzard's frames: hidden while the addon's are on.
+local GB = M.newWorld({ class = "WARRIOR" })
+GB.login()
+local function blizzards(world)
+    local list = {}
+    for _, name in ipairs({ "PlayerFrame", "PartyFrame", "CompactRaidFrameContainer" }) do
+        list[#list + 1] = tostring(world.env[name]:IsVisible())
+    end
+    return table.concat(list, " ")
+end
+eq(blizzards(GB), "false false false", "Blizzard's group frames: hidden by default")
+GB.env.PartyFrame:Show()
+eq(blizzards(GB), "false false false", "Blizzard's group frames: still hidden when the game shows them")
+GB.settings.hideBlizzardTarget:SetValue(false)
+eq(blizzards(GB), "false false false", "Blizzard's group frames: not the target's option")
+GB.settings.groupFrames:SetValue(false)
+eq(blizzards(GB), "true true true", "Blizzard's group frames: back with the option")
+check(GB.env.PartyFrame.parent == GB.UIParent, "Blizzard's group frames: in their own parent")
+GB.enterCombat()
+GB.settings.groupFrames:SetValue(true)
+eq(blizzards(GB), "true true true", "Blizzard's group frames: in combat, not yet")
+GB.leaveCombat()
+eq(blizzards(GB), "false false false", "Blizzard's group frames: hidden at the end of combat")
+clean(GB, "Blizzard's group frames")
+-- What the game attaches to the player's frame doesn't hide with it.
+local castBar = GB.env.PlayerCastingBarFrame
+check(castBar:IsVisible(), "Blizzard's cast bar: stays")
+GB.env.PlayerFrame_AttachCastBar()
+check(castBar:IsVisible(), "Blizzard's cast bar: stays once locked under the player's frame")
+GB.settings.groupFrames:SetValue(false)
+GB.env.PlayerFrame_AttachCastBar()
+check(castBar.parent == GB.env.PlayerFrame, "Blizzard's cast bar: left alone with Blizzard's frames")
+GB.settings.groupFrames:SetValue(true)
+check(castBar:IsVisible(), "Blizzard's cast bar: stays when the frames hide again")
+check(not GB.env.PlayerBottomManagedFrameContainer:IsVisible(), "Blizzard's pet frame: hidden with the player's")
+clean(GB, "Blizzard's cast bar")
+local GT = M.newWorld({ class = "SHAMAN" })
+GT.login()
+eq(tostring(GT.env.PlayerBottomManagedFrameContainer:IsVisible()) .. " " .. blizzards(GT), "true false false false", "Blizzard's totems: stay for shamans")
+clean(GT, "Blizzard's totems")
+local GN = M.newWorld({ noGroupFrames = true })
+GN.login()
+GN.settings.groupFrames:SetValue(false)
+clean(GN, "Blizzard's group frames, replaced by another addon")
+-- Logged in in combat: created at its end, Blizzard's stay until then.
+local GI = M.newWorld({ inCombat = true })
+GI.party = { { name = "Bob" } }
+GI.login()
+eq(tostring(GI.env.InstinctGroup) .. " " .. blizzards(GI), "nil true true true", "group: logged in in combat, Blizzard's for now")
+GI.fire("GROUP_ROSTER_UPDATE")
+GI.fire("READY_CHECK")
+GI.advance(3)
+GI.printed = {}
+GI.slash("/inst diag")
+contains(GI.printed, "Group frames: waiting for the end of combat", "group: diag, logged in in combat")
+GI.slash("/inst diag")
+GI.leaveCombat()
+eq(shownCells(GI) .. " " .. memberCell(GI, "party1").nameText.text .. " " .. blizzards(GI), "player party1 Bob false false false",
+    "group: at the end of combat")
+clean(GI, "group, logged in in combat")
+-- Off in the options at login.
+local GO = M.newWorld({ db = { groupFrames = false } })
+GO.login()
+GO.setParty({ name = "Bob" })
+eq(shownCells(GO) .. blizzards(GO), "true true true", "group: off in the options at login, Blizzard's stay")
+GO.printed = {}
+GO.slash("/inst diag")
+contains(GO.printed, "Group frames: OFF in the options", "group: diag, off in the options")
+clean(GO, "group off")
+end
+testGroupCells()
+
+-- 17. The poisons and curses (druids) ------------------------------------------------------------------
+-- A square at the end of each cell: a click cures.
+local function cure(world, name) return world.env["InstinctCure_" .. name] or NO_BUTTON end
 local function castsOf(world, name)
     world.casts = {}
     cure(world, name):click()
@@ -2559,12 +2950,60 @@ local function castsOf(world, name)
     for _, cast in ipairs(world.casts) do list[#list + 1] = tostring(cast[1]) .. " " .. tostring(cast[2]) end
     return table.concat(list, ", ")
 end
+local function testCures()
+local PC = M.newWorld()
+PC.login()
+PC.setParty({ name = "Bob" }, { name = "Lea" })
+for _, name in ipairs(MEMBERS) do
+    local square, button, msg = cure(PC, name), memberCell(PC, name), "cures, " .. name
+    eq(tostring(square.template) .. " " .. tostring(square.attributes.unit), "SecureActionButtonTemplate " .. name,
+        msg .. ": a secure button on this member")
+    check(square.parent == button and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
+    eq(size(square) .. " " .. anchor(square, "RIGHT", { [button] = "button" }), "42x42 RIGHT button RIGHT 0 0", msg .. ": a square at its end")
+    eq(button.cell:anchor("BOTTOMRIGHT")[4] .. " " .. button.heals.width .. " " .. button.aurasClip.width, "156 156 112",
+        msg .. ": the cell leaves it its room")
+    eq(table.concat(square.clicks or {}, " "), "LeftButtonDown LeftButtonUp RightButtonDown RightButtonUp",
+        msg .. ": left and right clicks, press and release")
+    eq(table.concat(square.passThrough or {}, " "), "MiddleButton Button4 Button5", msg .. ": the other clicks go to the world")
+    eq(table.concat((texture(square, "HIGHLIGHT") or {}).color or {}, " "), "1 1 1 0.25", msg .. ": lit under the mouse")
+    local squareAuras = square.auras
+    local place = squareAuras.parent
+    check(not PC.isProtected(place), msg .. ": what it shows changes in combat")
+    eq(table.concat(place.regions[5].color, " "), "0.1 0.1 0.1 0.6", msg .. ": dark and discreet at rest")
+    eq(shownEdges({ unpack(place.regions, 1, 4) }), 4, msg .. ": in a thin black border")
+    -- The debuff, shown by Blizzard's aura container.
+    eq(tostring(squareAuras.unit) .. " " .. tostring(squareAuras.template), name .. " CustomAuraContainerTemplate",
+        msg .. ": Blizzard's aura container reads this member's auras")
+    local debuffSlot = squareAuras.slots.debuff
+    eq(debuffSlot.filter, "HARMFUL", msg .. ": a debuff")
+    local types = debuffSlot.options.candidateFilters.includeDispelTypes
+    check(types.Poison and types.Curse and not types.Magic and not types.Disease, msg .. ": poisons and curses only")
+    local debuff = debuffSlot.frame
+    check(debuff.points[1][1] == "ALL" and debuff.points[1][2] == place, msg .. ": the debuff fills the square")
+    local color, picture = debuff.bound.dispel, debuff.bound.icon
+    check(color.layer == "BACKGROUND" and color.points[1][1] == "ALL" and table.concat(color.color, " ") == "1 1 1 1"
+        and debuff.boundOptions.dispel.style == PC.env.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+        msg .. ": the whole square in the color of its type, the game's")
+    check(picture.parent.points[1][2] == square.iconPlace, msg .. ": its icon in the middle")
+    eq(size(square.iconPlace) .. " " .. anchor(square.iconPlace, "CENTER", { [place] = "place" }), "42x42 CENTER place CENTER 0 0",
+        msg .. ": as big as the square")
+    local blink = debuff.shownAnimations[1]
+    check(blink.parent == color.parent and picture.parent.parent == color.parent and blink.looping == "BOUNCE"
+        and blink.animations[1].toAlpha == 0.3, msg .. ": the color and the icon blink")
+    local timeLeft = debuff.bound.duration
+    check(timeLeft.parent.parent == debuff and timeLeft.parent.level > picture.parent.level,
+        msg .. ": its time left over the icon, not blinking")
+    eq(timeLeft.font[2], 12, msg .. ": its time left in small type")
+    check(button.level > timeLeft.parent.level, msg .. ": the buttons over all of it")
+end
 eq(castsOf(PC, "party1"), "2893 party1, 2782 party1", "cures: left click Abolish Poison, right click Remove Curse")
 eq(castsOf(PC, "player"), "2893 player, 2782 player", "cures: on oneself too")
+memberCell(PC, "party1"):click()
+eq(#PC.casts .. " " .. table.concat(PC.targeted, " "), "2 party1", "cures: a click on the rest of the cell targets")
 PC.cvars.ActionButtonUseKeyDown = "0"
 eq(castsOf(PC, "party2"), "2893 party2, 2782 party2", "cures: once too when the game casts on the release")
 PC.cvars.ActionButtonUseKeyDown = "1"
--- Out of range: dimmed.
+-- Out of the spells' range: dimmed.
 local function cureAlphas(world)
     return ("%g %g %g"):format(cure(world, "player").alpha, cure(world, "party1").alpha, cure(world, "party2").alpha)
 end
@@ -2575,46 +3014,21 @@ PC.enterCombat()
 PC.party[1].outOfRange, PC.party[2].outOfRange = true, nil
 PC.advance(0.3)
 eq(cureAlphas(PC), "1 0.4 1", "cures: the range followed in combat")
-PC.party[1].outOfRange = nil
--- The group changes in combat: the game shows and hides the cells.
-local refreshesBefore = cure(PC, "party1").container.refreshes
+local refreshesBefore = cure(PC, "party1").auras.refreshes
 PC.setParty({ name = "Lea" })
-eq(shownCures(PC), "player party1", "cures: a member who leaves in combat")
-eq(cure(PC, "party1").cell.nameText.text, "Lea", "cures: another member in the same place, in combat")
-check(cure(PC, "party1").container.refreshes > refreshesBefore, "cures: this member's auras, not the former's")
+check(cure(PC, "party1").auras.refreshes > refreshesBefore, "cures: a new member's auras, in combat")
 eq(cureAlphas(PC), "1 1 1", "cures: the range of the new member at once")
-PC.setParty({ name = "Lea" }, { name = "Tom" }, { name = "Zoe" }, { name = "Bob" })
-eq(shownCures(PC), "player party1 party2 party3 party4", "cures: new members in combat")
-PC.party[4].name = "Bobby"
-PC.advance(3)
-eq(cure(PC, "party4").cell.nameText.text, "Bobby", "cures: a name the game learns later")
-PC.setParty()
-eq(shownCures(PC), "", "cures: nothing once out of the group, in combat too")
-PC.setParty({ name = "Lea" })
-eq(shownCures(PC), "player party1", "cures: back with a group, in combat too")
--- The options, in combat: at its end.
-PC.settings.partyCures:SetValue(false)
-eq(shownCures(PC), "player party1", "cures: turned off in combat, not yet")
 PC.leaveCombat()
-eq(shownCures(PC), "", "cures: off at the end of combat")
-PC.setParty({ name = "Lea" }, { name = "Tom" })
-eq(shownCures(PC), "", "cures: still off when the group changes")
+-- The option.
+PC.settings.partyCures:SetValue(false)
+eq(tostring(cure(PC, "party1"):IsVisible()) .. " " .. shownCells(PC) .. " " .. memberCell(PC, "party1").cell:anchor("BOTTOMRIGHT")[4],
+    "false player party1 200", "cures: off, the cells take their room")
 PC.settings.partyCures:SetValue(true)
-eq(shownCures(PC), "player party1 party2", "cures: on again at once")
-eq(PC.settings.partyCures.name, "Cure the party's poisons and curses", "cures: its option")
--- Their own size, not the bars'.
-PC.settings.width:SetValue(120)
-PC.settings.barHeight:SetValue(32)
-eq(size(pcRow) .. ", " .. curesPlace(PC, "TOP"), "260x28, TOP UIParent CENTER 0 -188",
-    "cures: neither resized nor moved with the bars")
-PC.settings.curesWidth:SetValue(140)
-PC.settings.curesHeight:SetValue(42)
-eq(size(pcRow), "140x42", "cures: resized on their own")
-near(cure(PC, "party1").width, (140 - 16) / 5, "cures: narrower cells")
-near(cure(PC, "party1").cell.iconPlace.width, (140 - 16) / 5, "cures: icons no wider than their cell")
-for key, value in pairs({ width = 260, barHeight = 20, curesWidth = 260, curesHeight = 28 }) do
-    PC.settings[key]:SetValue(value)
-end
+check(cure(PC, "party1"):IsVisible(), "cures: on again at once")
+eq(PC.settings.partyCures.name, "Cure the poisons and curses", "cures: its option")
+PC.settings.memberHeight:SetValue(48)
+eq(size(cure(PC, "party1")) .. " " .. memberCell(PC, "party1").cell:anchor("BOTTOMRIGHT")[4], "48x48 150", "cures: as high as the cells")
+PC.settings.memberHeight:SetValue(42)
 -- The poisons' spell: the one chosen.
 local choices = {}
 for _, choice in ipairs(PC.settings.poisonSpell.initializer.options()) do
@@ -2628,36 +3042,34 @@ PC.settings.poisonSpell:SetValue(2893)
 eq(castsOf(PC, "party1"), "8946 party1, 2782 party1", "cures: another choice in combat, not yet")
 PC.leaveCombat()
 eq(castsOf(PC, "party1"), "2893 party1, 2782 party1", "cures: Abolish Poison chosen, at the end of combat")
-for _, key in ipairs({ "poisonSpell", "curesWidth", "curesHeight", "raidCures", "raidColumns", "missingMark" }) do
-    local initializer = PC.settings[key].initializer
-    check(initializer.parent == PC.settings.partyCures.initializer and initializer.modifier() == true,
-        "cures: " .. key .. " under the cures' checkbox")
-    PC.env.InstinctDB.partyCures = false
-    eq(initializer.modifier(), false, "cures: " .. key .. " greyed out when they are off")
-    PC.env.InstinctDB.partyCures = true
+for _, key in ipairs({ "partyCures", "poisonSpell", "missingMark" }) do
+    check(PC.settings[key].initializer.parent == PC.settings.groupFrames.initializer, "cures: " .. key .. " under the group's checkbox")
 end
 PC.printed = {}
 PC.slash("/inst diag")
 contains(PC.printed, "Party cures, left click (Poison): Abolish Poison (2893)", "cures: diag, the poisons")
 contains(PC.printed, "Party cures, right click (Curse): Remove Curse (2782)", "cures: diag, the curses")
-contains(PC.printed, "Party cures: shown", "cures: diag, shown")
+contains(PC.printed, "Party cures: on", "cures: diag, on")
 PC.slash("/inst diag")
+PC.settings.partyCures:SetValue(false)
+PC.slash("/inst diag")
+contains(PC.printed, "Party cures: OFF in the options", "cures: diag, off")
 clean(PC, "cures")
--- The spells known: the row with the first one, then more as they are learned.
+-- The spells known: the squares with the first one, then more as they are learned.
 local PL = M.newWorld()
 for _, id in ipairs({ 2782, 2893, 8946 }) do PL.spells[id].known = false end
 PL.login()
 PL.setParty({ name = "Bob" })
-eq(shownCures(PL), "", "cures: nothing before the first spell")
+eq(shownCells(PL) .. " " .. tostring(cure(PL, "party1"):IsVisible()) .. " " .. memberCell(PL, "party1").cell:anchor("BOTTOMRIGHT")[4],
+    "player party1 false 200", "cures: no square before the first spell")
 PL.printed = {}
 PL.slash("/inst diag")
 contains(PL.printed, "Party cures, left click (Poison): NOT KNOWN (level 14)", "cures: diag, the first poison spell's level")
 contains(PL.printed, "Party cures, right click (Curse): NOT KNOWN (level 24)", "cures: diag, the curse spell's level")
-contains(PL.printed, "Party cures: hidden (no group, or no spell known)", "cures: diag, hidden")
 PL.slash("/inst diag")
 local function curedTypes(world)
     local list = {}
-    for dispelType in pairs(cure(world, "party1").container.slots.debuff.options.candidateFilters.includeDispelTypes) do
+    for dispelType in pairs(cure(world, "party1").auras.slots.debuff.options.candidateFilters.includeDispelTypes) do
         list[#list + 1] = dispelType
     end
     table.sort(list)
@@ -2665,8 +3077,7 @@ local function curedTypes(world)
 end
 PL.spells[8946].known = true
 PL.fire("SPELLS_CHANGED")
-eq(shownCures(PL) .. ", " .. castsOf(PL, "party1") .. ", " .. curedTypes(PL), "player party1, 8946 party1, Poison",
-    "cures: Cure Poison first, poisons only, nothing on a right click")
+eq(castsOf(PL, "party1") .. ", " .. curedTypes(PL), "8946 party1, Poison", "cures: Cure Poison first, poisons only, nothing on a right click")
 PL.enterCombat()
 PL.spells[2893].known, PL.spells[2782].known = true, true
 PL.fire("SPELLS_CHANGED")
@@ -2679,105 +3090,22 @@ PL.spells[8946].known = false
 PL.fire("SPELLS_CHANGED")
 eq(castsOf(PL, "party1"), "2893 party1, 2782 party1", "cures: Cure Poison chosen but not known, the other one")
 clean(PL, "cures learned")
--- Moved on their own, while the bars are unlocked.
-local PM = M.newWorld()
-PM.login()
-local pmRow = PM.env.InstinctPartyCures
-local pmVeil = pmRow.veil
-check(not pmVeil:IsVisible(), "cures' place: no veil while locked")
-PM.slash("/inst unlock")
-check(pmVeil:IsVisible() and pmVeil.mouse, "cures' place: shown without a group while unlocked, under the mouse")
-eq(pmVeil.regions[2].text .. " " .. tostring(pmVeil.dragButton), "Party LeftButton", "cures' place: named, dragged with the left button")
-local highest = 0
-for _, name in ipairs(MEMBERS) do highest = math.max(highest, cure(PM, name).level) end
-check(pmVeil.level > highest, "cures' place: its veil over the cells, takes the clicks")
-PM.drag(pmVeil, "BOTTOMRIGHT", -30, 40)
-eq(curesPlace(PM, "BOTTOMRIGHT"), "BOTTOMRIGHT UIParent BOTTOMRIGHT -30 40", "cures' place: dragged")
-eq(PM.env.InstinctDB.position.y .. " " .. PM.env.InstinctDB.targetPosition.y, "-98 -192", "cures' place: the bars stay")
-PM.drag(PM.bars().frame, "TOP", 0, -10)
-eq(curesPlace(PM, "BOTTOMRIGHT"), "BOTTOMRIGHT UIParent BOTTOMRIGHT -30 40", "cures' place: stays when the bars move")
-PM.setParty({ name = "Bob" })
-check(pmVeil:IsVisible(), "cures' place: in a group too")
-PM.settings.partyCures:SetValue(false)
-check(not pmRow:IsVisible(), "cures' place: hidden when they are off")
-PM.settings.partyCures:SetValue(true)
-check(pmVeil:IsVisible(), "cures' place: back when they are on")
-PM.slash("/inst lock")
-eq(tostring(pmVeil:IsVisible()) .. " " .. shownCures(PM), "false player party1", "cures' place: locked, the cells clickable")
-PM.setParty()
-eq(shownCures(PM), "", "cures' place: locked, hidden again without a group")
-PM.trigger("EditMode.Enter")
-check(pmVeil:IsVisible(), "cures' place: in Edit Mode too")
--- Edit Mode closed in combat: the cells can be clicked at once.
-PM.setParty({ name = "Bob" })
-PM.enterCombat()
-PM.drag(pmVeil, "TOP", 1, 1)
-eq(PM.env.InstinctDB.curesPosition.x, -30, "cures' place: no dragging in combat")
-PM.trigger("EditMode.Exit")
-eq(tostring(pmVeil:IsVisible()) .. " " .. shownCures(PM), "false player party1", "cures' place: Edit Mode closed in combat")
-PM.leaveCombat()
-PM.setParty()
-eq(shownCures(PM), "", "cures' place: Edit Mode closed in combat, hidden without a group after it")
-local PR = PM.reload()
-PR.login()
-eq(curesPlace(PR, "BOTTOMRIGHT"), "BOTTOMRIGHT UIParent BOTTOMRIGHT -30 40", "cures' place: kept after a reload")
-PR.slash("/inst reset")
-eq(curesPlace(PR, "TOP"), "TOP UIParent CENTER 0 -188", "cures' place: reset, under the bars again")
-clean(PM, "cures moved")
-clean(PR, "cures reset")
--- The first time, under the bars wherever they were moved: 42 px under their
--- bottom, from their anchor point to the row's same one.
-for point, place in pairs({
-    TOPLEFT = "TOPLEFT UIParent TOPLEFT 5 -40", -- 50 - 48 - 42
-    CENTER = "CENTER UIParent CENTER 5 -30", -- 50 - 24 - 42 - 14
-    BOTTOM = "BOTTOM UIParent BOTTOM 5 -20", -- 50 - 42 - 28
-}) do
-    local PF = M.newWorld({ db = { position = { point = point, relativePoint = point, x = 5, y = 50 } } })
-    PF.login()
-    eq(curesPlace(PF, point), place, "cures' place: first under the bars moved by their " .. point)
-    eq(PF.env.InstinctDB.position.y, 50, "cures' place: the bars' own place unchanged")
-end
 eq(F.settings.poisonSpell.name, "Sort contre les poisons", "cures: the poisons' spell in French")
--- Logged in in combat: created at its end.
-local PI = M.newWorld({ inCombat = true })
-PI.party = { { name = "Bob" } }
-PI.login()
-eq(PI.env.InstinctPartyCures, nil, "cures: logged in in combat, not yet")
-PI.fire("GROUP_ROSTER_UPDATE")
-PI.advance(1)
-PI.printed = {}
-PI.slash("/inst diag")
-contains(PI.printed, "Party cures: waiting for the end of combat", "cures: diag, logged in in combat")
-PI.slash("/inst diag")
-PI.leaveCombat()
-eq(shownCures(PI) .. " " .. cure(PI, "party1").cell.nameText.text, "player party1 Bob", "cures: at the end of combat")
-clean(PI, "cures, logged in in combat")
--- The names can be secret, and the range unknown.
+-- The range can be unknown.
 local PS = M.newWorld({ secret = true })
 PS.env.C_Spell.IsSpellInRange = function() return M.secret(false) end
 PS.login()
 PS.setParty({ name = "Bob" })
 PS.advance(1)
-eq(cure(PS, "party1").cell.nameText.text .. " " .. cure(PS, "party1").alpha, "Bob 1", "cures: a secret name shown, a secret range not dimmed")
+eq(cure(PS, "party1").alpha, 1, "cures: a secret range not dimmed")
 clean(PS, "cures, secret")
--- Off in the options at login, and the other classes.
-local PO = M.newWorld({ db = { partyCures = false } })
-PO.login()
-PO.setParty({ name = "Bob" })
-eq(shownCures(PO), "", "cures: off in the options at login")
-PO.printed = {}
-PO.slash("/inst diag")
-contains(PO.printed, "Party cures: OFF in the options", "cures: diag, off in the options")
-clean(PO, "cures off")
-eq(G.env.InstinctPartyCures, nil, "warrior: no cures")
-eq(G.settings.partyCures, nil, "warrior: no cures' option")
+eq(G.env.InstinctCure_player, nil, "warrior: no cures")
 end
-testPartyCures()
+testCures()
 
--- 17. Who lacks Mark of the Wild (druids) -------------------------------------------------------------
--- Out of combat, its icon under the cell of each member without it.
+-- 18. Who lacks Mark of the Wild (druids) -------------------------------------------------------------
+-- Out of combat, its icon beside the cell of each member without it.
 local function testMissingMark()
-local MEMBERS = { "player", "party1", "party2", "party3", "party4" }
 local function mark(world, name) return world.env["InstinctMark_" .. name] or NO_BUTTON end
 local function marks(world)
     local list = {}
@@ -2788,19 +3116,16 @@ local MARK, GIFT, OTHER = { name = "Mark of the Wild" }, { name = "Gift of the W
 local W1 = M.newWorld()
 W1.login()
 eq(marks(W1), "player", "mark: alone, the player's")
-check(not W1.env.InstinctPartyCures:IsVisible(), "mark: alone, without the cells")
 W1.setParty({ name = "Bob", buffs = { OTHER } }, { name = "Lea", buffs = { OTHER, MARK } }, { name = "Tom", buffs = { GIFT } })
 W1.advance(0.3)
-eq(marks(W1), "player party1", "mark: under each member without it; Gift of the Wild is as good")
+eq(marks(W1), "player party1", "mark: beside each member without it; Gift of the Wild is as good")
 for _, name in ipairs(MEMBERS) do
     local button, msg = mark(W1, name), "mark, " .. name
-    local cellButton = W1.env["InstinctCure_" .. name]
+    local cellButton = memberCell(W1, name)
     eq(tostring(button.template) .. " " .. tostring(button.attributes.unit), "SecureActionButtonTemplate " .. name,
         msg .. ": a secure button on this member")
-    check(button.parent == (name == "player" and W1.UIParent or cellButton),
-        msg .. ": hides with its cell, but the player's, shown alone too")
-    eq(anchor(button, "TOP", { [cellButton] = "cell" }), "TOP cell BOTTOM 0 -18", msg .. ": under the cell, clear of the name")
-    eq(size(button), "28x28", msg .. ": as big as the debuffs' icons")
+    check(button.parent == cellButton, msg .. ": hides with its cell")
+    eq(anchor(button, "LEFT", { [cellButton] = "cell" }) .. " " .. size(button), "LEFT cell RIGHT 4 0 34x34", msg .. ": right of the cell")
     eq((texture(button, "ARTWORK") or {}).texture, "mark.blp", msg .. ": the spell's icon")
     eq(shownEdges({ unpack(button.regions, 2, 5) }), 4, msg .. ": in a thin black border")
     eq(table.concat((texture(button, "HIGHLIGHT") or {}).color or {}, " "), "1 1 1 0.25", msg .. ": lit under the mouse")
@@ -2830,13 +3155,13 @@ eq(marks(W1), "party2", "mark: back once the buff is over")
 -- Those it can't be cast on, or of whom the game knows nothing.
 W1.party[2].dead = true
 W1.advance(0.3)
-eq(marks(W1), "", "mark: not under a dead member")
+eq(marks(W1), "", "mark: not for a dead member")
 W1.party[2].dead, W1.party[2].far = nil, true
 W1.advance(0.3)
-eq(marks(W1), "", "mark: not under a member too far for the game to know")
+eq(marks(W1), "", "mark: not for a member too far for the game to know")
 W1.party[2].far, W1.party[2].outOfRange = nil, true
 W1.advance(0.3)
-near(mark(W1, "party2"):seenAlpha(), 0.4, "mark: dimmed out of range, with its cell")
+near(mark(W1, "party2"):seenAlpha(), 0.4, "mark: dimmed out of range")
 W1.party[2].outOfRange = nil
 -- In combat, the game hides the buffs: no marks.
 W1.enterCombat()
@@ -2853,7 +3178,7 @@ W1.advance(0.3)
 eq(marks(W1), "", "mark: none where the buffs are secret out of combat too")
 W1.battleground = nil
 W1.advance(0.3)
--- The option, and the size of the cells.
+-- The options, and the size of the cells.
 eq(W1.settings.missingMark.name, "Show who lacks Mark of the Wild", "mark: its option")
 W1.settings.missingMark:SetValue(false)
 eq(marks(W1), "", "mark: off in the options, at once")
@@ -2861,15 +3186,17 @@ W1.advance(1)
 eq(marks(W1), "", "mark: still off")
 W1.printed = {}
 W1.slash("/inst diag")
-contains(W1.printed, "Party cures, missing buff: Mark of the Wild, OFF in the options", "mark: diag, off")
+contains(W1.printed, "Missing buff: Mark of the Wild, OFF in the options", "mark: diag, off")
 W1.settings.missingMark:SetValue(true)
 W1.slash("/inst diag")
 W1.slash("/inst diag")
-contains(W1.printed, "Party cures, missing buff: Mark of the Wild, known", "mark: diag, known")
+contains(W1.printed, "Missing buff: Mark of the Wild, known", "mark: diag, known")
 W1.slash("/inst diag")
 eq(marks(W1), "party1 party2", "mark: on again at once")
-W1.settings.curesHeight:SetValue(20)
-eq(size(mark(W1, "party1")), "20x20", "mark: as big as the debuffs' icons, resized with the cells")
+W1.settings.partyCures:SetValue(false)
+eq(marks(W1), "party1 party2", "mark: without the cures' squares too")
+W1.settings.memberHeight:SetValue(48)
+eq(size(mark(W1, "party1")), "40x40", "mark: resized with the cells")
 W1.setParty()
 eq(marks(W1), "", "mark: alone, nothing with the buff")
 W1.buffs = {}
@@ -2880,7 +3207,7 @@ W1.enterCombat()
 eq(marks(W1), "", "mark: alone, hidden in combat")
 W1.leaveCombat()
 eq(marks(W1), "player", "mark: alone, back at the end of combat")
-W1.settings.partyCures:SetValue(false)
+W1.settings.groupFrames:SetValue(false)
 eq(marks(W1), "", "mark: off with the cells, alone too")
 clean(W1, "mark")
 -- Not known, then learned.
@@ -2890,7 +3217,7 @@ W2.login()
 W2.setParty({ name = "Bob" })
 eq(marks(W2), "", "mark: nothing until it is known")
 W2.slash("/inst diag")
-contains(W2.printed, "Party cures, missing buff: Mark of the Wild, NOT KNOWN", "mark: diag, not known")
+contains(W2.printed, "Missing buff: Mark of the Wild, NOT KNOWN", "mark: diag, not known")
 W2.spells[1126].known = true
 W2.fire("SPELLS_CHANGED")
 eq(marks(W2), "player party1", "mark: once learned")
@@ -2907,139 +3234,163 @@ eq(F.settings.missingMark.name, "Montrer qui n'a pas la Marque du fauve", "mark:
 end
 testMissingMark()
 
--- 18. The raid's other groups (druids) --------------------------------------------------------------------
--- The same cells in a second block, one line per group with its number.
-local function testRaidCures()
+-- 19. The raid's other groups ---------------------------------------------------------------------------
+-- The same cells, narrower, in a second block: one column per group under its number.
+local function testRaidCells()
 local RC = M.newWorld()
 RC.login()
-local function button(world, i) return world.env["InstinctCure_raid" .. i] or NO_BUTTON end
--- The cells shown: "index name column,line", the line's group before its first one.
-local CELL_WIDTH = (260 - 16) / 5
+local function button(world, i) return memberCell(world, "raid" .. i) end
+-- The cells shown: "index name column,line", its group before the first one's.
 local function cells(world)
     local list = {}
+    local lines = world.env.InstinctDB.raidLines
     for i = 1, 40 do
-        local member = button(world, i)
-        if member:IsVisible() then
-            local place = member:anchor("TOPLEFT") or {}
-            list[#list + 1] = ("%s%d %s %g,%g"):format(member.cell.groupText.text ~= "" and member.cell.groupText.text .. ": " or "",
-                i, tostring(member.cell.nameText.text), (place[4] - 16) / (CELL_WIDTH + 4), -place[5] / 32)
+        local member = world.env["InstinctGroup_raid" .. i]
+        if member and member:IsVisible() then
+            local place, number = member:anchor("TOPLEFT"), member.groupText.text
+            local x, y = place[4], -place[5]
+            if lines then x = x - 16 else y = y - 16 end
+            list[#list + 1] = ("%s%d %s %g,%g"):format(number ~= "" and number .. ": " or "", i,
+                tostring(member.nameText.text), x / (member.width + 6), y / (member.height + 6))
         end
     end
     return table.concat(list, "; ")
 end
 local function ownCells(world)
     local list = {}
-    for _, name in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
-        local own = world.env["InstinctCure_" .. name]
-        if own:IsVisible() then list[#list + 1] = own.cell.nameText.text end
+    for _, name in ipairs(MEMBERS) do
+        local member = memberCell(world, name)
+        if member:IsVisible() then list[#list + 1] = member.nameText.text:match("[^ ]+$") end -- without the level
     end
     return table.concat(list, " ")
 end
 local function place(world)
-    return anchor(world.env.InstinctRaidCures, (world.env.InstinctRaidCures.points[1] or {})[1],
-        { [world.UIParent] = "UIParent", [world.env.InstinctPartyCures] = "row" })
+    local raid = world.env.InstinctRaid
+    return anchor(raid, (raid.points[1] or {})[1], { [world.UIParent] = "UIParent", [world.env.InstinctGroup] = "group" })
 end
-local block = RC.env.InstinctRaidCures or NO_BUTTON
+local block = RC.env.InstinctRaid
 RC.setParty({ name = "Bob" })
-eq(RC.env.InstinctCure_raid1, nil, "raid: no cells before the first raid")
+eq(RC.env.InstinctGroup_raid1, nil, "raid: no cells before the first raid")
 local me = RC.player
 me.group = 2
-local ann, bob, cid = { name = "Ann", group = 1 }, { name = "Bob", group = 2 }, { name = "Cid", group = 1 }
+local ann, bob, cid = { name = "Ann", group = 1, health = 1, healthMax = 2 }, { name = "Bob", group = 2 }, { name = "Cid", group = 1 }
 local dan, eve, zoe = { name = "Dan", group = 4 }, { name = "Eve", group = 4 }, { name = "Zoe", group = 2 }
 RC.setRaid(ann, bob, dan, me, cid, zoe, eve)
-eq(ownCells(RC), "Me Bob Zoe", "raid: one's own group in the row, oneself first")
-eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 0,1; 5 Cid 1,0; 7 Eve 1,1",
-    "raid: the other groups, one line each with its number, neither one's own nor the empty ones")
-eq(size(block), "276x60", "raid: as wide as the row and the numbers, as high as its two lines")
-eq(place(RC), "BOTTOMLEFT row BOTTOMRIGHT 8 0", "raid: first right of the row")
-check(block.clamped and block.parent == RC.UIParent, "raid: kept on the screen, not a child of the row")
+eq(ownCells(RC), "Me Bob Zoe", "raid: one's own group in its block, oneself first")
+eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 1,0; 5 Cid 0,1; 7 Eve 1,1",
+    "raid: the other groups, one column each under its number, neither one's own nor the empty ones")
+eq(RC.env.InstinctGroup_raid8, nil, "raid: as many cells as members")
+eq(size(block), "186x250", "raid: as wide as its two columns, as high as the numbers and five members")
+eq(place(RC), "TOPLEFT group TOPRIGHT 50 16", "raid: beside the group, level with it, clear of Mark of the Wild's icons")
+check(block.clamped and block.parent == RC.UIParent, "raid: kept on the screen")
 local annButton = button(RC, 1)
-eq(tostring(annButton.template) .. " " .. tostring(annButton.attributes.unit), "SecureActionButtonTemplate raid1",
-    "raid: secure buttons on the raid's members")
-near(annButton.width, CELL_WIDTH, "raid: cells as wide as the row's")
-eq(annButton.height, 28, "raid: cells as high as the row's")
-local cell = annButton.cell or NO_BUTTON
-eq(anchor(cell.nameText, "BOTTOMLEFT", { [cell] = "cell" }) .. ", " .. anchor(cell.nameText, "BOTTOMRIGHT", { [cell] = "cell" }),
-    "BOTTOMLEFT cell BOTTOMLEFT 0 2, BOTTOMRIGHT cell BOTTOMRIGHT 0 2", "raid: the name at the bottom of the cell")
-eq(anchor(cell.groupText, "RIGHT", { [cell] = "cell" }), "RIGHT cell LEFT -4 0", "raid: the group's number left of its line")
-eq(annButton.container.unit, "raid1", "raid: this member's auras")
-check(annButton.container.level > cell.level, "raid: a debuff covers the name")
-local types = annButton.container.slots.debuff.options.candidateFilters.includeDispelTypes
+eq(tostring(annButton.template) .. " " .. tostring(annButton.attributes.unit) .. " " .. size(annButton),
+    "SecureUnitButtonTemplate raid1 90x42", "raid: secure buttons on the raid's members, narrower")
+eq(anchor(annButton.groupText, "BOTTOM", { [annButton.cell] = "cell" }) .. " " .. #annButton.groupText.points, "BOTTOM cell TOP 0 4 1",
+    "raid: the number above its column")
+eq(annButton.statusText.text .. "|" .. annButton.health.value, "|1", "raid: the health, without its percentage")
+ann.pvp = true
+RC.fire("UNIT_FACTION", "raid1")
+check(not annButton.pvpIcon:IsVisible(), "raid: no PvP icon")
+ann.dead, ann.leader, ann.mainAssist = true, true, true
+RC.fire("PARTY_LEADER_CHANGED")
+RC.fire("UNIT_HEALTH", "raid1")
+eq(annButton.statusText.text .. " " .. annButton.leaderIcon.atlas .. " " .. annButton.roleIcon.atlas,
+    "Dead UI-HUD-UnitFrame-Player-Group-LeaderIcon RaidFrame-Icon-MainAssist", "raid: dead, leader, main assist")
+ann.dead, ann.mainAssist, ann.mainTank = nil, nil, true
+RC.fire("PLAYER_ROLES_ASSIGNED")
+eq(annButton.roleIcon.atlas, "roleicon-tiny-tank", "raid: the main tank is a tank")
+ann.leader, ann.mainTank = nil, nil
+-- Their square, and their clicks.
+eq(size(cure(RC, "raid1")) .. " " .. size(cure(RC, "raid1").iconPlace) .. " " .. annButton.cell:anchor("BOTTOMRIGHT")[4], "28x42 28x28 60",
+    "raid: a narrower square")
+eq(annButton.aurasClip.width, 48, "raid: room for three auras")
+local types = cure(RC, "raid1").auras.slots.debuff.options.candidateFilters.includeDispelTypes
 check(types.Poison and types.Curse, "raid: poisons and curses")
-local function casts(world, i)
-    world.casts = {}
-    button(world, i):click()
-    button(world, i):click("RightButton")
-    local list = {}
-    for _, cast in ipairs(world.casts) do list[#list + 1] = tostring(cast[1]) .. " " .. tostring(cast[2]) end
-    return table.concat(list, ", ")
-end
-eq(casts(RC, 5), "2893 raid5, 2782 raid5", "raid: the same clicks")
-cid.outOfRange = true
-RC.advance(0.3)
-eq(button(RC, 5).alpha .. " " .. button(RC, 1).alpha, "0.4 1", "raid: a member out of range dimmed")
-cid.outOfRange = nil
+eq(castsOf(RC, "raid5"), "2893 raid5, 2782 raid5", "raid: the same cures")
+RC.targeted = {}
+button(RC, 5):click()
+eq(table.concat(RC.targeted, " "), "raid5", "raid: a click targets")
+cid.outOfRange, cid.notInRange = true, true
+RC.advance(3)
+eq(("%g %g %g %g"):format(cure(RC, "raid5").alpha, button(RC, 5).cell.alpha, cure(RC, "raid1").alpha, annButton.cell.alpha), "0.4 0.4 1 1",
+    "raid: a member out of range dimmed")
+cid.outOfRange, cid.notInRange = nil, nil
 RC.printed = {}
 RC.slash("/inst diag")
-contains(RC.printed, "Party cures, raid: own group 2", "raid: diag, one's own group")
+contains(RC.printed, "Raid: own group 2", "raid: diag, one's own group")
 RC.slash("/inst diag")
 -- Changes: at once out of combat, at the end of a fight otherwise.
 cid.group = 3
 RC.fire("GROUP_ROSTER_UPDATE")
-eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 0,2; 3: 5 Cid 0,1; 7 Eve 1,2", "raid: a member moved to another group")
-eq(size(block), "276x92", "raid: a third line")
+eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 2,0; 3: 5 Cid 1,0; 7 Eve 2,1", "raid: a member moved to another group")
+eq(size(block), "282x250", "raid: a third column")
 RC.enterCombat()
-local refreshesBefore = button(RC, 3).container.refreshes
+local refreshesBefore = button(RC, 3).auras.refreshes
 RC.setRaid(ann, bob, eve, me, cid, zoe)
-eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Eve 0,2; 3: 5 Cid 0,1", "raid: in combat, the cells keep the right names")
-check(button(RC, 3).container.refreshes > refreshesBefore, "raid: in combat, the new member's auras")
-eq(casts(RC, 3), "2893 raid3, 2782 raid3", "raid: in combat, a click goes to the member named")
+eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Eve 2,0; 3: 5 Cid 1,0", "raid: in combat, the cells keep the right names")
+check(button(RC, 3).auras.refreshes > refreshesBefore, "raid: in combat, the new member's auras")
+eq(castsOf(RC, "raid3"), "2893 raid3, 2782 raid3", "raid: in combat, a click goes to the member named")
 RC.setRaid(ann, bob, eve, me, cid, zoe, dan, { name = "New", group = 5 })
-check(not button(RC, 8):IsVisible(), "raid: who joins in combat, not yet")
+check(not RC.env.InstinctGroup_raid8, "raid: who joins in combat, not yet")
 RC.leaveCombat()
-eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Eve 0,2; 3: 5 Cid 0,1; 7 Dan 1,2; 5: 8 New 0,3", "raid: at the end of combat")
+eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Eve 2,0; 3: 5 Cid 1,0; 7 Dan 2,1; 5: 8 New 3,0", "raid: at the end of combat")
 me.group = 1
 RC.setRaid(ann, bob, eve, me, cid, zoe)
-eq(ownCells(RC) .. " / " .. cells(RC), "Me Ann / 2: 2 Bob 0,0; 4: 3 Eve 0,2; 3: 5 Cid 0,1; 6 Zoe 1,0",
+eq(ownCells(RC) .. " / " .. cells(RC), "Me Ann / 2: 2 Bob 0,0; 4: 3 Eve 2,0; 3: 5 Cid 1,0; 6 Zoe 0,1",
     "raid: oneself moved to another group, still first")
--- Their size, and their option.
-RC.settings.curesWidth:SetValue(140)
-RC.settings.curesHeight:SetValue(20)
-eq(size(block), "156x68", "raid: resized with the row")
-near(button(RC, 2).width, (140 - 16) / 5, "raid: narrower cells")
-near(button(RC, 6):anchor("TOPLEFT")[4], 16 + (140 - 16) / 5 + 4, "raid: closer to each other")
-RC.settings.curesWidth:SetValue(260)
-RC.settings.curesHeight:SetValue(28)
-eq(RC.settings.raidCures.name, "Show the raid's other groups", "raid: its option")
-RC.settings.raidCures:SetValue(false)
-eq(ownCells(RC) .. " / " .. cells(RC), "Me Ann / ", "raid: turned off, one's own group stays")
-RC.printed = {}
-RC.slash("/inst diag")
-contains(RC.printed, "Party cures, raid: OFF in the options", "raid: diag, off in the options")
-RC.slash("/inst diag")
-RC.settings.raidCures:SetValue(true)
+-- Their size, and the option of the block.
+RC.settings.raidWidth:SetValue(60)
+RC.settings.memberHeight:SetValue(40)
+eq(size(block) .. " " .. size(button(RC, 2)) .. " " .. button(RC, 6):anchor("TOPLEFT")[5], "192x240 60x40 -62", "raid: resized")
+eq(memberCell(RC, "player").width, 200, "raid: not one's own group's cells")
+RC.settings.raidWidth:SetValue(90)
+RC.settings.memberHeight:SetValue(42)
+RC.settings.groupFrames:SetValue(false)
+eq(ownCells(RC) .. cells(RC), "", "raid: off with the group's cells")
+RC.settings.groupFrames:SetValue(true)
 check(cells(RC) ~= "", "raid: on again at once")
-RC.settings.partyCures:SetValue(false)
-eq(ownCells(RC) .. cells(RC), "", "raid: off with the party's cells")
-RC.settings.partyCures:SetValue(true)
 -- Out of the raid, in combat too.
 RC.enterCombat()
 RC.setParty({ name = "Bob" })
 eq(ownCells(RC) .. " / " .. cells(RC), "Me Bob / ", "raid: left in combat")
 RC.leaveCombat()
 eq(ownCells(RC) .. " / " .. cells(RC), "Me Bob / ", "raid: left")
-RC.printed = {}
-RC.slash("/inst diag")
-contains(RC.printed, "Party cures, raid: not in one", "raid: diag, out of a raid")
-RC.slash("/inst diag")
 clean(RC, "raid")
+-- One line per group, for a warrior.
+local RL = M.newWorld({ class = "WARRIOR", db = { raidLines = true } })
+RL.login()
+RL.player.group = 2
+RL.setRaid({ name = "Ann", group = 1 }, RL.player, { name = "Dan", group = 4 }, { name = "Cid", group = 1 }, { name = "Eve", group = 4 },
+    { name = "Zoe", group = 1 })
+eq(cells(RL), "1: 1 Ann 0,0; 4: 3 Dan 0,1; 4 Cid 1,0; 5 Eve 1,1; 6 Zoe 2,0", "raid's lines: one per group")
+eq(size(RL.env.InstinctRaid), "490x90", "raid's lines: as wide as the numbers and five members, as high as the two groups")
+local first = button(RL, 1)
+eq(anchor(first.groupText, "RIGHT", { [first.cell] = "cell" }) .. " " .. #first.groupText.points, "RIGHT cell LEFT -4 0 1",
+    "raid's lines: the number left of its line")
+eq(place(RL), "TOPLEFT group TOPRIGHT 8 0", "raid's lines: beside the group, nothing between them for a warrior")
+eq(first.cell:anchor("BOTTOMRIGHT")[4], 90, "raid's lines: no square for a warrior")
+eq(RL.settings.raidLines.name, "One line per group of the raid", "raid's lines: their option")
+RL.settings.raidLines:SetValue(false)
+eq(cells(RL), "1: 1 Ann 0,0; 4: 3 Dan 1,0; 4 Cid 0,1; 5 Eve 1,1; 6 Zoe 0,2", "raid's lines: turned off, one column per group at once")
+eq(#first.groupText.points .. " " .. first.groupText.points[1][1], "1 BOTTOM", "raid's lines: turned off, the number above its column")
+RL.enterCombat()
+RL.settings.raidLines:SetValue(true)
+eq(first.groupText.points[1][1], "BOTTOM", "raid's lines: in combat, not yet")
+RL.leaveCombat()
+eq(first.groupText.points[1][1], "RIGHT", "raid's lines: at the end of combat")
+RL.setParty()
+RL.slash("/inst unlock")
+eq(size(RL.env.InstinctRaid), "490x42", "raid's lines: their place out of a raid, one group")
+clean(RL, "raid's lines")
+eq(F.settings.raidLines.name, "Une ligne par groupe du raid", "raid's lines: their option in French")
 -- Joined in combat: created at its end.
 local J = M.newWorld()
 J.login()
 J.enterCombat()
 J.player.group = 1
 J.setRaid(J.player, { name = "Ann", group = 2 })
-eq(ownCells(J) .. " / " .. tostring(J.env.InstinctCure_raid1), "Me / nil", "raid: joined in combat, one's own cell only")
+eq(ownCells(J) .. " / " .. tostring(J.env.InstinctGroup_raid1), "Me / nil", "raid: joined in combat, one's own cell only")
 J.leaveCombat()
 eq(cells(J), "2: 2 Ann 0,0", "raid: joined in combat, the others at its end")
 clean(J, "raid joined in combat")
@@ -3049,88 +3400,47 @@ FR.login()
 for i = 1, 40 do members[i] = i == 12 and FR.player or { name = "P" .. i } members[i].group = math.ceil(i / 5) end
 FR.setRaid(unpack(members))
 eq(select(2, cells(FR):gsub(";", "")) + 1, 35, "raid: 35 members in the other groups of a full raid")
-eq(size(FR.env.InstinctRaidCures), "276x220", "raid: seven lines")
+eq(size(FR.env.InstinctRaid), "666x250", "raid: seven columns")
 clean(FR, "raid, full")
 -- The groups hidden by the game: no cells, no error.
 local SR = M.newWorld({ secret = true })
 SR.login()
 SR.player.group = 1
 SR.setRaid(SR.player, { name = "Ann", group = 2 })
-SR.advance(1)
+SR.advance(3)
 eq(cells(SR), "", "raid: secret groups, no cells")
 clean(SR, "raid, secret")
--- Moved on their own; until then they follow the row.
+-- Moved on their own; until then they follow the group.
 local MR = M.newWorld()
 MR.login()
-local veil = (MR.env.InstinctRaidCures or NO_BUTTON).veil or NO_BUTTON
+local veil = MR.env.InstinctRaid.veil
 check(not veil:IsVisible(), "raid's place: no veil while locked")
 MR.slash("/inst unlock")
 check(veil:IsVisible() and veil.mouse, "raid's place: shown out of a raid while unlocked, under the mouse")
-eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaidCures), "Raid LeftButton 276x28",
-    "raid's place: named, dragged with the left button, one line high")
-MR.drag(MR.env.InstinctPartyCures.veil, "TOP", 5, -200)
-eq(place(MR), "BOTTOMLEFT row BOTTOMRIGHT 8 0", "raid's place: follows the row until it is moved")
+eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 90x250",
+    "raid's place: named, dragged with the left button, one group wide")
+MR.drag(MR.env.InstinctGroup.veil, "TOP", 5, -200)
+eq(place(MR), "TOPLEFT group TOPRIGHT 50 16", "raid's place: follows the group until it is moved")
 MR.drag(veil, "TOPLEFT", 40, -50)
 MR.slash("/inst lock")
-eq(place(MR), "TOPLEFT UIParent TOPLEFT 40 -50", "raid's place: moved on its own")
-eq(MR.env.InstinctDB.curesPosition.x, 5, "raid's place: the row stays")
+eq(place(MR), "TOPLEFT UIParent BOTTOMLEFT 40 718", "raid's place: moved on its own")
+eq(MR.env.InstinctDB.groupPosition.x, 587.5, "raid's place: the group stays")
 MR.player.group = 1
 MR.setRaid(MR.player, { name = "Ann", group = 2 })
 check(button(MR, 2):IsVisible() and not veil:IsVisible(), "raid's place: locked, the cells clickable")
 MR.trigger("EditMode.Enter")
-check(veil:IsVisible() and veil.level > button(MR, 2).level, "raid's place: in Edit Mode too, its veil over the cells")
+check(veil:IsVisible() and veil.level > cure(MR, "raid2").level, "raid's place: in Edit Mode too, its veil over the cells")
 MR.enterCombat()
 MR.trigger("EditMode.Exit")
 check(not veil:IsVisible() and button(MR, 2):IsVisible(), "raid's place: Edit Mode closed in combat, the cells clickable")
 MR.leaveCombat()
 local PR = MR.reload()
 PR.login()
-eq(place(PR), "TOPLEFT UIParent TOPLEFT 40 -50", "raid's place: kept after a reload")
+eq(place(PR), "TOPLEFT UIParent BOTTOMLEFT 40 718", "raid's place: kept after a reload")
 PR.slash("/inst reset")
-eq(place(PR), "BOTTOMLEFT row BOTTOMRIGHT 8 0", "raid's place: reset, right of the row again")
+eq(place(PR), "TOPLEFT group TOPRIGHT 50 16", "raid's place: reset, beside the group again")
 clean(MR, "raid moved")
 clean(PR, "raid reset")
--- The groups side by side: one column each, all on the same line.
-local CO = M.newWorld({ db = { raidColumns = true } })
-CO.login()
-CO.player.group = 2
-local function columnPlaces(world) -- "index column,line", the group's number before its first one
-    local list = {}
-    for i = 1, 40 do
-        local member = button(world, i)
-        if member:IsVisible() then
-            local at, number = member:anchor("TOPLEFT"), member.cell.groupText
-            list[#list + 1] = ("%s%d %g,%g"):format(number.text ~= "" and number.text .. ": " or "", i,
-                at[4] / (CELL_WIDTH + 4), (-at[5] - 16) / 32)
-        end
-    end
-    return table.concat(list, "; ")
-end
-CO.setRaid({ name = "Ann", group = 1 }, CO.player, { name = "Dan", group = 4 }, { name = "Cid", group = 1 }, { name = "Eve", group = 4 },
-    { name = "Zoe", group = 1 })
-eq(columnPlaces(CO), "1: 1 0,0; 4: 3 1,0; 4 0,1; 5 1,1; 6 0,2", "raid's columns: one per group, without holes")
-near(CO.env.InstinctRaidCures.width, 2 * CELL_WIDTH + 4, "raid's columns: as wide as the two groups")
-eq(CO.env.InstinctRaidCures.height, 16 + 5 * 32 - 4, "raid's columns: as high as the numbers and five members")
-local first = button(CO, 1).cell
-eq(anchor(first.groupText, "BOTTOM", { [first] = "cell" }) .. " " .. #first.groupText.points, "BOTTOM cell TOP 0 4 1",
-    "raid's columns: the number above its column")
-eq(place(CO), "BOTTOMLEFT row BOTTOMRIGHT 8 0", "raid's columns: first right of the row too")
-eq(ownCells(CO), "Me", "raid's columns: one's own group still in its row")
-eq(CO.settings.raidColumns.name, "The raid's groups side by side", "raid's columns: their option")
-CO.settings.raidColumns:SetValue(false)
-eq(cells(CO), "1: 1 Ann 0,0; 4: 3 Dan 0,1; 4 Cid 1,0; 5 Eve 1,1; 6 Zoe 2,0", "raid's columns: turned off, one group per line at once")
-eq(anchor(first.groupText, "RIGHT", { [first] = "cell" }) .. " " .. #first.groupText.points, "RIGHT cell LEFT -4 0 1",
-    "raid's columns: turned off, the number left of its line")
-CO.enterCombat()
-CO.settings.raidColumns:SetValue(true)
-check(cells(CO):find("4 Cid 1,0", 1, true), "raid's columns: in combat, not yet")
-CO.leaveCombat()
-eq(columnPlaces(CO), "1: 1 0,0; 4: 3 1,0; 4 0,1; 5 1,1; 6 0,2", "raid's columns: at the end of combat")
-CO.setParty()
-CO.slash("/inst unlock")
-near(CO.env.InstinctRaidCures.width, CELL_WIDTH, "raid's columns: their place out of a raid, one group")
-clean(CO, "raid's columns")
-eq(F.settings.raidColumns.name, "Groupes du raid côte à côte", "raid's columns: their option in French")
 -- Mark of the Wild for the whole raid, in the cells' corner.
 local MW = M.newWorld()
 MW.login()
@@ -3147,8 +3457,8 @@ end
 eq(raidMarks(MW), "party1 raid2", "raid's marks: each member without it, once")
 local leaMark, leaButton = MW.env.InstinctMark_raid2, button(MW, 2)
 check(leaMark.parent == leaButton and leaMark.level > leaButton.level, "raid's marks: over the cell, they take the click")
-eq(anchor(leaMark, "TOPRIGHT", { [leaButton] = "cell" }) .. " " .. size(leaMark), "TOPRIGHT cell TOPRIGHT 0 0 14x14",
-    "raid's marks: in the corner, above the name")
+eq(anchor(leaMark, "TOPRIGHT", { [leaButton.cell] = "cell" }) .. " " .. size(leaMark), "TOPRIGHT cell TOPRIGHT 0 0 14x14",
+    "raid's marks: in the cell's corner")
 MW.casts = {}
 leaMark:click()
 eq(#MW.casts .. " " .. tostring((MW.casts[1] or {})[1]) .. " " .. tostring((MW.casts[1] or {})[2]), "1 Mark of the Wild raid2",
@@ -3157,75 +3467,26 @@ lea.buffs = { { name = "Mark of the Wild" } }
 MW.advance(0.3)
 eq(raidMarks(MW), "party1", "raid's marks: gone once cast")
 lea.buffs = nil
-MW.advance(0.3)
 MW.enterCombat()
 MW.advance(1)
 eq(raidMarks(MW), "", "raid's marks: none in combat")
 MW.leaveCombat()
 eq(raidMarks(MW), "party1 raid2", "raid's marks: back at its end")
-MW.settings.missingMark:SetValue(false)
-eq(raidMarks(MW), "", "raid's marks: off in the options")
-MW.settings.missingMark:SetValue(true)
-MW.settings.curesHeight:SetValue(48)
-eq(size(leaMark), "34x34", "raid's marks: bigger in higher cells")
-MW.settings.curesWidth:SetValue(200)
-near(leaMark.width, (200 - 16) / 5 - 12, "raid's marks: clear of the role in narrow cells")
-MW.settings.curesHeight:SetValue(16)
-eq(size(leaMark), "12x12", "raid's marks: never smaller than the role")
 clean(MW, "raid's marks")
--- The tanks' and the healers' icon.
-local RO = M.newWorld()
-RO.login()
-RO.player.group, RO.player.role = 1, "HEALER"
-local function roles(world)
-    local list = {}
-    for _, name in ipairs({ "player", "party1", "party2", "raid1", "raid2", "raid3", "raid4", "raid5", "raid6" }) do
-        local member = world.env["InstinctCure_" .. name]
-        if member and member:IsVisible() and member.cell.roleIcon:IsVisible() then
-            list[#list + 1] = name .. " " .. member.cell.roleIcon.atlas:match("%-(%a+)$")
-        end
-    end
-    return table.concat(list, ", ")
-end
-local tank, healer, dps = { name = "Tia", role = "TANK", group = 1 }, { name = "Hal", role = "HEALER", group = 2 },
-    { name = "Dov", role = "DAMAGER", group = 1 }
-RO.setParty(tank, dps)
-eq(roles(RO), "player healer, party1 tank", "roles: in a group, one's own too, none for a damage dealer")
-local mainTank = { name = "Max", mainTank = true, group = 2 }
-RO.setRaid(RO.player, tank, dps, healer, mainTank, { name = "Non", group = 2 })
-eq(roles(RO), "player healer, party1 tank, raid4 healer, raid5 tank",
-    "roles: in a raid too, a main tank is a tank, none without a role")
-local healerCell = button(RO, 4).cell
-eq(anchor(healerCell.roleIcon, "TOPLEFT", { [healerCell] = "cell" }) .. " " .. size(healerCell.roleIcon),
-    "TOPLEFT cell TOPLEFT 1 -1 12x12", "roles: in the cell's corner")
-local debuffLevel = healerCell.regions and button(RO, 4).container.slots.debuff.frame.bound.duration.parent.level
-check(healerCell.roleIcon.parent.level > debuffLevel and healerCell.roleIcon.parent.level < button(RO, 4).level,
-    "roles: over a debuff, under the button")
-RO.enterCombat()
-mainTank.mainTank, dps.role = nil, "TANK"
-RO.advance(3)
-eq(roles(RO), "player healer, party1 tank, party2 tank, raid4 healer", "roles: changed in combat")
-RO.secret, dps.role = true, "DAMAGER"
-RO.advance(3)
-eq(roles(RO), "player healer, party1 tank, party2 tank, raid4 healer", "roles: secret, the last ones known")
-RO.secret = false
-RO.advance(3)
-eq(roles(RO), "player healer, party1 tank, raid4 healer", "roles: readable again")
-RO.leaveCombat()
-clean(RO, "roles")
 -- The cells hidden aren't checked: those of the raid once out of it, those of the
--- party alone. Nor are the names more often than needed.
+-- group alone, nor the raid's of one's own group.
 local LC, reads = M.newWorld(), {}
 local function countReads(functions, name)
     local original = functions[name]
     functions[name] = function(...)
         local unitName = name == "IsSpellInRange" and select(2, ...) or ...
-        if name ~= "UnitName" or unitName:find("^raid") or unitName:find("^party") then reads[name] = (reads[name] or 0) + 1 end
+        if unitName ~= "target" then reads[name] = (reads[name] or 0) + 1 end
         return original(...)
     end
 end
 countReads(LC.env, "UnitName")
 countReads(LC.env, "UnitIsVisible")
+countReads(LC.env, "UnitHealthMax")
 countReads(LC.env.C_Spell, "IsSpellInRange")
 LC.login()
 local function readsIn3Seconds()
@@ -3234,20 +3495,185 @@ local function readsIn3Seconds()
     LC.advance(3)
     return ("%d names, %d buffs, %d ranges"):format(reads.UnitName or 0, reads.UnitIsVisible or 0, reads.IsSpellInRange or 0)
 end
-eq(readsIn3Seconds(), "0 names, 10 buffs, 0 ranges", "checks: alone, one's own buff only")
+eq(readsIn3Seconds(), "1 names, 10 buffs, 0 ranges", "checks: alone, one's own cell only")
 LC.player.group = 1
 LC.setRaid(LC.player, { name = "Ann", group = 1 }, { name = "Bob", group = 2 })
-eq(readsIn3Seconds(), "2 names, 30 buffs, 20 ranges", "checks: in a raid, each cell shown, once")
+eq(readsIn3Seconds(), "3 names, 30 buffs, 20 ranges", "checks: in a raid, each cell shown, once")
+reads = {}
+LC.fire("UNIT_HEALTH", "party1")
+LC.fire("UNIT_HEALTH", "raid2")
+eq(reads.UnitHealthMax, 1, "checks: an event of a hidden cell costs nothing")
 LC.enterCombat()
-eq(readsIn3Seconds(), "2 names, 0 buffs, 20 ranges", "checks: in combat, no buffs")
+eq(readsIn3Seconds(), "3 names, 0 buffs, 20 ranges", "checks: in combat, no buffs")
 LC.leaveCombat()
 LC.setParty()
-eq(readsIn3Seconds(), "0 names, 10 buffs, 0 ranges", "checks: out of the raid, one's own buff only again")
+eq(readsIn3Seconds(), "1 names, 10 buffs, 0 ranges", "checks: out of the raid, one's own cell only again")
 clean(LC, "checks")
-eq(F.settings.raidCures.name, "Montrer les autres groupes du raid", "raid: its option in French")
-eq(G.env.InstinctRaidCures, nil, "warrior: no raid")
 end
-testRaidCures()
+testRaidCells()
+
+---------------------------------------------------------------------------
+-- 20. The pets, under their owners
+---------------------------------------------------------------------------
+local function testPets()
+local PT = M.newWorld({ class = "WARRIOR" })
+PT.login()
+local PETS = { "pet", "partypet1", "partypet2", "partypet3", "partypet4" }
+local function shownPets(world)
+    local list = {}
+    for _, name in ipairs(PETS) do if memberCell(world, name):IsVisible() then list[#list + 1] = name end end
+    return table.concat(list, " ")
+end
+-- How far from the top each member's cell is, then the block's height.
+local function heights(world)
+    local list = {}
+    for _, name in ipairs(MEMBERS) do list[#list + 1] = ("%g"):format(math.abs(memberCell(world, name):anchor("TOPLEFT")[5])) end
+    return table.concat(list, " ") .. " / " .. world.env.InstinctGroup.height
+end
+local function setPet(world, name, pet)
+    local owner = name == "player" and world.player or world.party[tonumber(name:match("%d"))]
+    owner.pet = pet
+    world.fire("UNIT_PET", name)
+end
+setPet(PT, "player", { name = "Own" })
+eq(shownPets(PT) .. ", " .. heights(PT), "pet, 0 66 114 162 210 / 252", "pets: one's own, without a group too")
+setPet(PT, "player", nil)
+local bob, lea, tom = { name = "Bob", class = "HUNTER" }, { name = "Lea", class = "MAGE" }, { name = "Tom", class = "MAGE" }
+PT.setParty(bob, lea, tom)
+eq(shownPets(PT), "", "pets: none yet")
+eq(heights(PT), "0 48 114 162 210 / 252", "pets: the room of a hunter's, without it too")
+setPet(PT, "party1", { name = "Rex", class = "WARRIOR", health = 50, healthMax = 200, pvp = true })
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 48 114 162 210 / 252", "pets: a hunter's, nothing moves")
+local hunter, rex = memberCell(PT, "party1"), memberCell(PT, "partypet1")
+eq(tostring(rex.template) .. " " .. tostring(rex.attributes.unit) .. " " .. size(rex), "SecureUnitButtonTemplate partypet1 200x16",
+    "pets: a secure unit button, lower")
+eq(anchor(rex, "TOPLEFT", { [hunter] = "owner" }), "TOPLEFT owner BOTTOMLEFT 0 -2", "pets: just under its owner")
+check(rex.level == hunter.level, "pets: over its cell too")
+rex:click()
+rex:click("RightButton")
+eq(table.concat(PT.targeted, " ") .. ", " .. table.concat(PT.menus, " "), "partypet1, partypet1", "pets: the same clicks")
+eq(rex.nameText.text .. " " .. rex.statusText.text .. " " .. rex.health.value, "Rex 25% 50", "pets: its name and its health")
+eq(rex.nameText:anchor("TOPLEFT")[4] .. " " .. rex.nameText:anchor("TOPRIGHT")[4], "3 -32", "pets: its name left of its percentage")
+rgb(rex.health.color, 0, 0.6, 0.096, "pets: green, not in the color of a class")
+eq(tostring(rex.power:IsVisible()) .. " " .. anchor(rex.health, "BOTTOMRIGHT", { [rex.cell] = "cell" }), "false BOTTOMRIGHT cell BOTTOMRIGHT 0 0",
+    "pets: the health fills the cell, no power")
+eq(rex.cell:anchor("BOTTOMRIGHT")[4] .. " " .. rex.heals.width, "200 200", "pets: as wide as its owner's")
+check(not rex.pvpIcon:IsVisible() and rex.auras == nil and rex.pet == nil, "pets: no PvP icon, no auras, no pet of its own")
+bob.pet.health = 100
+PT.fire("UNIT_HEALTH", "partypet1")
+eq(rex.statusText.text, "50%", "pets: its health followed")
+bob.pet.threat, bob.pet.notInRange = 3, true
+PT.fire("UNIT_THREAT_SITUATION_UPDATE", "partypet1")
+PT.fire("UNIT_IN_RANGE_UPDATE", "partypet1")
+PT.fire("UNIT_PET", "partypet1") -- a pet has none
+PT.setTarget(bob.pet)
+eq(tostring(rex.threat:IsVisible()) .. " " .. rex.cell.alpha .. " " .. rex.selection.alpha .. " " .. hunter.selection.alpha, "true 0.4 1 0",
+    "pets: attacked, out of range, targeted")
+PT.setTarget(nil)
+PT.hover(rex, true)
+eq(PT.tooltip .. " " .. PT.env.InstinctGroupAuras.unit, "partypet1 partypet1", "pets: its tooltip and its auras under the mouse")
+PT.hover(rex, false)
+-- In combat, nothing can move: it shows where its room is kept.
+PT.enterCombat()
+setPet(PT, "party1", nil)
+eq(shownPets(PT) .. ", " .. heights(PT), ", 0 48 114 162 210 / 252", "pets: dismissed in combat")
+setPet(PT, "party1", { name = "Max", health = 1, healthMax = 1 })
+eq(shownPets(PT) .. " " .. rex.nameText.text, "partypet1 Max", "pets: another one called in combat")
+setPet(PT, "party1", { name = "Kit", health = 1, healthMax = 1 })
+eq(rex.nameText.text, "Kit", "pets: replaced at once")
+setPet(PT, "party2", { name = "Imp" })
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 48 114 162 210 / 252", "pets: without a room, not before the end of combat")
+PT.leaveCombat()
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1 partypet2, 0 48 114 180 228 / 270", "pets: then in its room")
+setPet(PT, "party2", nil)
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 48 114 162 210 / 252", "pets: gone, its room too")
+setPet(PT, "player", { name = "Own" })
+eq(shownPets(PT) .. ", " .. heights(PT), "pet partypet1, 0 66 132 180 228 / 270", "pets: one's own")
+-- Moved, the block keeps its top whatever its height.
+PT.slash("/inst unlock")
+PT.drag(PT.env.InstinctGroup.veil, "LEFT", 10, 0)
+PT.slash("/inst lock")
+eq(groupPlace(PT, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 10 519", "pets: the block moved")
+setPet(PT, "player", nil)
+eq(groupPlace(PT, "TOPLEFT") .. " " .. PT.env.InstinctGroup.height, "TOPLEFT UIParent BOTTOMLEFT 10 519 252", "pets: its top stays")
+PT.setParty(lea)
+eq(shownPets(PT) .. ", " .. heights(PT), ", 0 48 96 144 192 / 234", "pets: gone with their owner")
+clean(PT, "pets")
+-- The happiness of a hunter's own pet.
+local PH = M.newWorld({ class = "HUNTER" })
+PH.login()
+local own = memberCell(PH, "pet")
+local function mood()
+    return own.roleIcon:IsVisible() and own.roleIcon.atlas .. " " .. own.nameText:anchor("TOPLEFT")[4] or "none"
+end
+eq(heights(PH), "0 66 114 162 210 / 252", "pets: the room of one's own, for a hunter")
+setPet(PH, "player", { name = "Rex", happiness = 3 })
+eq(mood(), "UI-PetHappiness 16", "pets: happy, left of its name")
+PH.player.pet.happiness = 2
+PH.fire("UNIT_HAPPINESS", "pet")
+eq(mood(), "UI-PetNeutral 16", "pets: content")
+PH.player.pet.happiness = 1
+PH.fire("UNIT_HAPPINESS", "pet")
+eq(mood(), "UI-PetMad 16", "pets: unhappy")
+PH.player.pet.happiness = nil
+PH.fire("UNIT_HAPPINESS", "pet")
+eq(mood(), "none", "pets: not told")
+PH.player.pet.happiness = 3
+PH.setParty({ name = "Bob", class = "HUNTER", pet = { name = "Max", happiness = 1 } })
+check(not memberCell(PH, "partypet1").roleIcon:IsVisible(), "pets: not another hunter's")
+PH.player.class = "WARLOCK"
+PH.advance(3)
+eq(mood(), "none", "pets: a hunter's only")
+clean(PH, "pets, happiness")
+-- A druid's cells: no square for the pets.
+local PD = M.newWorld()
+PD.login()
+PD.setParty({ name = "Bob", class = "HUNTER", pet = { name = "Rex", dead = true } })
+local his = memberCell(PD, "partypet1")
+eq(size(his) .. " " .. his.statusText.text .. " " .. tostring(his.square), "156x16 Dead nil", "pets: as wide as the cell without its square")
+PD.settings.partyCures:SetValue(false)
+eq(size(his), "200x16", "pets: as wide as the cell without squares")
+-- The raid's: under their owners too.
+local rex2 = { name = "Rex", dead = true }
+PD.settings.partyCures:SetValue(true)
+PD.player.group = 1
+PD.setRaid(PD.player, { name = "Ann", class = "HUNTER", group = 2, pet = rex2 }, { name = "Cid", group = 2 },
+    { name = "Dan", group = 3 }, { name = "Eve", group = 3 })
+local function raidPlaces(world)
+    local list = {}
+    for i = 2, #world.raid do
+        local point = memberCell(world, "raid" .. i):anchor("TOPLEFT")
+        list[#list + 1] = ("%g,%g"):format(point[4], -point[5])
+    end
+    return table.concat(list, " ") .. " / " .. size(world.env.InstinctRaid)
+end
+eq(raidPlaces(PD), "0,16 0,82 96,16 96,64 / 186x250", "raid's pets: a column, with their room")
+local hers = memberCell(PD, "raidpet2")
+eq(size(hers) .. " " .. hers.nameText.text .. " " .. hers.nameText:anchor("TOPRIGHT")[4] .. " " .. tostring(hers.statusText:IsVisible()), "60x16 Rex -3 false",
+    "raid's pets: their name only on their health")
+check(hers:IsVisible() and not memberCell(PD, "raidpet3"):IsVisible(), "raid's pets: for who has one")
+PD.settings.raidLines:SetValue(true)
+eq(raidPlaces(PD), "16,0 112,0 16,66 112,66 / 490x108", "raid's pets: a line as high as its highest cell")
+PD.settings.raidLines:SetValue(false)
+local hunters = { PD.player }
+for i = 1, 5 do hunters[i + 1] = { name = "H" .. i, class = "HUNTER", group = 2 } end
+PD.setRaid(unpack(hunters))
+eq(raidPlaces(PD), "0,16 0,82 0,148 0,214 0,280 / 90x340", "raid's pets: five hunters")
+PD.player.group = 2
+PD.setRaid(PD.player, { name = "Ann", class = "HUNTER", group = 2, pet = rex2 })
+eq(shownPets(PD) .. " " .. tostring(memberCell(PD, "raidpet2"):IsVisible()), "partypet1 false", "raid's pets: one's own group's, in its block only")
+clean(PD, "raid's pets")
+-- What the game keeps secret.
+local PS = M.newWorld({ secret = true })
+PS.login()
+PS.setParty({ name = "Bob", class = "HUNTER" }, { name = "Lea", class = "HUNTER", pet = { name = "Rex", health = 1, healthMax = 2 } })
+eq(heights(PS) .. " " .. shownPets(PS) .. " " .. memberCell(PS, "partypet2").nameText.text, "0 48 96 162 210 / 252 partypet2 Rex",
+    "pets, secret: a room only for who has one, while the class isn't known")
+clean(PS, "pets, secret")
+end
+testPets()
+end
+testGroup()
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

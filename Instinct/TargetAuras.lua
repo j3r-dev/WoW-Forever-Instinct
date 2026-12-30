@@ -41,10 +41,11 @@ local function debuffFilter()
     return ns.db.onlyMyDebuffs and "HARMFUL|PLAYER" or "HARMFUL"
 end
 
--- Called by the game for each icon it creates: the parts the addon draws, and
--- those the game fills (icon, time left, stacks, dispel type's color).
-local function setUpIcon(button)
-    button:SetSize(ICON_SIZE, ICON_SIZE)
+-- The parts of an icon that the addon draws, and that the game fills: icon,
+-- dispel type's color, shade of the time left, stacks. Returns the frame of its
+-- texts. For the group's cells too (GroupFrames.lua).
+function targetAuras.setUpIcon(button, size, countSize)
+    button:SetSize(size, size)
     button:SetIcon(ns.bars.addIcon(button)) -- in a black border, for buffs
 
     -- Over the black border: a debuff's, in the color of its dispel type.
@@ -67,14 +68,40 @@ local function setUpIcon(button)
     texts:SetFrameLevel(cooldown:GetFrameLevel() + 1)
     local count = texts:CreateFontString(nil, "OVERLAY")
     count:SetPoint("BOTTOMRIGHT", 1, 0)
-    ns.bars.setFont(count, COUNT_SIZE)
+    ns.bars.setFont(count, countSize)
     button:SetApplicationCount(count)
+    return texts
+end
+
+-- Called by the game for each icon of a grid that it creates: with the time left
+-- written under it.
+local function setUpGridIcon(button)
+    local texts = targetAuras.setUpIcon(button, ICON_SIZE, COUNT_SIZE)
     local duration = texts:CreateFontString(nil, "OVERLAY")
     duration:SetPoint("TOP", button, "BOTTOM", 0, -1)
     ns.bars.setFont(duration, DURATION_SIZE)
     button:SetDurationText(duration, { -- the game's format: "57 m", "8 s"
         textColor = { curve = TIME_LEFT_COLOR, property = Enum.DurationTextBindingProperty.RemainingDuration },
     })
+end
+
+-- A grid of a unit's debuffs, then its buffs on lines of their own, buffLines at
+-- most. For a member of the group too (GroupFrames.lua).
+function targetAuras.createGrid(name, parent, filter, buffLines)
+    local grid = CreateFrame("AuraContainer", name, parent, "CustomAuraContainerTemplate")
+    grid:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
+    grid:AddAuraGroup("debuffs", filter, {
+        maxFrameCount = DEBUFF_LINES * COLUMNS,
+        initializeFrame = setUpGridIcon,
+        layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
+    })
+    grid:AddAuraGroup("buffs", "HELPFUL", {
+        maxFrameCount = buffLines * COLUMNS,
+        initializeFrame = setUpGridIcon,
+        layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
+                   forceNewLine = true, groupLineSpacing = GROUP_SPACING },
+    })
+    return grid
 end
 
 -- Icons as high as the target's bar, ICON_GAP away from it, the first line beside
@@ -101,20 +128,8 @@ function targetAuras.applySettings()
 end
 
 function targetAuras.init()
-    container = CreateFrame("AuraContainer", "InstinctTargetAuras", ns.bars.target, "CustomAuraContainerTemplate")
+    container = targetAuras.createGrid("InstinctTargetAuras", ns.bars.target, debuffFilter(), BUFF_LINES)
     container:SetUnit("target")
-    container:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
-    container:AddAuraGroup("debuffs", debuffFilter(), {
-        maxFrameCount = DEBUFF_LINES * COLUMNS,
-        initializeFrame = setUpIcon,
-        layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
-    })
-    container:AddAuraGroup("buffs", "HELPFUL", {
-        maxFrameCount = BUFF_LINES * COLUMNS,
-        initializeFrame = setUpIcon,
-        layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
-                   forceNewLine = true, groupLineSpacing = GROUP_SPACING },
-    })
     place()
     ns.bars.onSettingsApplied = place -- with the bar's size, out of combat
 

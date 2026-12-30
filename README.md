@@ -6,9 +6,10 @@ An addon for **World of Warcraft: Forever** that helps in combat, with features 
 
 - **health and power bars** under your character, in place of Blizzard's personal resource display, with a **mana bar** in cat and bear forms;
 - the **target's health** in the upper part of the screen (or wherever you move it), on a wider bar, colored by its reaction, with its **level** (colored by difficulty) and **name**, its **target**, its portrait (in Blizzard's dragon for an **elite**, a boss or a **rare**), its **debuffs and buffs**, and your **combo points**;
+- **you, the group and the raid** in cells of its own, in place of Blizzard's frames, with the same information;
 - bars that **hide at rest** out of combat;
 - a **spell or an item** of your choice with a click on your health or mana bar (for druids, **Barkskin** and **Innervate** by default);
-- for druids, **Clearcasting** (Omen of Clarity) and **Eclipse** alerts, the **poisons and curses** of the party and the raid cured with a click, and who lacks **Mark of the Wild**;
+- for druids, **Clearcasting** (Omen of Clarity) and **Eclipse** alerts, the **poisons and curses** of the group and the raid cured with a click, and who lacks **Mark of the Wild**;
 - for warriors, **Battle Shout**'s icon while it is up.
 
 Current version: **1.1.0**. Available in English and French (used automatically on a French client). The settings are saved per character.
@@ -50,14 +51,17 @@ In cat form:
      +----+   +----------------------------------+
               |              energy          100 |  energy, or rage in bear form
               +----------------------------------+
+```
 
-              +----+ +----+ +----+ +----+ +----+
-              |    | |    | |(Po)| |    | |    |    in a group: green for a poison, purple for a curse;
-              +----+ +----+ +----+ +----+ +----+    left click: cures the poison, right click: removes the curse
-                Me    Bob    Lea    Tom    Zoe
-                     +----+               +----+
-                     | MW |               | MW |    out of combat: who lacks Mark of the Wild, a click casts it
-                     +----+               +----+
+On the left of the screen, you, then your group, for a druid:
+
+```
++---------------------------+------+
+| (T) Bob                   | (Po) |  +----+
+| [De][Bu]              75% | 12 s |  | MW |    the square: green for a poison, purple for a curse;
+| ======== mana =========   |      |  +----+    left click: cures the poison, right click: removes the curse
++---------------------------+------+            MW: out of combat, who lacks Mark of the Wild, a click casts it
+  the rest of the cell: left click: targets, right click: the game's menu
 ```
 
 ### Health and power
@@ -127,37 +131,51 @@ While Barkskin or Innervate is up on you, its icon stays in the middle of its ba
 
 These clicks are off while the bars are hidden at rest, so that nothing invisible catches your clicks under your character, and while they are unlocked to be moved. Right clicks go through the bars, to the camera and the world.
 
-### The party's poisons and curses (druids)
+### The group and the raid
 
-In a group, a row of cells shows: yours, always the first on the left, then one per party member, with their names. It first shows under your bars, clear of the third one, then wherever you move it. They are dark and discreet, until a member gets a poison or a curse that you can cure: the cell takes its color, **green for a poison, purple for a curse**, and shows its icon, both blinking, with its time left. Then, on this cell:
+On the left of the screen, Instinct shows a **cell for you**, always, in a group or not, then one per member of your group, from top to bottom. Blizzard's frames, yours included, hide. Each cell shows what Blizzard's do:
+
+- the **health**, in the color of the class, and its percentage; over it, the **heals on their way** (green), the **shields** (light blue) and what **absorbs the heals** (dark red); "Dead", "Ghost" or "Offline" in place of the percentage; and the **power** under it (mana, energy or rage);
+- the **name**, with your **level** before yours, after the icon of a **tank**, a **healer** or the raid's main assist, and the **leader**'s crown; on the right, the **PvP** icon while it is on, and in your cell the **resting** one;
+- its **debuffs**, then the **buffs you cast** on it, as many as fit;
+- its **pet**, in a lower cell under it: its name, its health and its percentage, and for a hunter, the happiness of your own;
+- in the middle, the answer to a **ready check**, a **summon**, a **resurrection** on its way, **another phase** or another group;
+- a **white outline** for your target, a **yellow to red** one for who draws the enemies' attention; out of range (40 yards), the cell is dimmed.
+
+A **left click** targets the member, a **right click** opens the game's menu, as on Blizzard's frames. Under the mouse, the game's tooltip shows, and all the member's debuffs and buffs beside its cell, with their time left.
+
+A hunter and a warlock always have the room of their pet under their cell, as they can call it during a fight, when the game forbids moving the cells. The others have it while they have a pet: one that comes during a fight shows at its end.
+
+**In a raid**, this column is your own group, you first. The **other groups** show right of it, in smaller cells: a column per group, under its number. A setting puts each group on **a line** instead, after its number. These cells don't have the percentage nor the PvP icon; the pets are under their owners too. Someone who joins or changes group during a fight shows in the right place at its end; meanwhile, a click always goes to the member named in the cell.
+
+```
+                    A column per group:          A line per group:
+                        1       4
+| Me    |            | Ann | | Dan |             1 | Ann | | Cid |
+| Bob   |            | Cid | | Eve |             4 | Dan | | Eve |             you are in group 2
+| Zoe   |
+```
+
+The role is the one set in the game: by each player, by the group's leader (right click on a cell > Set Role) or by the role check; the raid's main tanks count as tanks. Someone who set none has no icon.
+
+Your group's cells and the raid's move each on their own (see [Settings](#settings)), and have their own width; the raid's follow your group's until you move them. The settings can turn all of it off: Blizzard's frames come back at once. Not taken over from them: the portraits, the voice chat's icon, and from your own frame, the time left before your PvP ends and your pet's power.
+
+### Poisons and curses (druids)
+
+At the end of each cell, a dark and discreet **square**. When the member gets a poison or a curse that you can cure, it takes its color, **green for a poison, purple for a curse**, and shows its icon, both blinking, with its time left. Then, on this square:
 
 - a **left click** casts Abolish Poison or Cure Poison on this member: the one chosen in the settings (Abolish Poison by default), or the other one until you learn it;
 - a **right click** casts Remove Curse.
 
-Nothing is cured on its own: the game wants a click for each spell. The color tells which one, as the addon can't know what the debuff is (see [Secret values](#secret-values)); for the same reason, it can't play a sound. With several debuffs on a member, the cell shows one of them, then the next one.
+Nothing is cured on its own: the game wants a click for each spell. The color tells which one, as the addon can't know what the debuff is (see [Secret values](#secret-values)); for the same reason, it can't play a sound. With several debuffs on a member, the square shows one of them, then the next one. It is dimmed out of the spells' range (30 yards), and takes the clicks even with nothing to cure: a click then casts the spell for nothing.
 
-A member out of range (30 yards) is dimmed. The cells take the clicks even with nothing to cure: a click then casts the spell for nothing.
-
-A **tank** and a **healer** have their role's icon in the top left corner of their cell, over a debuff too; nothing for the others. It is the role set in the game: by each player, by the group's leader (right click on a portrait > Set Role) or by the role check; the raid's main tanks count as tanks. Someone who set none has no icon.
-
-**In a raid**, this row is your own group, you first. The **other groups** have the same cells, with the same clicks, in a second block: one line per group, with its number on its left. A setting puts them **side by side** instead, all on the same line: one column per group, under its number. The names are in the cells, where a debuff covers them. The block first shows right of your row, growing upward, and follows it until you move it on its own. Someone who joins or changes group during a fight shows in the right place at its end; meanwhile, a click always goes to the member named in the cell. The settings can turn these groups off.
-
-```
-                         One group per line:          Side by side:
-                                                         1       4
-                         1 | Ann | | Cid |            | Ann | | Dan |
-| Me | | Bob | | Zoe |   4 | Dan | | Eve |            | Cid | | Eve |     you are in group 2
-```
-
-The row shows once you know one of these spells: Cure Poison (level 14, from a quest), Remove Curse (level 24) or Abolish Poison (level 26). It is independent of your bars: it has its own place (see [Settings](#settings)) and its own size, and isn't hidden at rest, as a poison can outlast the fight. The settings can turn it off.
+The squares show once you know one of these spells: Cure Poison (level 14, from a quest), Remove Curse (level 24) or Abolish Poison (level 26). The settings can turn them off: the cells take their room.
 
 ### Who lacks Mark of the Wild (druids)
 
-Out of combat, the icon of **Mark of the Wild** shows under the party's cells, below the name of each member without it, you included, and in a raid, in the top right corner of the other groups' cells (higher cells make it bigger): a left click casts it on them, at its highest rank you know. Gift of the Wild counts too. Nothing shows under a dead member, nor one too far away for the game to know its buffs.
+Out of combat, the icon of **Mark of the Wild** shows right of the cell of each member of your group without it, you included, and in a raid, in the top right corner of the other groups' cells: a left click casts it on them, at its highest rank you know. Gift of the Wild counts too. Nothing shows for a dead member, nor one too far away for the game to know its buffs.
 
-Yours shows without a group too, at the same place, without the cells, and even while your bars are hidden at rest.
-
-In combat, and in battlegrounds, the game hides the party's buffs from addons: the icons go as the fight starts and come back at its end. The settings can turn them off; they also go with the party's cells, when these are off.
+In combat, and in battlegrounds, the game hides the group's buffs from addons: the icons go as the fight starts and come back at its end. The settings can turn them off; they also go with the cells, when these are off.
 
 ### Battle Shout (warriors)
 
@@ -173,12 +191,12 @@ While **Battle Shout** is up on you, yours or another warrior's, its icon shows 
 |---|---|
 | `/inst` | Opens the settings (out of combat) |
 | `/inst help` | Lists the commands |
-| `/inst unlock` | Lets you drag your bars, the target's, the party's cells and the raid's, each on its own, with the left button (out of combat) |
+| `/inst unlock` | Lets you drag your bars, the target's, your group's cells and the raid's, each on its own, with the left button (out of combat) |
 | `/inst lock` | Locks the bars in place (out of combat) |
-| `/inst reset` | Puts your bars, the target's, the party's cells and the raid's back in their default place (out of combat), as the settings' Defaults button does |
+| `/inst reset` | Puts your bars, the target's, your group's cells and the raid's back in their default place (out of combat), as the settings' Defaults button does |
 | `/inst test` | Shows fake Clearcasting and Eclipse procs for 15 s (druids) |
 | `/inst sound` | Turns the sound of the procs on or off (druids), like its setting |
-| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, the target's classification and its dragon, why the bars stay shown, what a click on the health and mana bars uses, whether it is on, and whether it acts on the press or the release; for druids, Omen of Clarity, Starfire's and Wrath's cast times for Eclipse and its buff (out of combat), Innervate's border with its cooldown, the spells that cure the party, and whether Mark of the Wild is known; for warriors, Battle Shout's highest rank known, its buff (out of combat) and whether its icon is on. Then logs the procs and the cast times in the chat, until `/inst diag` again |
+| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, the target's classification and its dragon, why the bars stay shown, what a click on the health and mana bars uses, whether it is on, and whether it acts on the press or the release, whether the group's cells show, and your group in the raid; for druids, Omen of Clarity, Starfire's and Wrath's cast times for Eclipse and its buff (out of combat), Innervate's border with its cooldown, the spells that cure the group, and whether Mark of the Wild is known; for warriors, Battle Shout's highest rank known, its buff (out of combat) and whether its icon is on. Then logs the procs and the cast times in the chat, until `/inst diag` again |
 
 When something doesn't work, paste the output of `/inst diag` in an issue: it isn't translated, so that the developer can read it.
 
@@ -209,22 +227,23 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Debuffs and buffs upwards | on | on the target: from its bar up, its target under it; off, from its bar down, its target above it |
 | Show the target's target | on | right of the target's bar, above or under it; a click targets it |
 | Hide Blizzard's target frame | on | see [Blizzard's target frame](#blizzards-target-frame) |
+| Instinct's character, group and raid frames | on | off, Blizzard's come back; see [The group and the raid](#the-group-and-the-raid) |
+| Width of your group's cells | 200 | 120 to 300, the druids' square included |
+| Height of the cells | 42 | 40 to 52; the raid's too |
+| Width of the raid's other cells | 90 | 60 to 160, the druids' square included |
+| One line per group of the raid | off | instead of one column per group |
+| Cure the poisons and curses | on | druids; the cells' square, see [Poisons and curses](#poisons-and-curses-druids) |
+| Spell against the poisons | Abolish Poison | druids; or Cure Poison, on a left click on the square |
+| Show who lacks Mark of the Wild | on | druids; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
 | Clearcasting alert | on | druids |
 | Eclipse alert | on | druids |
 | Innervate's border under | 15% | druids; 5 to 50% of your mana |
-| Cure the party's poisons and curses | on | druids; see [The party's poisons and curses](#the-partys-poisons-and-curses-druids) |
-| Spell against the poisons | Abolish Poison | druids; or Cure Poison, on a left click |
-| Width of the party's cells | 260 | druids; 120 to 400, the five cells together |
-| Height of the party's cells | 28 | druids; 16 to 48 |
-| Show the raid's other groups | on | druids; with the cells' width and height above |
-| The raid's groups side by side | off | druids; one column per group, instead of one line |
-| Show who lacks Mark of the Wild | on | druids; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
 | Battle Shout's icon | on | warriors |
 
-They apply at once, but for the bars' (size, texts, opacity, hiding, clicks) and the party's cells' changed as a fight goes on with the settings still open: they wait for its end. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
+They apply at once, but for the bars' (size, texts, opacity, hiding, clicks) and the group's and raid's cells' changed as a fight goes on with the settings still open: they wait for its end. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
 
-To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". The druid's row of party cells moves on its own too: its place shows without a group, named "Party", and its cells don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered at the bottom of the screen's first quarter, yours under the character, the party's cells under them, the raid's other groups right of these.
+To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered at the bottom of the screen's first quarter, yours under the character, your group's cells on the left where Blizzard's frames are, the raid's other groups right of these.
 
 ---
 
@@ -240,6 +259,10 @@ If you disable Instinct, turn the option back on in Options > Combat, then the c
 
 Instinct's target bar shows the target's health, level and name, as Blizzard's target frame does. So only Instinct's shows by default: Blizzard's frame goes into a hidden frame, with its cast bar, its target's target and its combo points, as the game would show it again with each new target. To get it back, untick **Hide Blizzard's target frame** in the settings. The game forbids moving it in combat: a change then waits for the end of the fight, as at a `/reload` in combat. The focus frame stays.
 
+### Blizzard's player, group and raid frames
+
+Likewise, Blizzard's frame of your character, with your pet's, its group frames (in both their styles) and its raid cells go into a hidden frame while Instinct's show. Of the raid's, only the cells: the tools on the left edge of the screen stay (ready check, role check, markers, the raid's options). What the game attaches to your frame stays at the same place: your cast bar, if you lock it there in Edit Mode, and the shamans' totems. To get the frames back, untick **Instinct's character, group and raid frames** in the settings, at once, or at the end of the fight. Meanwhile, what Edit Mode sets for them doesn't show.
+
 ### Secret values
 
 WoW Forever runs on the Midnight client. The game hides some values from addons ("secret values"): an addon may pass them on, but neither compare them nor compute with them.
@@ -253,7 +276,8 @@ WoW Forever runs on the Midnight client. The game hides some values from addons 
 - **Combo points** can be secret too. Each segment is a small bar that the game fills itself from their number, without the addon reading it. The gold over each one is a bar from 4 to 5: full at 5 points only.
 - **Battle Shout's buff on you** is secret in combat too: Blizzard's aura container reads it itself, by the spell IDs of its seven ranks on WoW Forever (6673, 5242, 6192, 11549, 11550, 11551, 25289), and shows its icon and its time left. The game sizes an aura container to its groups of icons, 1 px without any: this icon, like Barkskin's and Innervate's, fills a frame of its own, which keeps its size.
 - **Barkskin's and Innervate's buffs on you** are secret in combat too: Blizzard's aura container reads them itself, by their spell ID, shows their icon and plays its blinking, which the addon only built, and writes their time left.
-- **The party's poisons and curses** are secret in combat too: Blizzard's aura container finds them itself, by their dispel type, then shows the debuff's icon, its time left and its type's color. The addon never knows that there is one, so it can neither choose the spell for the click, nor play a sound, nor show the cells only when they are needed. A member's name may be secret: it goes as it is to its text. So may a role: the last one known stays.
+- **The group's and the raid's health and power**, the heals on their way, the shields and what absorbs the heals are always secret: they go as they are to their bars. Each of these three starts where another bar's fill ends, and what goes beyond the full health is cut off, without the addon computing anything. Whether a member is in range is secret too: the game itself turns it into the cell's opacity (`C_CurveUtil.EvaluateColorValueFromBoolean`), as it does for the outline of your target. The auras in the cells come from Blizzard's aura container, like the target's.
+- **The poisons and curses** are secret in combat too: Blizzard's aura container finds them itself, by their dispel type, then shows the debuff's icon, its time left and its type's color. The addon never knows that there is one, so it can neither choose the spell for the click, nor play a sound, nor show the square only when it is needed. A member's name may be secret: it goes as it is to its text. So may a role: the last one known stays.
 - **Who lacks Mark of the Wild**: Blizzard's aura container shows the buffs that are there, not those that aren't. So the addon reads the members' buffs itself, by the spells' names, the same for all their ranks, while the game lets it (`C_Secrets.ShouldAurasBeSecret`): out of combat, every 0.3 s.
 - **The target's debuffs and buffs** are secret in combat: the addon can't read them. Blizzard's aura container, made for addons (`CustomAuraContainerTemplate`), reads them itself. The addon only builds each icon's parts (its border, the icon, the countdown's shade, the stacks, the time left) when the game creates it, and the game fills them. The time left's color comes from a curve that the game reads with the seconds left. Afterwards, the game forbids the addon to touch them while auras are secret, so the icons follow the height of the target's bar through the container's scale. The container places them itself, on a new line once the maximum size of a line is reached.
 - **Clearcasting**: in combat, the game hides auras from addons. But spell costs stay visible, and Clearcasting makes the next spell free: the buff is up while Healing Touch costs nothing (Rejuvenation or Moonfire if Healing Touch isn't known). Costs change without an event of their own, so they are checked every 0.1 s. The time left starts from 15 s at the proc.
@@ -263,7 +287,7 @@ WoW Forever runs on the Midnight client. The game hides some values from addons 
 
 Clicking a bar to cast a spell or use an item goes through a secure button over it: in combat, the game lets addons neither show, hide, move nor resize it. So the clicks are set up out of combat: they turn on as combat starts (the game still allows it then), and only turn off out of combat. Innervate's border isn't a secure button: it follows the mana and the cooldown in combat too. A spell learned in combat is cast from its bar at the end of the fight; after a `/reload` in combat, the clicks come at the end of the fight. So does a choice changed in the settings during a fight.
 
-The party's cells are secure buttons too, set up out of combat (after a `/reload` in combat, at the end of the fight). In combat, the game itself shows and hides them as the group changes: the row with a state driver (`[group]`), each member's cell with its unit watch. The raid's cells are created in your first raid, one per place in it (`raid1` to `raid40`), and put in their group's line or column out of combat only. The Mark of the Wild icons are secure buttons too: they hide just before combat, while the game still allows it. The blue veils that take the mouse to drag the cells aren't secure: if Edit Mode closes in combat, they go at once, and the cells can be clicked.
+The group's cells and the druids' squares are secure buttons too, set up out of combat (after a `/reload` in combat, at the end of the fight). In combat, the game itself shows and hides each member's cell as the group changes, and its pet's (their unit watch). The raid's cells are created as members join (`raid1` to `raid40`), and put in their group's column or line out of combat only. What a cell shows isn't secure: it follows in combat too. The cells follow the game's events; every 3 s, they also check what it doesn't tell. The range of the druids' spells, which has no event, is checked every 0.3 s. The Mark of the Wild icons are secure buttons too: they hide just before combat, while the game still allows it. The blue veils that take the mouse to drag the cells aren't secure: if Edit Mode closes in combat, they go at once, and the cells can be clicked.
 
 Likewise, the target's menu and the click on its target go through secure buttons over them, set up out of combat (after a `/reload` in combat, at the end of the fight). In combat, the game itself shows each one while its unit exists, and hides it otherwise (its unit watch). The menu is the game's own (`togglemenu`, made for addons' unit frames); for a player of the enemy faction, it opens the menu of the other players, whose entries differ a little from those of Blizzard's target frame. The buttons aren't children of the target's bar, nor anchored to it: in combat, the game also forbids showing or hiding the parents of a secure button and [what it is anchored to](https://warcraft.wiki.gg/wiki/API_ScriptRegion_IsProtected), so the bar could neither show for a new target nor hide. They hang on an empty frame that keeps the bar's place and size. While you target yourself, nothing shows there, but a click still targets your target's target: yourself.
 
@@ -271,7 +295,7 @@ The buttons of the bars hang on them, so in combat the game refuses to move and 
 
 ### Saved data
 
-`InstinctDB`, per character (`WTF\Account\<account>\<server>\<character>\SavedVariables\Instinct.lua`): the settings above, the sound of the procs, the place of your bars, the target's, the party's cells and the raid's (once moved). A setting missing from it (from an older version) takes its default value.
+`InstinctDB`, per character (`WTF\Account\<account>\<server>\<character>\SavedVariables\Instinct.lua`): the settings above, the sound of the procs, the place of your bars, the target's, your group's cells and the raid's (once moved). A setting missing from it (from an older version) takes its default value.
 
 ---
 
@@ -311,7 +335,8 @@ WoW-Forever-Instinct/
 │   ├── Eclipse.lua           ← Eclipse alert, time for Starfire (druids)
 │   ├── BarClicks.lua         ← a spell or an item with a click on the health and mana bars
 │   ├── DruidSpells.lua       ← Barkskin's and Innervate's icons while they are up, Innervate's border (druids)
-│   ├── PartyCures.lua        ← the party's and the raid's poisons and curses, cured with a click, and who lacks Mark of the Wild (druids)
+│   ├── GroupFrames.lua       ← the player's, the group's and the raid's cells, in place of Blizzard's frames
+│   ├── PartyCures.lua        ← the cells' square: poisons and curses cured with a click, and who lacks Mark of the Wild (druids)
 │   ├── BattleShout.lua       ← Battle Shout's icon while it is up (warriors)
 │   └── Options.lua           ← settings panel
 └── tests/                    ← tests outside the game (simulated WoW API)
@@ -319,13 +344,13 @@ WoW-Forever-Instinct/
     └── test_instinct.lua
 ```
 
-The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command, the function of the minimap's addons menu (`Instinct_OnAddonCompartmentClick`, declared in `Instinct.toc`) and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctClearcasting`, `InstinctEclipse`, `InstinctEclipseCharges`, `InstinctHealthClick`, `InstinctManaClick`, `InstinctInnervateReady`, `InstinctBarkskinActive`, `InstinctInnervateActive`, `InstinctBattleShout`, `InstinctTargetOfTarget`, `InstinctTargetMenu`, `InstinctPartyCures`, `InstinctRaidCures`, `InstinctCure_player`, `InstinctCure_party1` to `4` and `InstinctCure_raid1` to `40`, `InstinctMark_player`, `InstinctMark_party1` to `4` and `InstinctMark_raid1` to `40`).
+The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command, the function of the minimap's addons menu (`Instinct_OnAddonCompartmentClick`, declared in `Instinct.toc`) and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctClearcasting`, `InstinctEclipse`, `InstinctEclipseCharges`, `InstinctHealthClick`, `InstinctManaClick`, `InstinctInnervateReady`, `InstinctBarkskinActive`, `InstinctInnervateActive`, `InstinctBattleShout`, `InstinctTargetOfTarget`, `InstinctTargetMenu`, `InstinctGroup`, `InstinctRaid`, `InstinctGroupAuras`, and for each member, from `player` and `party1` to `raid40`, `InstinctGroup_<unit>`, `InstinctCure_<unit>` and `InstinctMark_<unit>`, and for its pet, from `pet` to `raidpet40`, `InstinctGroup_<unit>`).
 
 **A feature for another class**: a file of its own, like `Clearcasting.lua`, added to `Instinct.toc` and started in `Core.lua` for that class only (`ns.isDruid` for the druid's, `ns.isWarrior` for the warrior's, like `BattleShout.lua`). It may add its information on the bars through `ns.bars` (see the end of `Bars.lua`).
 
 **Translations**: every displayed string is in `Locales/enUS.lua`. A translation is a file that only applies on its client language (`GetLocale()`) and replaces the strings it defines; missing strings stay in English. Add the file to `Instinct.toc` after `enUS.lua`. The output of `/inst diag` stays in English.
 
-**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat, on the secure buttons and all they hang on, isn't done and is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, low health border, the bars' opacity, target (wider bar, level by difficulty and name, its target and its click, its menu on a right click (secure buttons the game shows, in combat too), reactions, dead, tapped, portrait, dragon of elites and rares, raid target markers, total under the mouse), the target's auras (Blizzard's aura container: groups, their places in the grid, down or up with the target's target on the other side, icons' parts, time left under them and its colors, size, new target, only yours), combo points (gold at 5), secret values, the player not loaded yet (a loading screen), hiding at rest (delay, combat, rage, Edit Mode, option), settings panel (each setting applied at once, the druid's only for druids, the warrior's for warriors; Blizzard's target frame hidden and back, in combat, at login in combat; the Defaults button, which resets the places too), the minimap's addons menu, moving the bars (Edit Mode, commands, dragging, the target's bar on its own and its place without a target, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Eclipse (charges, Nature's Grace, the violet mana bar in cat and bear forms, both procs side by side, slowed casts, usual ratio, a fight opened with Wrath, a `/reload` with charges up, unreadable cast times, the charges' number by the aura container, its buff in `/inst diag`), the clicks on the bars (secure buttons, press or release, the icon under the mouse, grey with its time left on cooldown, on and off with the bars, spells learned, in combat, login in combat, the choices listed, another spell, on oneself or on the target, an item, its cooldown and none left, nothing, a new rank, the other classes, 1.0.0's setting), Barkskin and Innervate (their icon blinking with its time left while the buff is up (Blizzard's aura container), hidden at rest with its bar, Innervate's border by mana and cooldown), Battle Shout (Blizzard's aura container, its ranks, size, hidden at rest, option, `/inst diag`), the party's poisons and curses (secure buttons, the spell of each click, Blizzard's aura container by dispel type, names, range, group changing in combat, spells learned, the poisons' spell chosen, their own size, moved on their own and their place without a group, option, login in combat, `/inst diag`), who lacks Mark of the Wild (its click, yours without a group, Gift of the Wild, dead or too far, hidden in combat and in battlegrounds, option, spell learned, `/inst diag`), the raid's other groups (their lines and numbers, one's own left out, a full raid, members who leave, join or change group, in combat too, size, side by side, option, moved on their own, their Mark of the Wild), the tanks' and healers' icons, how often the cells are checked, other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
+**Tests**: they load the addon with Lua 5.1, the version used by WoW, in the order of the `.toc`, with a simulated WoW API that enforces the client's rules: a secret value can't be compared, computed with, concatenated or printed, and what the game forbids addons in combat, on the secure buttons and all they hang on, isn't done and is recorded as blocked. They replay the main scenarios: login and Blizzard's display, saved settings, forms and the mana bar, low health border, the bars' opacity, target (wider bar, level by difficulty and name, its target and its click, its menu on a right click (secure buttons the game shows, in combat too), reactions, dead, tapped, portrait, dragon of elites and rares, raid target markers, total under the mouse), the target's auras (Blizzard's aura container: groups, their places in the grid, down or up with the target's target on the other side, icons' parts, time left under them and its colors, size, new target, only yours), combo points (gold at 5), secret values, the player not loaded yet (a loading screen), hiding at rest (delay, combat, rage, Edit Mode, option), settings panel (each setting applied at once, the druid's only for druids, the warrior's for warriors; Blizzard's target frame hidden and back, in combat, at login in combat; the Defaults button, which resets the places too), the minimap's addons menu, moving the bars (Edit Mode, commands, dragging, the target's bar on its own and its place without a target, in combat), commands, `/inst diag`, Clearcasting (proc, sound, test, probe spell, unreadable costs), Eclipse (charges, Nature's Grace, the violet mana bar in cat and bear forms, both procs side by side, slowed casts, usual ratio, a fight opened with Wrath, a `/reload` with charges up, unreadable cast times, the charges' number by the aura container, its buff in `/inst diag`), the clicks on the bars (secure buttons, press or release, the icon under the mouse, grey with its time left on cooldown, on and off with the bars, spells learned, in combat, login in combat, the choices listed, another spell, on oneself or on the target, an item, its cooldown and none left, nothing, a new rank, the other classes, 1.0.0's setting), Barkskin and Innervate (their icon blinking with its time left while the buff is up (Blizzard's aura container), hidden at rest with its bar, Innervate's border by mana and cooldown), Battle Shout (Blizzard's aura container, its ranks, size, hidden at rest, option, `/inst diag`), the group's cells (secure buttons and their clicks, what each one shows and the event that changes it, the player's level and resting, the member under the mouse, alone, the group changing in combat, a ready check, options, moved on their own and their place without a group, login in combat, `/inst diag`; Blizzard's frames hidden and back, its cast bar and totems left), the poisons and curses (the squares: the spell of each click, Blizzard's aura container by dispel type, range, spells learned, the poisons' spell chosen, option, `/inst diag`), who lacks Mark of the Wild (its click, yours without a group, Gift of the Wild, dead or too far, hidden in combat and in battlegrounds, option, spell learned, `/inst diag`), the raid's other groups (their columns or lines and their numbers, one's own left out, a full raid, members who leave, join or change group, in combat too, size, option, moved on their own, their Mark of the Wild), the pets (under their owners, in the group and in the raid, their room, called, replaced and dismissed in combat, their happiness), how often the cells are checked, other classes, French client. They also check that the French translation has the same strings and placeholders as English, that the icon declared in the `.toc` is a 64 × 64, 32-bit TGA, and that Liberation Sans Bold is a TrueType file of the addon, with its license.
 
 Install Lua 5.1 with `sudo apt install lua5.1`, then run them from the repository root:
 
@@ -355,18 +380,24 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 
 ### Still to verify in game
 
-- [ ] The party's cells: hidden alone, one per member in a group, in and out of combat, also when someone joins or leaves during a fight.
-- [ ] The party's cells moved on their own with `/inst unlock` and in Edit Mode, also without a group; still there after a `/reload`, and when the bars move.
-- [ ] In a raid: your group in the row, you first, the other groups right of it, each on its line with its number; a poison, a curse and the clicks there too. Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
-- [ ] The raid's groups side by side (setting): one column per group, under its number, changed at once.
+- [ ] The cells: yours alone, always, then one per member in a group, in and out of combat, also when someone joins or leaves during a fight. Blizzard's player, group and raid frames never show, nor its pet frame; your cast bar still does. The raid's tools on the left edge of the screen still show and aren't covered.
+- [ ] What the cells show: health and power that follow, heals on their way, shields, class colors, names, leader, tank and healer, PvP icon, dead, ghost, offline, out of range, your target's outline, the one of who is attacked. Readable at the default size.
+- [ ] A ready check, a summon and a resurrection show in the middle of the cells, then go.
+- [ ] A left click targets, a right click opens the game's menu, in and out of combat, without an "action blocked" message.
+- [ ] Your cell: your level, also just after gaining one, and the resting icon, animated, in an inn or a city, gone out of it.
+- [ ] A hunter's own pet: its happiness left of its name, which changes when you feed it.
+- [ ] The pets under their owners, with their name and their health, in a group and in a raid; one called, dismissed or replaced during a fight, without an "action blocked" message.
+- [ ] The debuffs and your own buffs in the cells; under the mouse, the tooltip and all the debuffs and buffs beside the cell.
+- [ ] The group's cells moved on their own with `/inst unlock` and in Edit Mode, also without a group; still there after a `/reload`.
+- [ ] "Instinct's character, group and raid frames" unticked: Blizzard's frames come back, up to date, alone, in a group and in a raid; ticked again, they go.
+- [ ] In a raid: your group on the left, you first, the other groups right of it, each in its column under its number, or on its line (setting). Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
 - [ ] Mark of the Wild's icon in the corner of the other groups' cells: big enough to click, and it casts on the right member.
-- [ ] A tank's and a healer's icon in the corner of their cell, once their role is set, in a group and in a raid, also in combat; none for the others.
 - [ ] The raid's other groups moved on their own, also out of a raid; still there after a `/reload`.
 - [ ] "Spell against the poisons" in the settings: its two choices are named, and a left click casts the chosen one.
-- [ ] A poison on a member: the cell blinks green, with its icon and its time left, in and out of combat; a left click cures it. A curse: purple, a right click removes it. On yourself too.
-- [ ] Mark of the Wild's icon under each member without it, out of combat: a left click casts it, at your highest rank, and the icon goes. Also with Gift of the Wild, on a low-level member, and on yourself without a group. The icons go as a fight starts and come back at its end, without an "action blocked" message.
+- [ ] A poison on a member: the square blinks green, with its icon and its time left, in and out of combat; a left click cures it. A curse: purple, a right click removes it. On yourself too.
+- [ ] Mark of the Wild's icon right of each member without it, out of combat: a left click casts it, at your highest rank, and the icon goes. Also with Gift of the Wild, on a low-level member, and on yourself without a group. The icons go as a fight starts and come back at its end, without an "action blocked" message.
 - [ ] From cat or bear form, a click casts the spell (the game leaves the form itself) or is refused.
-- [ ] A member out of range is dimmed, also when far away or in another zone.
+- [ ] The square of a member out of the spells' range is dimmed, also when far away or in another zone.
 - [ ] The clicks on the bars: the settings list your spells and the usable items of your bags, with their icons; each choice works on yourself, in and out of combat (a potion, a bandage, a heal at its highest rank), and an attack spell on your target. Without an "action blocked" message.
 - [ ] An item's icon under the mouse: grey with its time left on cooldown, grey without any left.
 - [ ] Barkskin's and Innervate's icons still blink while their buff is up.

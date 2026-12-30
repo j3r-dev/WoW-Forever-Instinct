@@ -1,11 +1,12 @@
 -- The addon's page in the game's options (Options > AddOns > Instinct, /inst,
 -- or the minimap's addons menu): the bars' size, texts and low health border,
 -- their opacity, their hiding out of combat, what a click on them uses, the
--- target's bar, debuffs and target, Blizzard's target frame, for druids the
--- procs' sound and alerts, Innervate's border and the party's cures (their
--- spell, size and missing marks), and for warriors Battle Shout's icon. The game saves
--- each value in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and it applies
--- at once (the bars', once out of combat).
+-- target's bar, debuffs and target, Blizzard's target frame, the group's and the
+-- raid's cells (for druids, their cures and the missing marks), for druids the
+-- procs' sound and alerts and Innervate's border, and for warriors Battle
+-- Shout's icon. The game saves each value in InstinctDB (ns.db, see ns.DEFAULTS
+-- in Core.lua), and it applies at once (the bars' and the cells', once out of
+-- combat).
 local ADDON_NAME, ns = ...
 local L = ns.L
 
@@ -51,7 +52,7 @@ function options.open()
     Settings.OpenToCategory(category:GetID())
 end
 
--- The choices of the party's poison spell, named by the game.
+-- The choices of the spell against the poisons, named by the game.
 local function poisonSpells()
     local container = Settings.CreateControlTextContainer()
     for _, spell in ipairs(ns.partyCures.POISON_SPELLS) do
@@ -111,8 +112,33 @@ function options.init()
         L.OPTION_ONLY_MY_DEBUFFS_TOOLTIP)
     addCheckbox("aurasUp", L.OPTION_AURAS_UP, nil, L.OPTION_AURAS_UP_TOOLTIP)
     addCheckbox("showTargetOfTarget", L.OPTION_TARGET_OF_TARGET, nil, L.OPTION_TARGET_OF_TARGET_TOOLTIP)
-    addCheckbox("hideBlizzardTarget", L.OPTION_HIDE_BLIZZARD_TARGET, function() ns.updateBlizzardTargetFrame() end,
+    addCheckbox("hideBlizzardTarget", L.OPTION_HIDE_BLIZZARD_TARGET, function() ns.updateBlizzardFrames() end,
         L.OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP)
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_GROUP))
+    local function applyGroup() ns.groupFrames.applySettings() end
+    local group = addCheckbox("groupFrames", L.OPTION_GROUP_FRAMES, function()
+        applyGroup()
+        ns.updateBlizzardFrames()
+    end, L.OPTION_GROUP_FRAMES_TOOLTIP)
+    local groupOptions = {
+        addSlider("memberWidth", L.OPTION_GROUP_WIDTH, 120, 300, 10, nil, applyGroup),
+        addSlider("memberHeight", L.OPTION_GROUP_HEIGHT, 40, 52, 2, nil, applyGroup),
+        addSlider("raidWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
+        addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
+    }
+    if ns.isDruid then
+        table.insert(groupOptions, addCheckbox("partyCures", L.OPTION_PARTY_CURES, applyGroup,
+            L.OPTION_PARTY_CURES_TOOLTIP))
+        table.insert(groupOptions, Settings.CreateDropdown(category,
+            register("poisonSpell", L.OPTION_POISON_SPELL, Settings.VarType.Number, applyGroup),
+            poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP))
+        table.insert(groupOptions, addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyGroup,
+            L.OPTION_MISSING_MARK_TOOLTIP))
+    end
+    for _, option in ipairs(groupOptions) do
+        option:SetParentInitializer(group, function() return ns.db.groupFrames end) -- greyed out when off
+    end
 
     if ns.isDruid then
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_DRUID))
@@ -121,20 +147,6 @@ function options.init()
         addCheckbox("eclipse", L.OPTION_ECLIPSE, nothing, L.OPTION_ECLIPSE_TOOLTIP)
         addSlider("innervateMana", L.OPTION_INNERVATE_MANA, 5, 50, 5, percent,
             function() ns.druidSpells.applySettings() end, L.OPTION_INNERVATE_MANA_TOOLTIP)
-        local function applyCures() ns.partyCures.applySettings() end
-        local cures = addCheckbox("partyCures", L.OPTION_PARTY_CURES, applyCures, L.OPTION_PARTY_CURES_TOOLTIP)
-        for _, option in ipairs({
-            Settings.CreateDropdown(category,
-                register("poisonSpell", L.OPTION_POISON_SPELL, Settings.VarType.Number, applyCures),
-                poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP),
-            addSlider("curesWidth", L.OPTION_CURES_WIDTH, 120, 400, 10, nil, applyCures),
-            addSlider("curesHeight", L.OPTION_CURES_HEIGHT, 16, 48, 2, nil, applyCures),
-            addCheckbox("raidCures", L.OPTION_RAID_CURES, applyCures, L.OPTION_RAID_CURES_TOOLTIP),
-            addCheckbox("raidColumns", L.OPTION_RAID_COLUMNS, applyCures, L.OPTION_RAID_COLUMNS_TOOLTIP),
-            addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyCures, L.OPTION_MISSING_MARK_TOOLTIP),
-        }) do
-            option:SetParentInitializer(cures, function() return ns.db.partyCures end) -- greyed out when off
-        end
     end
     if ns.isWarrior then
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_WARRIOR))

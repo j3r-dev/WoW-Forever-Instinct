@@ -166,17 +166,20 @@ end
 -- Four edges of the given color along the outline frame's sides, inside it:
 -- the frame reaches OUTLINE_GAP + OUTLINE_SIZE out of what it outlines.
 local function addOutline(outline, color)
+    local edges = {}
     local function addEdge(point1, point2, width, height)
         local edge = outline:CreateTexture(nil, "OVERLAY")
         edge:SetPoint(point1)
         edge:SetPoint(point2)
         if width then edge:SetWidth(width) else edge:SetHeight(height) end
         edge:SetColorTexture(color.r, color.g, color.b, 1)
+        edges[#edges + 1] = edge
     end
     addEdge("TOPLEFT", "TOPRIGHT", nil, OUTLINE_SIZE)
     addEdge("BOTTOMLEFT", "BOTTOMRIGHT", nil, OUTLINE_SIZE)
     addEdge("TOPLEFT", "BOTTOMLEFT", OUTLINE_SIZE, nil)
     addEdge("TOPRIGHT", "BOTTOMRIGHT", OUTLINE_SIZE, nil)
+    return edges
 end
 
 -- No outline: a thin drop shadow keeps the white text readable on light bars.
@@ -415,7 +418,9 @@ end
 
 -- Dragged with the left button while unlocked, from its handle (default:
 -- itself), its place saved in ns.db[key]. Out of combat only, for all: the spell
--- buttons hang on the player's bars.
+-- buttons hang on the player's bars. With a handle of its own, it is a block of
+-- cells (GroupFrames.lua), whose size follows the group: the place of its top left
+-- corner is saved, for its first cell to stay there.
 local function makeMovable(moved, key, handle)
     handle = handle or moved
     moved:SetClampedToScreen(true)
@@ -427,6 +432,9 @@ local function makeMovable(moved, key, handle)
     handle:SetScript("OnDragStop", function()
         moved:StopMovingOrSizing()
         local point, _, relativePoint, x, y = moved:GetPoint()
+        if handle ~= moved then
+            point, relativePoint, x, y = "TOPLEFT", "BOTTOMLEFT", moved:GetLeft(), moved:GetTop()
+        end
         ns.db[key] = { point = point, relativePoint = relativePoint, x = x, y = y }
         setUpTargetButtons() -- they follow the target's bar
     end)
@@ -673,23 +681,27 @@ local function updatePower()
     if powerToken == "ENERGY" then updateComboPoints() end
 end
 
+-- The color of a power, as UnitPowerType gives it.
+local function powerTypeColor(powerType, powerToken, altR, altG, altB)
+    return (powerToken == "MANA" and MANA_COLOR)
+        or (powerToken == "ENERGY" and ENERGY_COLOR)
+        or PowerBarColor[powerToken]
+        or (altR and { r = altR, g = altG, b = altB })
+        or PowerBarColor[powerType]
+end
+
 -- Each bar takes the latest proc's color: the power bar any proc's, but a
 -- mana-only one's only while it shows mana; in cat and bear forms, the mana
 -- bar the mana-only ones'.
 local function updatePowerColor()
-    local powerType, powerToken, altR, altG, altB = playerPower()
+    local _, powerToken = playerPower()
     local isMana = powerToken == "MANA"
     local powerOverride, manaOverride
     for _, override in ipairs(powerColorOverrides) do
         if isMana or not override.manaOnly then powerOverride = override.color end
         if override.manaOnly then manaOverride = override.color end
     end
-    local color = powerOverride
-        or (isMana and MANA_COLOR)
-        or (powerToken == "ENERGY" and ENERGY_COLOR)
-        or PowerBarColor[powerToken]
-        or (altR and { r = altR, g = altG, b = altB })
-        or PowerBarColor[powerType]
+    local color = powerOverride or powerTypeColor(playerPower())
     power:SetStatusBarColor(color.r, color.g, color.b)
     color = manaOverride or MANA_COLOR
     mana:SetStatusBarColor(color.r, color.g, color.b)
@@ -828,7 +840,11 @@ end
 -- while its aura is up.
 -- bars.setFont(fontString, size): the bars' font, with its shadow.
 -- bars.addOutline(frame, color): a colored outline along the frame's sides,
--- which reaches bars.OUTLINE_WIDTH out of the bar it outlines.
+-- which reaches bars.OUTLINE_WIDTH out of the bar it outlines. Returns its four
+-- edges.
+-- bars.createFlatBar(parent): a bar like these ones, its texts to be put on its
+-- `texts` frame. bars.percentText(percent): how they write a percentage.
+-- bars.powerTypeColor(UnitPowerType(unit)): the color of a unit's power.
 -- bars.PADDING: the space between two bars.
 -- bars.allShown(): whether every bar shows, whatever its value: not hidden at
 -- rest. Always true in combat.
@@ -846,6 +862,9 @@ bars.cropIcon = cropIcon
 bars.addBlink = addBlink
 bars.setFont = setFont
 bars.addOutline = addOutline
+bars.createFlatBar = createFlatBar
+bars.percentText = percentText
+bars.powerTypeColor = powerTypeColor
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
 bars.PADDING = PADDING
 bars.allShown = allShown
@@ -874,7 +893,7 @@ function bars.setUnlocked(value)
     updateOpacity()
     updateTarget()
     updateVisibility()
-    if bars.onUnlockedChanged then bars.onUnlockedChanged() end -- PartyCures.lua
+    if bars.onUnlockedChanged then bars.onUnlockedChanged() end -- GroupFrames.lua
 end
 
 -- The options changed: new sizes, texts, threshold, opacity or hiding. A new

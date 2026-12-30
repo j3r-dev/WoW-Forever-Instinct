@@ -17,7 +17,13 @@ local KNOWN_EVENTS = {
     UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true, UNIT_TARGET = true,
     UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
     SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true, RAID_TARGET_UPDATE = true,
-    GROUP_ROSTER_UPDATE = true, BAG_UPDATE_COOLDOWN = true,
+    GROUP_ROSTER_UPDATE = true, BAG_UPDATE_COOLDOWN = true, PARTY_LEADER_CHANGED = true, PLAYER_ROLES_ASSIGNED = true,
+    READY_CHECK = true, READY_CHECK_CONFIRM = true, READY_CHECK_FINISHED = true,
+    INCOMING_SUMMON_CHANGED = true, INCOMING_RESURRECT_CHANGED = true,
+    UNIT_HEAL_PREDICTION = true, UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
+    UNIT_POWER_UPDATE = true, UNIT_FLAGS = true, UNIT_CONNECTION = true, UNIT_PHASE = true,
+    UNIT_OTHER_PARTY_CHANGED = true, UNIT_IN_RANGE_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true,
+    UNIT_PET = true, UNIT_HAPPINESS = true, PLAYER_UPDATE_RESTING = true,
 }
 
 ---------------------------------------------------------------------------
@@ -98,7 +104,7 @@ end
 -- A world: the game, a character and the addon in it.
 -- opts: locale, screenHeight, inCombat (logged in in combat), secret (health and powers are
 -- secret), class ("WARRIOR"...), missingFiles (paths the game doesn't see yet),
--- noTargetFrame (Blizzard's replaced by another addon), and the saved state of
+-- noTargetFrame, noGroupFrames (Blizzard's replaced by another addon), and the saved state of
 -- an earlier session: db, cvars, editMode.
 ---------------------------------------------------------------------------
 
@@ -132,7 +138,11 @@ function M.newWorld(opts)
     -- (Enum.RelativeContentDifficulty, Fair by default), canAttack (else by its reaction),
     -- target (its own: another such table, or W.player) }
     W.target = nil
-    -- The other members, 1 to 4: { name, outOfRange, far (the game doesn't know its buffs), dead, buffs }
+    -- The other members, 1 to 4: { name, outOfRange (of the spells, 30 yards), notInRange (40 yards),
+    -- far (the game doesn't know its buffs), dead, ghost, offline, buffs, class, health, healthMax, powerType,
+    -- power, powerMax (by type, as the player's), heals, shields, healAbsorbs, role, leader, pvp ("FFA" or true),
+    -- faction, ready, summon (Enum.SummonStatus), resurrected, phase, otherGroup, threat, pet (another such table;
+    -- W.player's too) }
     W.party = {}
     W.raid = {} -- all its members, W.player too, in the raid's order, each with its `group`
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
@@ -171,10 +181,23 @@ function M.newWorld(opts)
     end
 
     -- Calls from the game into the addon.
+    local callDepth, showWatched = 0, {} -- the frames with an OnShow script -> whether they were visible
     function W.call(fn, ...)
         if not fn then return end
+        callDepth = callDepth + 1
         local ok, err = pcall(fn, ...)
+        callDepth = callDepth - 1
         if not ok then W.errors[#W.errors + 1] = tostring(err) end
+        if callDepth == 0 then W.runOnShow() end
+    end
+    -- OnShow, for the frames that became visible, their parents' visibility included.
+    -- The game runs it at once; here, at the end of the call.
+    function W.runOnShow()
+        for frame, wasVisible in pairs(showWatched) do
+            local visible = frame:IsVisible()
+            showWatched[frame] = visible
+            if visible and not wasVisible then W.call(frame.scripts.OnShow, frame) end
+        end
     end
 
     -- Output, locale, time ----------------------------------------------------
@@ -224,7 +247,13 @@ function M.newWorld(opts)
 
     -- Units ------------------------------------------------------------------
     local POWER_TOKENS = { [0] = "MANA", [1] = "RAGE", [3] = "ENERGY" }
-    local function unit(name)
+    local unit
+    function unit(name)
+        local prefix, index = name:match("^(%a*)pet(%d*)$")
+        if prefix then
+            local owner = unit(prefix .. index == "" and "player" or prefix .. index)
+            return owner and owner.pet
+        end
         if name == "player" then return W.player end
         if name == "target" then return W.target end
         if name == "targettarget" then return W.target and W.target.target end
@@ -236,8 +265,8 @@ function M.newWorld(opts)
     -- The role set for a member (`role`), or by the raid's leader (`mainTank`).
     env.UnitGroupRolesAssigned = function(name) return hide(unit(name) and unit(name).role or "NONE") end
     env.GetPartyAssignment = function(assignment, name)
-        assert(assignment == "MAINTANK")
-        return hide(unit(name) ~= nil and unit(name).mainTank == true)
+        local field = assert(({ MAINTANK = "mainTank", MAINASSIST = "mainAssist" })[assignment], "unknown assignment")
+        return hide(unit(name) ~= nil and unit(name)[field] == true)
     end
     env.IsInRaid = function() return W.raid[1] ~= nil end
     env.UnitInRaid = function(name)
@@ -248,15 +277,54 @@ function M.newWorld(opts)
         local member = W.raid[index] or {}
         return hide(member.name), 0, hide(member.group or 1)
     end
+    env.GetNumGroupMembers = function() return W.raid[1] and #W.raid or W.party[1] and #W.party + 1 or 0 end
     env.UnitClass = function(name)
-        assert(name == "player")
-        return W.player.className, W.player.class, W.player.class == "DRUID" and 11 or 1
+        if name == "player" then return W.player.className, W.player.class, W.player.class == "DRUID" and 11 or 1 end
+        local class = unit(name) and unit(name).class
+        if class then return hide(class), hide(class), hide(1) end
     end
+    env.RAID_CLASS_COLORS = {
+        DRUID = { r = 1, g = 0.49, b = 0.04 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+        HUNTER = { r = 0.67, g = 0.83, b = 0.45 },
+    }
+    -- What the group's frames show, per member (W.party).
+    local function memberField(name, key) return unit(name) and unit(name)[key] end
+    env.PLAYER_OFFLINE, env.DEAD = "Offline", "Dead"
+    env.UnitIsConnected = function(name) return unit(name) ~= nil and not memberField(name, "offline") end
+    env.UnitIsGhost = function(name) return memberField(name, "ghost") == true end
+    env.UnitIsGroupLeader = function(name) return hide(memberField(name, "leader") == true) end
+    env.UnitIsPVPFreeForAll = function(name) return memberField(name, "pvp") == "FFA" end
+    env.UnitIsPVP = function(name) return hide(memberField(name, "pvp") ~= nil) end
+    env.UnitFactionGroup = function(name) return memberField(name, "faction") or "Alliance", "Alliance" end
+    env.UnitThreatSituation = function(name) return hide(memberField(name, "threat")) end
+    env.GetThreatStatusColor = function(status)
+        return unpack(({ [0] = { 0.7, 0.7, 0.7 }, { 1, 1, 0.5 }, { 1, 0.6, 0 }, { 1, 0, 0 } })[status])
+    end
+    env.UnitPhaseReason = function(name) return hide(memberField(name, "phase")) end
+    env.UnitInOtherParty = function(name) return memberField(name, "otherGroup") == true end
+    env.UnitHasIncomingResurrection = function(name) return memberField(name, "resurrected") == true end
+    env.GetReadyCheckStatus = function(name) return memberField(name, "ready") end
+    env.C_IncomingSummon = {
+        HasIncomingSummon = function(name) return memberField(name, "summon") ~= nil end,
+        IncomingSummonStatus = function(name) return memberField(name, "summon") or 0 end,
+    }
+    -- Always secret: whether it is in range, and whether the game could check it (not for the player).
+    env.UnitInRange = function(name)
+        return M.secret(unit(name) ~= nil and name ~= "player" and not memberField(name, "notInRange")),
+            M.secret(unit(name) ~= nil and name ~= "player")
+    end
+    -- Always secret, but nil without any heal.
+    env.UnitGetIncomingHeals = function(name) return memberField(name, "heals") and M.secret(memberField(name, "heals")) end
+    env.UnitGetTotalAbsorbs = function(name) return M.secret(memberField(name, "shields") or 0) end
+    env.UnitGetTotalHealAbsorbs = function(name) return M.secret(memberField(name, "healAbsorbs") or 0) end
+    -- Blizzard's tooltip of a unit's frame.
+    env.UnitFrame_OnEnter = function(frame) W.tooltip = frame.unit end
+    env.UnitFrame_OnLeave = function() W.tooltip = nil end
     env.UnitExists = function(name) return unit(name) ~= nil end
     -- Secret while the game restricts comparing units: here, with the other secrets.
     env.UnitIsUnit = function(a, b) return hide(unit(a) ~= nil and unit(a) == unit(b)) end
     env.UnitIsDead = function(name) return unit(name) and unit(name).dead or false end
-    env.UnitIsDeadOrGhost = env.UnitIsDead
+    env.UnitIsDeadOrGhost = function(name) return env.UnitIsDead(name) or env.UnitIsGhost(name) end
     env.UnitIsVisible = function(name) return unit(name) ~= nil and not unit(name).far end
     env.UnitIsTapDenied = function(name) return unit(name) and unit(name).tapDenied or false end
     env.UnitClassification = function(name) return unit(name) and unit(name).classification or "normal" end
@@ -297,22 +365,19 @@ function M.newWorld(opts)
     -- Curves: given, the game evaluates the percentage (0 to 1) through it.
     env.UnitHealthPercent = function(name, _, curve)
         local u = unit(name)
-        local percent = u and u.health / u.healthMax or 0
+        local percent = u and u.health and u.health / u.healthMax or 0
         return hide(curve and curve:value(percent) or percent)
     end
     env.UnitPowerType = function(name)
-        assert(name == "player")
         if W.loading then return end -- W.loading: the player isn't loaded, the game returns nothing
-        return W.player.powerType, POWER_TOKENS[W.player.powerType]
+        local powerType = memberField(name, "powerType") or 0
+        return powerType, POWER_TOKENS[powerType]
     end
-    env.UnitPower = function(name, powerType)
-        assert(name == "player")
-        return hide(W.player.power[powerType or W.player.powerType])
+    local function powerOf(name, key, powerType)
+        return hide((memberField(name, key) or {})[powerType or memberField(name, "powerType") or 0] or 0)
     end
-    env.UnitPowerMax = function(name, powerType)
-        assert(name == "player")
-        return hide(W.player.powerMax[powerType or W.player.powerType])
-    end
+    env.UnitPower = function(name, powerType) return powerOf(name, "power", powerType) end
+    env.UnitPowerMax = function(name, powerType) return powerOf(name, "powerMax", powerType) end
     env.UnitPowerPercent = function(name, powerType, _, curve)
         assert(name == "player")
         powerType = powerType or W.player.powerType
@@ -511,6 +576,7 @@ function M.newWorld(opts)
                                                    CustomAsset = 4 },
         SpellBookSpellBank = { Player = 0, Pet = 1 },
         SpellBookItemType = { None = 0, Spell = 1, FutureSpell = 2, PetAction = 3, Flyout = 4 },
+        SummonStatus = { None = 0, Pending = 1, Accepted = 2, Declined = 3 },
         RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 },
     }
     env.PowerBarColor = {
@@ -550,7 +616,15 @@ function M.newWorld(opts)
         return p[#p][2]
     end
     local function newCurve() return setmetatable({ points = {} }, Curve) end
-    env.C_CurveUtil = { CreateCurve = newCurve, CreateColorCurve = newCurve } -- colors: Step curves only
+    -- One value or the other, by a boolean that can be secret: secret then, or if they are.
+    local function chooseValue(boolean, ifTrue, ifFalse)
+        assert(type(M.reveal(boolean)) == "boolean" and type(M.reveal(ifTrue)) == "number"
+            and type(M.reveal(ifFalse)) == "number", "a boolean and two values")
+        local value = M.reveal(M.reveal(boolean) and ifTrue or ifFalse)
+        return (isSecret(boolean) or isSecret(ifTrue) or isSecret(ifFalse)) and M.secret(value) or value
+    end
+    env.C_CurveUtil = { CreateCurve = newCurve, CreateColorCurve = newCurve, -- colors: Step curves only
+                        EvaluateColorValueFromBoolean = chooseValue }
     env.C_StringUtil = { CreateAbbreviatedNumberFormatter = function() return { kind = "abbreviated number" } end }
     -- The game's atlases the addon uses, nil for the others. Their sizes on
     -- WoW Forever aren't known: made up.
@@ -636,6 +710,7 @@ function M.newWorld(opts)
     function Region:IsShown() return self.shown end
     function Region:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
     function Region:SetAlpha(alpha) self.alpha = M.reveal(alpha) end
+    function Region:SetAlphaFromBoolean(boolean, ifTrue, ifFalse) self:SetAlpha(chooseValue(boolean, ifTrue, ifFalse)) end
     -- Test helper: the opacity seen, its parents' included.
     function Region:seenAlpha() return self.alpha * (self.parent and self.parent:seenAlpha() or 1) end
     -- SetPoint(point [, relativeTo [, relativePoint]] [, x, y]), stored as
@@ -674,6 +749,15 @@ function M.newWorld(opts)
     function Region:SetHeight(height) if not blocked(self, "SetHeight") then self:resize(self.width, height) end end
     function Region:GetHeight() return self.height end
     function Region:GetWidth() return self.width end
+    -- From the bottom left of the screen, for a frame anchored to it.
+    local function side(region, axis, size, sides)
+        local point = region.points[1]
+        assert(point[2] == W.UIParent, "not on the screen's sides")
+        local function share(name) return name:find(sides[1]) and 0 or name:find(sides[2]) and 1 or 0.5 end
+        return W.UIParent[size] * share(point[3]) + point[axis] - region[size] * share(point[1])
+    end
+    function Region:GetLeft() return side(self, 4, "width", { "LEFT", "RIGHT" }) end
+    function Region:GetTop() return side(self, 5, "height", { "BOTTOM", "TOP" }) + self.height end
     function Region:GetSize() return self.width, self.height end
 
     local Texture = setmetatable({}, { __index = Region })
@@ -735,7 +819,12 @@ function M.newWorld(opts)
     function Frame:SetMouseClickEnabled(enabled)
         if not blocked(self, "SetMouseClickEnabled") then self.mouseClick = enabled end
     end
-    function Frame:SetScript(name, fn) self.scripts[name] = fn end
+    function Frame:SetScript(name, fn)
+        self.scripts[name] = fn
+        if name == "OnShow" then showWatched[self] = self:IsVisible() end
+    end
+    function Frame:SetClipsChildren(clips) self.clips = clips end
+    function Frame:SetFrameStrata(strata) self.strata = strata end
     function Frame:GetScript(name) return self.scripts[name] end
     function Frame:HookScript(name, fn)
         self.hooks[name] = self.hooks[name] or {}
@@ -773,8 +862,12 @@ function M.newWorld(opts)
     end
     function AnimationGroup:Play() self.plays = self.plays + 1 end
     function AnimationGroup:Stop() self.stops = self.stops + 1 end
+    function AnimationGroup:SetPlaying(playing) self.playing = playing end
     function AnimationGroup:SetLooping(looping) self.looping = looping end
-    function Frame:CreateAnimationGroup()
+    function Animation:SetFlipBookRows(rows) self.rows = rows end
+    function Animation:SetFlipBookColumns(columns) self.columns = columns end
+    function Animation:SetFlipBookFrames(frames) self.frames = frames end
+    function Region:CreateAnimationGroup()
         return setmetatable({ parent = self, plays = 0, stops = 0, animations = {} }, AnimationGroup)
     end
 
@@ -787,6 +880,7 @@ function M.newWorld(opts)
     end
     function StatusBar:GetStatusBarTexture() return self.fills[1] end
     function StatusBar:SetStatusBarColor(r, g, b) self.color = { r, g, b } end
+    function StatusBar:SetReverseFill(reversed) self.reversed = reversed end
     function StatusBar:SetMinMaxValues(min, max) self.min, self.max = M.reveal(min), M.reveal(max) end
     function StatusBar:SetValue(value, interpolation)
         self.value, self.interpolation = M.reveal(value), interpolation
@@ -861,6 +955,32 @@ function M.newWorld(opts)
         W.targetFrame = newFrame("Button", "TargetFrame", W.UIParent, "TargetFrameTemplate")
         table.insert(W.secureFrames, W.targetFrame)
     end
+
+    -- Its player's frame, its group's, both styles in PartyFrame, and its raid's
+    -- cells, unless opts.noGroupFrames.
+    if not opts.noGroupFrames then
+        for _, name in ipairs({ "PlayerFrame", "PartyFrame", "CompactRaidFrameContainer" }) do
+            table.insert(W.secureFrames, newFrame("Frame", name, W.UIParent))
+        end
+    end
+    -- In the player's frame: its pet's and its totems, and the cast bar once Edit
+    -- Mode locks it there (PlayerFrame_AttachCastBar).
+    newFrame("Frame", "PlayerBottomManagedFrameContainer", env.PlayerFrame or W.UIParent)
+    newFrame("StatusBar", "PlayerCastingBarFrame", W.UIParent)
+    env.PlayerFrame_AttachCastBar = function() env.PlayerCastingBarFrame:SetParent(env.PlayerFrame) end
+    env.hooksecurefunc = function(name, hook)
+        local original = env[name]
+        env[name] = function(...)
+            original(...)
+            W.call(hook, ...)
+        end
+    end
+    -- W.player.pet's `happiness` (1 to 3, for a hunter's), always told by the game but in no return for the others'.
+    env.IsResting = function() return W.player.resting == true end
+    env.HasPetUI = function() return W.player.pet ~= nil, W.player.pet ~= nil and W.player.class == "HUNTER" end
+    env.C_PetInfo = { GetPetHappiness = function()
+        if W.player.pet and W.player.pet.happiness then return hide(W.player.pet.happiness), 100, 0 end
+    end }
 
     -- Blizzard's aura container for addons (CustomAuraContainerTemplate). For
     -- each group, the game creates icons in batches of 10 and lets the addon
@@ -1059,24 +1179,6 @@ function M.newWorld(opts)
         frame.unitWatch = nil
     end
 
-    -- Its state driver (SecureStateDriver.lua), for the visibility in a group
-    -- only: the game shows and hides the frame itself, in combat too.
-    local function refreshStateDrivers()
-        for _, frame in ipairs(W.frames) do
-            if frame.stateDriver then frame.shown = next(W.party) ~= nil or W.raid[1] ~= nil end
-        end
-    end
-    env.RegisterStateDriver = function(frame, state, values)
-        if W.inCombat then W.blocked[#W.blocked + 1] = "RegisterStateDriver"; return end
-        assert(state == "visibility" and values == "[group] show; hide", "a state driver the mock doesn't know")
-        frame.stateDriver = true
-        refreshStateDrivers()
-    end
-    env.UnregisterStateDriver = function(frame)
-        if W.inCombat then W.blocked[#W.blocked + 1] = "UnregisterStateDriver"; return end
-        frame.stateDriver = nil
-    end
-
     function W.fire(event, ...)
         assert(KNOWN_EVENTS[event], "unknown event " .. event)
         local unitName = ...
@@ -1091,8 +1193,8 @@ function M.newWorld(opts)
             if wanted then W.call(frame.scripts.OnEvent, frame, event, ...) end
         end
         W.firing = outer
-        refreshUnitWatch() -- the game checks units and the group on its own
-        refreshStateDrivers()
+        refreshUnitWatch() -- the game checks units on its own
+        W.runOnShow()
     end
     -- Callbacks of Blizzard's EventRegistry ("EditMode.Enter"...).
     env.EventRegistry = {

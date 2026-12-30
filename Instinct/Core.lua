@@ -15,9 +15,11 @@
 --                     item, chosen in the options
 --   DruidSpells.lua   Barkskin's and Innervate's icons on the bars while they are
 --                     up, and a border while Innervate is ready and mana is low
---   PartyCures.lua    a row of cells, to cure the party's poisons and curses
---                     with a click, those of the raid's other groups, and who
---                     lacks Mark of the Wild (druids)
+--   GroupFrames.lua   the player, the group and the raid, a cell per member, in
+--                     place of Blizzard's frames
+--   PartyCures.lua    a square at the end of these cells, to cure the poisons and
+--                     the curses with a click, and who lacks Mark of the Wild
+--                     (druids)
 --   BattleShout.lua   Battle Shout's icon left of the bars while it is up
 --                     (warriors)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
@@ -31,6 +33,8 @@ local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -
 local function defaultTargetPosition()
     return { point = "BOTTOM", relativePoint = "TOP", x = 0, y = -UIParent:GetHeight() / 4 }
 end
+-- The group's cells, where Blizzard's are, beside its raid tools' tab.
+local DEFAULT_GROUP_POSITION = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -147 }
 
 -- Saved settings and their default values (the options' Defaults button too).
 ns.DEFAULTS = {
@@ -54,17 +58,18 @@ ns.DEFAULTS = {
     -- What a click uses: "spell:<ID>", "item:<ID>" or "none" (BarClicks.lua).
     healthClick = "none", -- druids: Barkskin (at login, below)
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
+    groupFrames = true, -- the player's, the group's and the raid's cells, in place of Blizzard's frames
+    memberWidth = 200, -- a cell of the player's own group, with its square (druids)
+    memberHeight = 42, -- all the cells': room between the name and the auras
+    raidWidth = 90, -- a cell of the raid's other groups, with its square too
+    raidLines = false, -- these groups one per line, instead of one per column
     -- Druids
+    partyCures = true, -- the cells' square, to cure poisons and curses
+    poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
+    missingMark = true, -- Mark of the Wild's icon for each member without it
     sound = true, -- of the procs
     clearcasting = true, -- its alert
     eclipse = true, -- its alert
-    partyCures = true, -- the party's cells, to cure poisons and curses
-    poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
-    curesWidth = 260, -- the five cells together
-    curesHeight = 28,
-    raidCures = true, -- the raid's other groups too
-    raidColumns = false, -- these groups side by side, each in a column, instead of one per line
-    missingMark = true, -- Mark of the Wild's icon for each member without it
     innervateMana = 15, -- % of mana under which Innervate's border shows, while it is ready
     -- Warriors
     battleShout = true, -- its icon while it is up
@@ -158,10 +163,10 @@ function ns.resetPlaces()
     end
     ns.db.position = CopyTable(DEFAULT_POSITION)
     ns.db.targetPosition = defaultTargetPosition()
-    ns.db.curesPosition = nil -- under the bars again (PartyCures.lua)
-    ns.db.raidPosition = nil -- right of the party's cells again
+    ns.db.groupPosition = CopyTable(DEFAULT_GROUP_POSITION)
+    ns.db.raidPosition = nil -- right of the group's cells again
     ns.bars.place()
-    if ns.isDruid then ns.partyCures.applySettings() end
+    ns.groupFrames.applySettings()
     ns.print(L.RESET)
 end
 
@@ -200,6 +205,7 @@ SlashCmdList.INSTINCT = function(message)
             ns.print(L.DIAG_ON:format(ns.addonVersion()))
             ns.bars.diagnose()
             ns.barClicks.diagnose()
+            ns.groupFrames.diagnose()
             if ns.isDruid then
                 ns.clearcasting.diagnose()
                 ns.eclipse.diagnose()
@@ -247,29 +253,52 @@ local function hideBlizzardBarsFromEditMode()
     end
 end
 
--- Blizzard's target frame, hidden unless the options keep it: the target's bar
--- shows the same. It goes into a hidden frame, as the game shows it again for
--- each target, and back to its own parent when the option is off. The game
--- forbids moving it in combat: then at the end of combat (and again at the
--- next ones, with nothing left to do).
+-- Blizzard's frames that the addon's replace, hidden unless the options (their
+-- setting here) keep them. They go into a hidden frame, as the game shows them
+-- again for each target or group, and back to their own parent when the option is
+-- off. The game forbids moving them in combat: then at the end of combat (and
+-- again at the next ones, with nothing left to do).
+-- PlayerFrame holds the frame of the player's pet too, PartyFrame both styles of
+-- the group's frames. Of the raid's, only the cells: the tools at the side of the
+-- screen stay (ready check, markers...).
+local REPLACED_FRAMES = {
+    TargetFrame = "hideBlizzardTarget",
+    PlayerFrame = "groupFrames",
+    PartyFrame = "groupFrames",
+    CompactRaidFrameContainer = "groupFrames",
+}
 local hiddenParent = CreateFrame("Frame")
 hiddenParent:Hide()
-local targetFrameHidden, targetFrameParent = false, nil
-function ns.updateBlizzardTargetFrame()
-    if not TargetFrame then return end -- replaced by another addon
+local ownParents = {} -- of the frames hidden, by name
+
+-- The cast bar must not hide with the player's frame, where Edit Mode can lock it.
+local function keepCastBar()
+    if ownParents.PlayerFrame and PlayerCastingBarFrame:GetParent() == PlayerFrame then
+        PlayerCastingBarFrame:SetParent(UIParent) -- still placed by the game, under the frame hidden
+    end
+end
+hooksecurefunc("PlayerFrame_AttachCastBar", keepCastBar)
+
+function ns.updateBlizzardFrames()
     if InCombatLockdown() then
         hiddenParent:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
-    if ns.db.hideBlizzardTarget and not targetFrameHidden then
-        targetFrameParent = TargetFrame:GetParent()
-        TargetFrame:SetParent(hiddenParent)
-    elseif not ns.db.hideBlizzardTarget and targetFrameHidden then
-        TargetFrame:SetParent(targetFrameParent)
+    for name, setting in pairs(REPLACED_FRAMES) do
+        local frame, hide = _G[name], ns.db[setting]
+        if frame and hide and not ownParents[name] then -- no frame: replaced by another addon
+            ownParents[name] = frame:GetParent()
+            frame:SetParent(hiddenParent)
+        elseif not hide and ownParents[name] then
+            frame:SetParent(ownParents[name])
+            ownParents[name] = nil
+        end
     end
-    targetFrameHidden = ns.db.hideBlizzardTarget
+    keepCastBar()
+    -- Nor the shamans' totems, in there with the pet, which they don't have.
+    if ns.isShaman then PlayerBottomManagedFrameContainer:SetParent(UIParent) end
 end
-hiddenParent:SetScript("OnEvent", ns.updateBlizzardTargetFrame)
+hiddenParent:SetScript("OnEvent", ns.updateBlizzardFrames)
 
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
@@ -277,7 +306,7 @@ loader:SetScript("OnEvent", function()
     InstinctDB = InstinctDB or {}
     local db = InstinctDB
     local class = select(2, UnitClass("player"))
-    ns.isDruid, ns.isWarrior = class == "DRUID", class == "WARRIOR"
+    ns.isDruid, ns.isWarrior, ns.isShaman = class == "DRUID", class == "WARRIOR", class == "SHAMAN"
     if ns.isDruid then
         ns.DEFAULTS.healthClick, ns.DEFAULTS.manaClick = "spell:22812", "spell:29166" -- Barkskin, Innervate
     end
@@ -288,22 +317,24 @@ loader:SetScript("OnEvent", function()
     end
     db.position = db.position or CopyTable(DEFAULT_POSITION)
     db.targetPosition = db.targetPosition or defaultTargetPosition()
+    db.groupPosition = db.groupPosition or CopyTable(DEFAULT_GROUP_POSITION)
     ns.db = db
 
     turnOffBlizzardBars()
     hideBlizzardBarsFromEditMode()
-    ns.updateBlizzardTargetFrame()
     ns.bars.init()
     ns.barClicks.init()
     if ns.isDruid then
         ns.clearcasting.init()
         ns.eclipse.init()
         ns.druidSpells.init()
-        ns.partyCures.init()
     end
     if ns.isWarrior then ns.battleShout.init() end
     ns.options.init()
     -- Last: Blizzard's aura container is the newest API the addon uses, an
     -- error there spares the rest.
     ns.targetAuras.init()
+    ns.groupFrames.init()
+    if ns.isDruid then ns.partyCures.init() end
+    ns.updateBlizzardFrames() -- once the addon's are there
 end)

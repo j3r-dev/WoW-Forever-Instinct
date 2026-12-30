@@ -63,6 +63,29 @@ ns.L = {
     OPTION_HIDE_BLIZZARD_TARGET = "Hide Blizzard's target frame",
     OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP = "The target's bar shows its health, level and name: Blizzard's frame "
         .. "hides, with its cast bar and its target's target.",
+    SECTION_GROUP = "Group and raid",
+    OPTION_GROUP_FRAMES = "Instinct's character, group and raid frames",
+    OPTION_GROUP_FRAMES_TOOLTIP = "A cell for you, always shown, and one per member of your group and of the raid's "
+        .. "other groups, in place of Blizzard's frames, which hide. A left click targets the member, a right click opens the game's menu. "
+        .. "They move on their own with /inst unlock or in Edit Mode. Off, Blizzard's frames are back.",
+    OPTION_GROUP_WIDTH = "Width of your group's cells",
+    OPTION_GROUP_HEIGHT = "Height of the cells",
+    OPTION_RAID_WIDTH = "Width of the raid's other cells",
+    OPTION_RAID_LINES = "One line per group of the raid",
+    OPTION_RAID_LINES_TOOLTIP = "Each of the raid's other groups on its own line after its number, instead of in a "
+        .. "column under it. Someone who joins or changes group during a fight shows at its end.",
+    OPTION_PARTY_CURES = "Cure the poisons and curses",
+    OPTION_PARTY_CURES_TOOLTIP = "A square at the end of each cell. A poison (green) or a curse (purple) blinks "
+        .. "there: a left click on it cures the poison, a right click removes the curse.",
+    OPTION_POISON_SPELL = "Spell against the poisons",
+    OPTION_POISON_SPELL_TOOLTIP = "The one a left click on the square casts. Until you know it, the other one is cast.",
+    OPTION_MISSING_MARK = "Show who lacks Mark of the Wild",
+    OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows right of the cell of each member without it "
+        .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. "
+        .. "In combat, the game hides the group's buffs from addons.",
+    GHOST = "Ghost", -- a member who left their body
+    GROUP_PLACE = "Group", -- the group's cells, while unlocked
+    RAID_PLACE = "Raid", -- the raid's other groups, while unlocked
     SECTION_DRUID = "Druid",
     OPTION_SOUND = "Sound of the procs",
     OPTION_SOUND_TOOLTIP = "Plays a sound on each new Clearcasting or Eclipse proc. /inst sound does the same.",
@@ -75,27 +98,6 @@ ns.L = {
     OPTION_INNERVATE_MANA = "Innervate's border under",
     OPTION_INNERVATE_MANA_TOOLTIP = "A golden border lines the mana bar while Innervate is ready and your mana is "
         .. "under this.",
-    OPTION_PARTY_CURES = "Cure the party's poisons and curses",
-    OPTION_PARTY_CURES_TOOLTIP = "In a group, a row of cells, one per member. A poison (green) or a curse (purple) "
-        .. "blinks there: a left click cures the poison, a right click removes the curse. It moves on its own with "
-        .. "/inst unlock or in Edit Mode.",
-    OPTION_POISON_SPELL = "Spell against the poisons",
-    OPTION_POISON_SPELL_TOOLTIP = "The one a left click on a cell casts. Until you know it, the other one is cast.",
-    OPTION_CURES_WIDTH = "Width of the party's cells",
-    OPTION_CURES_HEIGHT = "Height of the party's cells",
-    OPTION_RAID_CURES = "Show the raid's other groups",
-    OPTION_RAID_CURES_TOOLTIP = "In a raid, the same cells for the other groups, one line per group with its number, "
-        .. "right of yours. They move on their own with /inst unlock or in Edit Mode. Someone who joins or changes "
-        .. "group during a fight shows at its end.",
-    OPTION_RAID_COLUMNS = "The raid's groups side by side",
-    OPTION_RAID_COLUMNS_TOOLTIP = "The raid's other groups all on the same line, each one in a column under its "
-        .. "number, instead of one group per line.",
-    OPTION_MISSING_MARK = "Show who lacks Mark of the Wild",
-    OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows under the cell of each member without it (in the "
-        .. "corner of the cell for the raid's other groups), and "
-        .. "for you alone too: a left click casts it. In combat, the game hides the party's buffs from addons.",
-    CURES_PLACE = "Party", -- the party's cells, while unlocked
-    RAID_PLACE = "Raid", -- the raid's other groups, while unlocked
     TARGET_PLACE = "Target", -- the target's bar without a target, while unlocked
     SECTION_WARRIOR = "Warrior",
     OPTION_BATTLE_SHOUT = "Battle Shout's icon",
