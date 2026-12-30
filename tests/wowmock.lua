@@ -113,7 +113,7 @@ function M.newWorld(opts)
     local env = setmetatable({}, { __index = _G })
     env._G = env -- in WoW, _G is the addon's global environment
     local W = {
-        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {}, targeted = {}, menus = {},
+        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {}, macros = {}, targeted = {}, menus = {},
         timers = {}, frames = {}, callbacks = {},
         now = 1000, inCombat = opts.inCombat or false, secret = opts.secret or false,
         missingFiles = opts.missingFiles or {},
@@ -156,7 +156,8 @@ function M.newWorld(opts)
         [8946] = { name = "Cure Poison", known = true, texture = "cure.blp" },
         [1126] = { name = "Mark of the Wild", known = true, texture = "mark.blp" },
         [21849] = { name = "Gift of the Wild" },
-        [5185] = { name = "Healing Touch", known = true, cost = 50 },
+        [17116] = { name = "Nature's Swiftness", texture = "swiftness.blp" }, -- a talent
+        [5185] = { name = "Healing Touch", known = true, cost = 50, texture = "touch.blp" },
         [774] = { name = "Rejuvenation", known = true, cost = 40, texture = "rejuvenation.blp" },
         [8936] = { name = "Regrowth", known = true },
         [8921] = { name = "Moonfire", known = true, cost = 30, harmful = true },
@@ -298,6 +299,7 @@ function M.newWorld(opts)
     env.UnitIsPVP = function(name) return hide(memberField(name, "pvp") ~= nil) end
     env.UnitFactionGroup = function(name) return memberField(name, "faction") or "Alliance", "Alliance" end
     env.UnitThreatSituation = function(name) return hide(memberField(name, "threat")) end
+    env.GetClassAtlas = function(className) return "classicon-" .. className end
     env.GetThreatStatusColor = function(status)
         return unpack(({ [0] = { 0.7, 0.7, 0.7 }, { 1, 1, 0.5 }, { 1, 0.6, 0 }, { 1, 0, 0 } })[status])
     end
@@ -475,10 +477,10 @@ function M.newWorld(opts)
     env.BACKPACK_CONTAINER, env.NUM_BAG_SLOTS = 0, 4
     env.C_Spell = {
         GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
-        -- nil when it can't tell: a spell not known, no such unit.
+        -- nil when it can't tell: a spell not known, no such unit, or one too far.
         IsSpellInRange = function(id, name)
             local u = unit(name)
-            if u and W.spells[id] and W.spells[id].known then return not u.outOfRange end
+            if u and not u.far and W.spells[id] and W.spells[id].known then return not u.outOfRange end
         end,
         GetSpellTexture = function(id) return W.spells[id] and W.spells[id].texture end,
         IsSpellHarmful = function(id) return W.spells[id] ~= nil and W.spells[id].harmful == true end,
@@ -903,6 +905,7 @@ function M.newWorld(opts)
     -- A secure unit button (SecureUnitButton_OnClick) acts on each click it is
     -- registered for. mouseButton: "LeftButton" by default.
     -- W.casts: { spell or item, unit } of each spell cast or item used;
+    -- W.macros: the text of each macro run;
     -- W.targeted: each unit targeted; W.menus: the unit of each menu opened.
     function Button:click(mouseButton)
         if not self:IsVisible() then return end -- a hidden button can't be clicked
@@ -920,6 +923,8 @@ function M.newWorld(opts)
                 and (self.template == "SecureUnitButtonTemplate" or down == useOnKeyDown)
             if acts and actionType == "spell" then
                 W.casts[#W.casts + 1] = { self.attributes["*spell" .. number] or self.attributes.spell, self.attributes.unit }
+            elseif acts and actionType == "macro" then
+                W.macros[#W.macros + 1] = self.attributes["*macrotext" .. number]
             elseif acts and actionType == "item" then
                 W.casts[#W.casts + 1] = { self.attributes.item, self.attributes.unit }
             elseif acts and actionType == "target" then

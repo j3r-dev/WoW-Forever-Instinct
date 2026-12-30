@@ -18,7 +18,7 @@ files["Instinct/"] = {
         "UnitClass", "UnitClassification", "UnitExists", "UnitIsBossMob", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
         "UnitIsDeadOrGhost", "UnitIsVisible", "UnitInRaid", "IsInRaid", "GetRaidRosterInfo",
         "UnitGroupRolesAssigned", "GetPartyAssignment", "GetNumGroupMembers", "UnitIsGroupLeader", "GetReadyCheckStatus",
-        "UnitIsConnected", "UnitIsGhost", "UnitInRange", "UnitThreatSituation", "GetThreatStatusColor", "UnitPhaseReason",
+        "UnitIsConnected", "UnitIsGhost", "UnitInRange", "UnitThreatSituation", "GetThreatStatusColor", "GetClassAtlas", "UnitPhaseReason",
         "UnitInOtherParty", "UnitHasIncomingResurrection", "C_IncomingSummon", "UnitIsPVP", "UnitIsPVPFreeForAll",
         "UnitFactionGroup", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
         "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitName", "UnitEffectiveLevel", "UnitCanAttack", "UnitIsUnit",

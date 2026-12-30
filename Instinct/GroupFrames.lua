@@ -5,7 +5,8 @@
 -- groups are beside it, in a second block that can be moved on its own: a column
 -- per group under its number, or a line per group (the options).
 --
--- A cell shows what Blizzard's frames do:
+-- A cell shows what Blizzard's frames do, and the class:
+--   the icon of the class, left of it;
 --   the health in the color of the class, with the heals on their way (green),
 --   the shields (light blue) and what absorbs the heals (dark red), and the power
 --   under it;
@@ -20,7 +21,7 @@
 --   enemies' attention. Out of range, the cell is dimmed.
 -- Under the mouse: the game's tooltip, and all the debuffs and buffs beside it.
 -- A left click targets the member, a right click opens the game's menu. For
--- druids, a square at the end of the cell cures, a second one heals (PartyCures.lua).
+-- druids, squares at the end of the cell cure and heal (PartyCures.lua).
 -- A member's pet has a cell too, lower, under its owner's: its health, its name, and
 -- the happiness of the player's own (hunters).
 --
@@ -42,7 +43,8 @@ local MAX_RAID_GROUPS = 8
 local CELL_SPACING = 6 -- the outlines of two neighbors touch, no more
 local INSET = 3 -- from a cell's sides to its texts and icons
 local POWER_HEIGHT = 5
-local NAME_SIZE = 11
+local NAME_SIZE = 13 -- in one's own group
+local SMALL_NAME_SIZE = 11 -- in the raid's narrow cells and the pets' low ones
 local STATUS_SIZE = 10
 local STATUS_ROOM = 32 -- "100%", right of the auras
 local ICON_SIZE = 12 -- the role, the leader, the PvP icon: on the name's line
@@ -57,7 +59,8 @@ local BUTTON_LEVEL = 15 -- above all that its cell shows, and under the block's 
 local CELL_GAP = 8 -- from a cell to what shows beside it
 local GROUP_WIDTH, GROUP_HEIGHT = 16, 16 -- of the groups' numbers, left of their line or above their column
 local GROUP_GAP = 4 -- between a number and its cells
-local INNER_GAP = 2 -- between a cell and its square, or its pet's cell, borders included
+local INNER_GAP = 2 -- between a cell and its class's icon, its square or its pet's cell, borders included
+local RAID_CLASS_SIZE = 16 -- the class's icon in the raid's cells; as high as the cell in one's own group's
 local PET_HEIGHT = 16
 local PET_CLASSES = { HUNTER = true, WARLOCK = true } -- they can call their pet in combat
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -134,7 +137,7 @@ local function updateHealth(button)
         end
     end
     button.statusText:SetText(status)
-    if button.heal then ns.partyCures.updateHeal(button, alive) end
+    if button.heal then ns.partyCures.updateHeals(button, alive) end
 end
 
 -- The heals, the shields and what absorbs the heals. They follow the health's
@@ -214,6 +217,8 @@ local function updateMember(button)
     if button.isPet then
         showIcon(button.roleIcon, happinessAtlas(unit)) -- a pet has no role
     else
+        if class then button.classIcon.texture:SetAtlas(GetClassAtlas(class)) end
+        button.classIcon:SetShown(class ~= nil)
         local role = roleOf(unit)
         if role then showIcon(button.roleIcon, ROLE_ATLASES[role]) end -- the last one known while it is secret
     end
@@ -233,8 +238,8 @@ local function updateMember(button)
         if updateRest(button, right) then right = right + ICON_SIZE + 1 end
     end
     button.nameText:SetText(name)
-    button.nameText:SetPoint("TOPLEFT", left, -INSET)
-    button.nameText:SetPoint("TOPRIGHT", -right, -INSET)
+    button.nameText:SetPoint("TOPLEFT", left, -INSET + 1)
+    button.nameText:SetPoint("TOPRIGHT", -right, -INSET + 1)
 end
 
 -- In the middle, one at a time: what is asked of the member first.
@@ -424,7 +429,7 @@ local function createContent(button, cell)
     button.nameText = texts:CreateFontString(nil, "OVERLAY") -- placed by updateMember
     button.nameText:SetJustifyH("LEFT")
     button.nameText:SetWordWrap(false) -- one line, cut short
-    ns.bars.setFont(button.nameText, NAME_SIZE)
+    ns.bars.setFont(button.nameText, button.own and not button.isPet and NAME_SIZE or SMALL_NAME_SIZE)
     button.statusText = texts:CreateFontString(nil, "OVERLAY")
     button.statusText:SetPoint("BOTTOMRIGHT", -INSET, INSET)
     ns.bars.setFont(button.statusText, STATUS_SIZE)
@@ -439,6 +444,17 @@ local function createContent(button, cell)
     button.selection:SetAllPoints()
     button.selection:SetFrameLevel(texts:GetFrameLevel())
     ns.bars.addOutline(button.selection, WHITE)
+end
+
+-- The class's icon, at the start of the button: the cell's child, to be dimmed with
+-- it. sizeMember sizes it, updateMember gives its picture.
+local function createClassIcon(button, cell)
+    local icon = CreateFrame("Frame", nil, cell)
+    icon:SetPoint("LEFT", button)
+    ns.bars.addBorder(icon)
+    icon.texture = icon:CreateTexture(nil, "ARTWORK")
+    icon.texture:SetAllPoints()
+    button.classIcon = icon
 end
 
 -- The debuffs, then the player's own buffs, on one line at the bottom of the
@@ -499,8 +515,7 @@ local function createCell(unit, block, owner)
     button:SetScript("OnEnter", onEnter)
     button:SetScript("OnLeave", onLeave)
 
-    local cell = CreateFrame("Frame", nil, button)
-    cell:SetPoint("TOPLEFT") -- the rest comes from setUp: it leaves its squares their room
+    local cell = CreateFrame("Frame", nil, button) -- placed by setUp, between its class's icon and its squares
     cell:SetFrameLevel(block:GetFrameLevel() + 1)
     button.cell = cell
     createContent(button, cell)
@@ -508,14 +523,13 @@ local function createCell(unit, block, owner)
     light:SetAllPoints(cell)
     light:SetColorTexture(1, 1, 1, 0.15)
     if owner then
-        button:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -INNER_GAP)
         button.statusText:SetShown(button.own) -- no room for it with the name in the raid's cells
     else
+        createClassIcon(button, cell)
         createAuras(button, cell)
-        if not button.own then
-            button.groupText = cell:CreateFontString(nil, "OVERLAY") -- by a group's first cell: placeRaid
-            ns.bars.setFont(button.groupText, NAME_SIZE)
-        end
+        button.groupText = cell:CreateFontString(nil, "OVERLAY") -- by a group's first cell: placeRaid
+        button.groupText:SetPoint("BOTTOM", cell, "TOP", 0, GROUP_GAP)
+        ns.bars.setFont(button.groupText, SMALL_NAME_SIZE)
         if ns.isDruid then ns.partyCures.addSquares(button) end
         button.pet = createCell(petUnit(unit), block, button)
     end
@@ -562,9 +576,10 @@ end
 -- Their place
 ---------------------------------------------------------------------------
 
--- width: the cell's, without its squares.
-local function sizeCell(button, width)
-    button.cell:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", width, 0)
+-- left: from the button's side. width: the cell's, without its squares.
+local function sizeCell(button, left, width)
+    button.cell:SetPoint("TOPLEFT", left, 0)
+    button.cell:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", left + width, 0)
     for _, bar in ipairs({ button.heals, button.shields, button.healAbsorbs }) do bar:SetWidth(width) end
 end
 
@@ -578,15 +593,36 @@ local function watch(button, on)
     end
 end
 
--- A member's button, its cell and its pet's.
-local function sizeMember(button, width, height, cellWidth)
+-- The widths of a member's button, of its class's icon and of its cell. The square
+-- that cures is taken from the options' width, the icon and the squares that heal
+-- are added to it.
+local function widthsOf(own)
+    local width = own and ns.db.ownGroupWidth or ns.db.raidWidth
+    local icon = own and ns.db.memberHeight or RAID_CLASS_SIZE
+    local cures, heals = 0, 0
+    if ns.isDruid then cures, heals = ns.partyCures.rooms(own, INNER_GAP) end
+    return icon + INNER_GAP + width + heals, icon, width - cures
+end
+
+-- A member's button, its class's icon, its cell and its pet's, under it.
+local function sizeMember(button, height, width, iconSize, cellWidth)
+    local left = iconSize + INNER_GAP
     button:SetSize(width, height)
-    sizeCell(button, cellWidth)
+    button.classIcon:SetSize(iconSize, iconSize)
+    sizeCell(button, left, cellWidth)
+    local x = left + cellWidth + INNER_GAP
+    for _, square in ipairs(button.squares or {}) do
+        if square:IsShown() then
+            square:SetPoint("LEFT", x, 0)
+            x = x + square:GetWidth() + INNER_GAP
+        end
+    end
     local room = cellWidth - 2 * INSET - (button.own and STATUS_ROOM or 0)
     button.aurasClip:SetWidth(math.floor(room / AURA_STEP) * AURA_STEP) -- no icon cut in two
     local pet = button.pet
+    pet:SetPoint("TOPLEFT", button, "BOTTOMLEFT", left, -INNER_GAP)
     pet:SetSize(cellWidth, PET_HEIGHT)
-    sizeCell(pet, cellWidth)
+    sizeCell(pet, 0, cellWidth)
     pet.hasRoom = needsPetRoom(button)
     watch(pet, pet.hasRoom)
 end
@@ -619,11 +655,12 @@ end
 
 -- The raid's members, one column per group under its number, in the groups' order,
 -- or one line per group (raidLines), as high as its highest cell, pet included. Not
--- the player's own group, already in its block, nor the empty ones. The block is as
--- big as its cells, and has room for one group at least: its place while unlocked,
+-- the player's own group, already in its block, under its number too, nor the empty
+-- ones. The block is as big as its cells, and has room for one group at least: its place while unlocked,
 -- out of a raid too.
 local function placeRaid(width, height)
     local ownGroup = ownRaidGroup()
+    groupCells[1].groupText:SetText(ownGroup or "")
     local groups = {} -- by number: its members' buttons
     for i, button in ipairs(raidCells) do
         local number = UnitExists(button.unit) and read(raidGroup, i)
@@ -649,7 +686,7 @@ local function placeRaid(width, height)
             button.groupText:SetText(i == 1 and number or "")
             button.groupText:ClearAllPoints()
             if inLines then
-                button.groupText:SetPoint("RIGHT", button.cell, "LEFT", -GROUP_GAP, 0)
+                button.groupText:SetPoint("RIGHT", button, "LEFT", -GROUP_GAP, 0)
             else
                 button.groupText:SetPoint("BOTTOM", button.cell, "TOP", 0, GROUP_GAP)
             end
@@ -681,30 +718,16 @@ local function setUp()
         for i = #raidCells + 1, GetNumGroupMembers() do raidCells[i] = createCell("raid" .. i, raid) end
     end
 
-    local db = ns.db
-    local height = db.memberHeight
-    local curing, healing, square, raidSquare = false, false, 0, 0
-    if ns.isDruid then
-        curing, healing = ns.partyCures.setUp() -- their squares, sized
-        square, raidSquare = ns.partyCures.squareWidth(true), ns.partyCures.squareWidth(false)
-    end
-    -- The cures' square is taken from the options' width, the heals' is added to it.
-    local width, raidWidth = db.memberWidth, db.raidWidth
-    local cellWidth = curing and width - INNER_GAP - square or width
-    local raidCellWidth = curing and raidWidth - INNER_GAP - raidSquare or raidWidth
-    if healing then width, raidWidth = width + INNER_GAP + square, raidWidth + INNER_GAP + raidSquare end
+    local height = ns.db.memberHeight
+    if ns.isDruid then ns.partyCures.setUp() end -- their squares, sized
     for _, button in ipairs(cells) do
-        if button.pet then
-            local ownCellWidth = button.own and cellWidth or raidCellWidth
-            sizeMember(button, button.own and width or raidWidth, height, ownCellWidth)
-            if button.square then button.square:SetPoint("LEFT", ownCellWidth + INNER_GAP, 0) end
-        end
+        if button.pet then sizeMember(button, height, widthsOf(button.own)) end
     end
-    placeGroup(width)
-    placeRaid(raidWidth, height)
+    placeGroup((widthsOf(true)))
+    placeRaid((widthsOf(false)), height)
 
-    group:SetShown(db.groupFrames)
-    raid:SetShown(db.groupFrames) -- out of a raid, its cells are all hidden
+    group:SetShown(ns.db.groupFrames)
+    raid:SetShown(ns.db.groupFrames) -- out of a raid, its cells are all hidden
     group.veil:SetShown(unlocked)
     raid.veil:SetShown(unlocked)
     forShown(renewCell)

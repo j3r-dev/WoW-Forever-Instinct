@@ -122,7 +122,7 @@ function options.init()
         ns.updateBlizzardFrames()
     end, L.OPTION_GROUP_FRAMES_TOOLTIP)
     local groupOptions = {
-        addSlider("memberWidth", L.OPTION_GROUP_WIDTH, 120, 300, 10, nil, applyGroup),
+        addSlider("ownGroupWidth", L.OPTION_GROUP_WIDTH, 120, 300, 10, nil, applyGroup),
         addSlider("memberHeight", L.OPTION_GROUP_HEIGHT, 40, 52, 2, nil, applyGroup),
         addSlider("raidWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
         addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
@@ -135,6 +135,8 @@ function options.init()
             poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP))
         table.insert(groupOptions, addCheckbox("partyHeals", L.OPTION_PARTY_HEALS, applyGroup,
             L.OPTION_PARTY_HEALS_TOOLTIP))
+        table.insert(groupOptions, addCheckbox("partyTouch", L.OPTION_PARTY_TOUCH, applyGroup,
+            L.OPTION_PARTY_TOUCH_TOOLTIP))
         table.insert(groupOptions, addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyGroup,
             L.OPTION_MISSING_MARK_TOOLTIP))
     end

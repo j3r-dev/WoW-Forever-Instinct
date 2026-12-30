@@ -12,6 +12,10 @@
 -- in it. In any state too, a left click casts Rejuvenation, a right click Regrowth,
 -- at their highest rank known. Both have the range that dims the cell (40 yards):
 -- what the square shows is dimmed with it.
+-- In one's own group, a third square works the same for Healing Touch: a left click
+-- casts it, a right click casts Nature's Swiftness (a talent) then Healing Touch,
+-- instant with it: a macro. Nature's Swiftness's small icon shows in the corner while
+-- it is ready. While it isn't, a right click casts Healing Touch alone.
 -- With nothing to do, each square shows its spell's icon, grey and faint, to tell
 -- one from the other.
 -- Out of combat, the icon of Mark of the Wild shows beside the cell of each member
@@ -46,6 +50,11 @@ local HEALS = {
     { id = 774, click = 1, clickName = "left" }, -- Rejuvenation: the square's icon
     { id = 8936, click = 2, clickName = "right" }, -- Regrowth
 }
+local SWIFTNESS = 17116 -- Nature's Swiftness: no global cooldown, so that both spells go in one click
+local HEALING_TOUCH = 5185
+-- For an emergency: stops the cast in progress, and leaves the form, in which
+-- neither can be cast. The two spells' names, the member between them.
+local SWIFT_MACRO = "/stopcasting\n/cancelform\n/cast %s\n/cast [@%s] %s"
 -- The buff whose absence shows. Told by its name, the same for all its ranks.
 local MARK = 1126 -- Mark of the Wild
 local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
@@ -54,6 +63,7 @@ local IDLE_ICON_ALPHA = 0.35
 local RAID_SQUARE_WIDTH = 2 / 3 -- of its height: the raid's cells are narrow
 local MARK_GAP = 4 -- right of the cell
 local RAID_MARK_SIZE = 14
+local SWIFT_ICON_SIZE = 18 -- in the corner of Healing Touch's icon
 local TIME_LEFT_SIZE = 12
 local RANGE_INTERVAL = 0.3 -- seconds between two checks of the spells' range, which has no event
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -61,7 +71,12 @@ local OUT_OF_RANGE_ALPHA = 0.4
 local partyCures = {}
 ns.partyCures = partyCures
 
-local members = {} -- every cell's button, with its `square` (the cures'), its `heal` (the heals') and its `mark`
+-- Every cell's button, with its `square` (the cures'), its `heal`, its `touch`
+-- (Healing Touch's, in one's own group only), all in its `squares`, and its `mark`.
+local members = {}
+local curing, healing, touchOn = false, false, false -- which squares are on
+local swiftOn = false -- Healing Touch's square is on, with the talent
+local swiftReady -- Nature's Swiftness, off cooldown
 local firstCure -- the first cure known: the square's icon, and to check the range, the same for all (30 yards)
 local markNames = {} -- Mark of the Wild's, then Gift of the Wild's
 local markOn -- in the options, and known
@@ -89,7 +104,7 @@ end
 
 -- What setUp makes of the player's spells, to tell whether it changed.
 local function knownSpells()
-    local spells = { tostring(knownName(MARK)) }
+    local spells = { tostring(knownName(MARK)), tostring(knownName(SWIFTNESS)), tostring(knownName(HEALING_TOUCH)) }
     for _, cure in ipairs(CURES) do spells[#spells + 1] = tostring(knownSpell(cure)) end
     for _, heal in ipairs(HEALS) do spells[#spells + 1] = tostring(knownName(heal.id)) end
     return table.concat(spells, " ")
@@ -186,29 +201,50 @@ local function createCure(cellButton)
     return square
 end
 
--- Its place is the cell's child, to be dimmed with it.
-local function createHeal(cellButton)
-    local square, place = createSquare("InstinctHeal_", cellButton, cellButton.cell)
-    square:SetPoint("RIGHT")
+-- Its place is the cell's child, to be dimmed with it. iconSpell: whose icon shows.
+local function createHeal(name, cellButton, iconSpell)
+    local square, place = createSquare(name, cellButton, cellButton.cell)
     square.place = place
-    local icon = read(C_Spell.GetSpellTexture, HEALS[1].id)
+    local icon = read(C_Spell.GetSpellTexture, iconSpell)
     square.idleIcon:SetTexture(icon)
     ns.bars.addIcon(square.iconPlace):SetTexture(icon)
     return square
 end
 
--- The game says nothing (nil) when it can't tell: not dimmed.
+local function createTouch(cellButton)
+    local square = createHeal("InstinctTouch_", cellButton, HEALING_TOUCH)
+    square:SetAttribute("*type2", "macro") -- its text is set by setUp, nil without the talent
+    square.swiftIcon = CreateFrame("Frame", nil, square.iconPlace) -- shown by updateSwiftness
+    square.swiftIcon:SetPoint("BOTTOMRIGHT")
+    square.swiftIcon:SetSize(SWIFT_ICON_SIZE, SWIFT_ICON_SIZE)
+    ns.bars.addIcon(square.swiftIcon):SetTexture(read(C_Spell.GetSpellTexture, SWIFTNESS))
+    return square
+end
+
+-- The game says nothing (nil) when it can't tell: dimmed only for who is too far
+-- for the game to see, in another zone for instance.
 local function updateRange()
     if not firstCure then return end
     for _, button in ipairs(members) do
         if button.unit ~= "player" and button:IsVisible() then
-            local inRange = read(C_Spell.IsSpellInRange, firstCure, button.unit) ~= false
+            local inRange = read(C_Spell.IsSpellInRange, firstCure, button.unit)
+            if inRange == nil then inRange = read(UnitIsVisible, button.unit) ~= false end
             if inRange ~= button.inSpellRange then
                 button.inSpellRange = inRange
                 button.square:SetAlpha(inRange and 1 or OUT_OF_RANGE_ALPHA)
                 button.mark:SetAlpha(inRange and 1 or OUT_OF_RANGE_ALPHA)
             end
         end
+    end
+end
+
+-- Nature's Swiftness's small icons. event: the one that calls for it, if any.
+local function updateSwiftness(event)
+    local ready = swiftOn and ns.isSpellReady(SWIFTNESS, event, swiftReady)
+    if ready == swiftReady then return end
+    swiftReady = ready
+    for _, button in ipairs(members) do
+        if button.touch then button.touch.swiftIcon:SetShown(ready) end
     end
 end
 
@@ -235,21 +271,21 @@ function partyCures.updateMark(button)
     button.mark:SetShown(markOn and read(C_Secrets.ShouldAurasBeSecret) == false and lacksMark(button.unit))
 end
 
--- The heals' icon, while the member lacks health. alive: neither dead nor offline.
-function partyCures.updateHeal(button, alive)
-    local square = button.heal
-    if not square:IsShown() then return end
-    if alive then
-        square.iconPlace:SetAlpha(UnitHealthPercent(button.unit, true, ns.bars.HIDE_WHEN_FULL))
-    else
-        square.iconPlace:SetAlpha(0)
-    end
+-- The heals' icons, while the member lacks health. alive: neither dead nor offline.
+function partyCures.updateHeals(button, alive)
+    if not (healing or touchOn) then return end
+    local alpha = 0
+    if alive then alpha = UnitHealthPercent(button.unit, true, ns.bars.HIDE_WHEN_FULL) end
+    button.heal.iconPlace:SetAlpha(alpha)
+    if button.touch then button.touch.iconPlace:SetAlpha(alpha) end
 end
 
 -- A new cell: its squares and its mark, which follows the member's buffs.
 function partyCures.addSquares(cellButton)
-    cellButton.square = createCure(cellButton) -- placed by GroupFrames.lua
-    cellButton.heal = createHeal(cellButton)
+    cellButton.square = createCure(cellButton)
+    cellButton.heal = createHeal("InstinctHeal_", cellButton, HEALS[1].id)
+    if cellButton.own then cellButton.touch = createTouch(cellButton) end
+    cellButton.squares = { cellButton.square, cellButton.heal, cellButton.touch } -- placed in this order
     cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
     local buffs = CreateFrame("Frame", nil, cellButton)
@@ -260,8 +296,15 @@ function partyCures.addSquares(cellButton)
 end
 
 -- own: in the player's own group, else in the raid's others.
-function partyCures.squareWidth(own)
+local function squareWidth(own)
     return own and ns.db.memberHeight or ns.db.memberHeight * RAID_SQUARE_WIDTH
+end
+
+-- The room of the squares on, with a gap before each: the cures', which the cell
+-- leaves it, then the heals', added to it.
+function partyCures.rooms(own, gap)
+    local room = gap + squareWidth(own)
+    return curing and room or 0, (healing and room or 0) + (touchOn and own and room or 0)
 end
 
 -- spell: nil for none.
@@ -270,13 +313,15 @@ local function setClick(square, click, spell)
     square:SetAttribute("*spell" .. click, spell)
 end
 
-local function sizeSquare(square, width, height)
+-- place: what it shows, if not its child.
+local function setUpSquare(square, on, width, height)
     square:SetSize(width, height)
     square.iconPlace:SetSize(width, width)
+    square:SetShown(on)
+    if square.place then square.place:SetShown(on) end
 end
 
--- The spells known, the squares' sizes, on or off. Returns whether the cures' are
--- on, then the heals'. Out of combat only.
+-- The spells known, the squares' sizes, on or off. Out of combat only.
 function partyCures.setUp()
     local dispelTypes = {}
     firstCure = nil
@@ -294,28 +339,33 @@ function partyCures.setUp()
         knowsHeal = knowsHeal or name ~= nil
         for _, button in ipairs(members) do setClick(button.heal, heal.click, name) end
     end
+    local swiftness, touch = knownName(SWIFTNESS), knownName(HEALING_TOUCH)
+    touchOn = ns.db.partyTouch and touch ~= nil
+    swiftOn = touchOn and swiftness ~= nil
+    updateSwiftness()
     markNames = { read(C_Spell.GetSpellName, MARK), read(C_Spell.GetSpellName, GIFT) }
     markOn = ns.db.missingMark and knownName(MARK) ~= nil
     spellsSetUp = knownSpells()
 
-    local curing = ns.db.partyCures and firstCure ~= nil
+    curing = ns.db.partyCures and firstCure ~= nil
     local cureIcon = firstCure and read(C_Spell.GetSpellTexture, firstCure)
-    local healing = ns.db.partyHeals and knowsHeal
+    healing = ns.db.partyHeals and knowsHeal
     local height = ns.db.memberHeight
     for _, button in ipairs(members) do
-        local square, heal = button.square, button.heal
-        local width = partyCures.squareWidth(button.own)
-        sizeSquare(square, width, height)
-        square:SetShown(curing)
-        square.idleIcon:SetTexture(cureIcon)
-        square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
-        sizeSquare(heal, width, height)
-        heal:SetShown(healing)
-        heal.place:SetShown(healing)
+        local width = squareWidth(button.own)
+        setUpSquare(button.square, curing, width, height)
+        button.square.idleIcon:SetTexture(cureIcon)
+        button.square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
+        setUpSquare(button.heal, healing, width, height)
+        if button.touch then
+            setUpSquare(button.touch, touchOn, width, height)
+            setClick(button.touch, 1, touch)
+            button.touch:SetAttribute("*macrotext2",
+                swiftOn and SWIFT_MACRO:format(swiftness, button.unit, touch) or nil)
+        end
         button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
         if button.own then button.mark:SetSize(height - 2 * MARK_GAP, height - 2 * MARK_GAP) end
     end
-    return curing, healing
 end
 
 -- /inst diag: the spell each click casts, whether the squares and the marks are on.
@@ -333,22 +383,33 @@ function partyCures.diagnose()
             or tostring(read(C_Spell.GetSpellName, heal.id)) .. ", NOT KNOWN"))
     end
     ns.print("Party heals: " .. (ns.db.partyHeals and "on" or "OFF in the options"))
+    ns.print("Healing Touch, left click: " .. (not ns.db.partyTouch and "OFF in the options"
+        or touchOn and "on" or "NOT KNOWN"))
+    ns.print("Nature's Swiftness, right click: " .. (not swiftOn and "off, or NOT KNOWN"
+        or swiftReady and "ready" or "on cooldown"))
     ns.print(("Missing buff: %s, %s"):format(tostring(markNames[1]),
         not ns.db.missingMark and "OFF in the options" or knownName(MARK) and "known" or "NOT KNOWN"))
 end
 
 -- PLAYER_REGEN_DISABLED: just before combat, the last time the marks can hide.
 -- SPELLS_CHANGED: a spell learned, or anything else in the spellbook.
+-- SPELL_UPDATE_COOLDOWN: for Nature's Swiftness, whose cooldown can end without it.
 function partyCures.init()
-    C_Timer.NewTicker(RANGE_INTERVAL, updateRange)
+    C_Timer.NewTicker(RANGE_INTERVAL, function()
+        updateRange()
+        if swiftOn and not swiftReady then updateSwiftness() end
+    end)
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             for _, button in ipairs(members) do button.mark:Hide() end
+        elseif event == "SPELL_UPDATE_COOLDOWN" then
+            if swiftOn then updateSwiftness(event) end
         elseif knownSpells() ~= spellsSetUp then
             ns.groupFrames.applySettings()
         end
     end)
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("SPELLS_CHANGED")
+    events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 end
