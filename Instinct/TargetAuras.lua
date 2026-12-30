@@ -1,5 +1,6 @@
--- The target's debuffs and buffs, in a grid right of its bar (Bars.lua) and
--- downwards, 7 icons in a line at most: debuffs first, yours before the others'
+-- The target's debuffs and buffs, in a grid right of its bar (Bars.lua), its
+-- first line beside the bar, the next ones going down, or up (the options), 7
+-- icons in a line at most: debuffs first, yours before the others'
 -- (or yours only, in the options), on 3 lines at most, then buffs on lines of
 -- their own, 2 at most. Each icon shows the stacks, and the time left under it,
 -- yellow in its last 10 seconds, red in its last 5. A debuff's border takes the
@@ -19,7 +20,7 @@ local BUFF_LINES = 2 -- at most
 local ICON_SIZE = 24 -- before scaling: as high as the target's bar over 18 px bars
 local ICON_GAP = 8 -- from the target's bar
 local ICON_SPACING = 4 -- 2 px between the borders, outside each icon
-local LINE_SPACING = 15 -- room for the time left under each icon
+local LINE_SPACING = 15 -- room for the time left under each icon (AURAS_TIME_LEFT_ROOM in Bars.lua)
 local GROUP_SPACING = 20 -- between the debuffs' lines and the buffs': wider
 local COUNT_SIZE = 11 -- stacks' text, before scaling
 local DURATION_SIZE = 10 -- time left's text, before scaling: "57 m" fits the icon's width
@@ -76,12 +77,18 @@ local function setUpIcon(button)
     })
 end
 
--- Icons as high as the target's bar, ICON_GAP away from it. The offset is in the
--- container's scale.
-local function fitTo(bar)
+-- Icons as high as the target's bar, ICON_GAP away from it, the first line beside
+-- it. The offset is in the container's scale.
+local function place()
+    local bar, up = ns.bars.target, ns.db.aurasUp
+    local side = up and "BOTTOM" or "TOP" -- where the first line is
+    local direction = AnchorUtil.FlowDirection
     local scale = bar:GetHeight() / ICON_SIZE
     container:SetScale(scale)
-    container:SetPoint("TOPLEFT", bar, "TOPRIGHT", ICON_GAP / scale, 0)
+    container:SetFlowLayoutAnchorPoint(side .. "LEFT")
+    container:SetFlowLayoutGrowthDirection(direction.Right, up and direction.Up or direction.Down)
+    container:ClearAllPoints()
+    container:SetPoint(side .. "LEFT", bar, side .. "RIGHT", ICON_GAP / scale, 0)
 end
 
 ---------------------------------------------------------------------------
@@ -94,8 +101,7 @@ function targetAuras.applySettings()
 end
 
 function targetAuras.init()
-    local bar = ns.bars.target
-    container = CreateFrame("AuraContainer", "InstinctTargetAuras", bar, "CustomAuraContainerTemplate")
+    container = CreateFrame("AuraContainer", "InstinctTargetAuras", ns.bars.target, "CustomAuraContainerTemplate")
     container:SetUnit("target")
     container:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
     container:AddAuraGroup("debuffs", debuffFilter(), {
@@ -109,8 +115,8 @@ function targetAuras.init()
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
                    forceNewLine = true, groupLineSpacing = GROUP_SPACING },
     })
-    fitTo(bar)
-    bar:HookScript("OnSizeChanged", fitTo) -- options
+    place()
+    ns.bars.onSettingsApplied = place -- with the bar's size, out of combat
 
     -- The container follows its unit's auras, but not a new target: it shows
     -- the new one's when told.

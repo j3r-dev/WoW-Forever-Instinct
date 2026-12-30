@@ -41,8 +41,10 @@ local LEVEL_SPACING = 4 -- between the target's level and its name
 local TEXT_INSET = 6 -- from a bar's sides to its texts; the target's name too, in line with its percentage
 local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- a level that can't be attacked, gold as Blizzard's
 local TARGET_OF_TARGET_ARROW = "»" -- before the target's target: whose target it is
-local TARGET_OF_TARGET_EXTRA_SIZE = 4 -- the target's target's portrait is higher than its name
-local TARGET_OF_TARGET_CLICK_WIDTH = 150 -- from the arrow: its portrait and its name, but a very long one
+local TARGET_OF_TARGET_SCALE = 1.5 -- the target's target's portrait, in heights of the target's bar
+local TARGET_OF_TARGET_MARKER_EXTRA_SIZE = 4 -- its raid target marker is higher than its name
+local TARGET_OF_TARGET_TEXT_WIDTH = 128 -- where a click targets it, but for the portrait: its name, but a very long one
+local AURAS_TIME_LEFT_ROOM = 15 / 24 -- under the auras' first line, in heights of the target's bar (TargetAuras.lua)
 local MARKER_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcons" -- the raid target markers, 4 x 4 cells
 local MARKER_GAP = 4 -- between a raid target marker and what it is next to
 local ICON_GAP = 8 -- between a bar and an icon left of it, like a proc's (Procs.lua)
@@ -246,12 +248,11 @@ local function createPortrait()
     return icon
 end
 
--- The target's target, right of the target's bar, on the line of its name:
--- an arrow, its portrait (square), its name and its raid target marker. Its
--- size comes from applyLayout; a text needs its font before its text.
+-- The target's target: an arrow, its portrait (square), its name and its raid
+-- target marker. Its place and size come from applyLayout; a text needs its font
+-- before its text.
 local function createTargetOfTarget()
     local tot = CreateFrame("Frame", nil, target)
-    tot:SetPoint("BOTTOMLEFT", target, "TOPRIGHT", ICON_GAP, NAME_GAP)
     tot:SetWidth(1) -- its parts reach out of it
     tot.arrow = tot:CreateFontString(nil, "OVERLAY")
     tot.arrow:SetPoint("LEFT")
@@ -295,9 +296,8 @@ end
 
 -- A click on the target's target targets it. Under the mouse, its portrait
 -- lights up. Right clicks go through it, to the camera.
-local function createTargetOfTargetButton(place)
+local function createTargetOfTargetButton()
     local button = CreateFrame("Button", "InstinctTargetOfTarget", UIParent, "SecureActionButtonTemplate")
-    button:SetPoint("BOTTOMLEFT", place, "TOPRIGHT", ICON_GAP, NAME_GAP)
     button:SetFrameLevel(targetOfTarget.portrait:GetFrameLevel() + 1)
     -- On the press or on the release, as the game's "Cast on key down" says:
     -- both are needed (SpellButtons.lua).
@@ -315,6 +315,18 @@ end
 local function moveTo(moved, position)
     moved:ClearAllPoints()
     moved:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
+end
+
+-- The target's target, or its button, right of the target's bar (or of what
+-- keeps its place), on the other side from the auras' lines: above it, or under
+-- it, clear of the time left under their first line, when they go up.
+local function placeTargetOfTarget(moved, bar)
+    moved:ClearAllPoints()
+    if ns.db.aurasUp then
+        moved:SetPoint("TOPLEFT", bar, "BOTTOMRIGHT", ICON_GAP, -bar:GetHeight() * AURAS_TIME_LEFT_ROOM)
+    else
+        moved:SetPoint("BOTTOMLEFT", bar, "TOPRIGHT", ICON_GAP, NAME_GAP)
+    end
 end
 
 -- On: the game itself shows the button while its unit exists (its unit watch),
@@ -341,7 +353,7 @@ local function setUpTargetButtons()
         local place = CreateFrame("Frame", nil, UIParent)
         place:SetClampedToScreen(true) -- as the target's bar
         targetButtons = { place = place, menu = createTargetMenuButton(place),
-                          targetOfTarget = createTargetOfTargetButton(place) }
+                          targetOfTarget = createTargetOfTargetButton() }
     end
     local width, height = target:GetSize()
     targetButtons.place:SetSize(width, height)
@@ -349,7 +361,9 @@ local function setUpTargetButtons()
     -- From the portrait to the bar's right, as high as the portrait: with the name.
     targetButtons.menu:SetSize(portrait:GetHeight() + ICON_GAP + width, portrait:GetHeight())
     setOn(targetButtons.menu, not unlocked)
-    targetButtons.targetOfTarget:SetSize(TARGET_OF_TARGET_CLICK_WIDTH, targetOfTarget:GetHeight())
+    local size = targetOfTarget.portrait:GetHeight()
+    targetButtons.targetOfTarget:SetSize(size + TARGET_OF_TARGET_TEXT_WIDTH, size)
+    placeTargetOfTarget(targetButtons.targetOfTarget, targetButtons.place)
     setOn(targetButtons.targetOfTarget, ns.db.showTargetOfTarget)
 end
 
@@ -436,12 +450,13 @@ local function applyLayout()
     target:SetSize(targetWidth, targetHeight)
     setFont(target.levelText, db.fontSize + LEVEL_EXTRA_SIZE)
     setFont(target.nameText, db.fontSize)
-    -- The target's target: its name as big as the level, its portrait higher.
-    local totFontSize = db.fontSize + LEVEL_EXTRA_SIZE
-    local totSize = totFontSize + TARGET_OF_TARGET_EXTRA_SIZE
+    -- The target's target: its name as big as the level, beside its portrait's middle.
+    local totFontSize, totSize = db.fontSize + LEVEL_EXTRA_SIZE, targetHeight * TARGET_OF_TARGET_SCALE
+    local totMarkerSize = totFontSize + TARGET_OF_TARGET_MARKER_EXTRA_SIZE
+    placeTargetOfTarget(targetOfTarget, target)
     targetOfTarget:SetHeight(totSize)
     targetOfTarget.portrait:SetSize(totSize, totSize)
-    targetOfTarget.marker:SetSize(totSize, totSize)
+    targetOfTarget.marker:SetSize(totMarkerSize, totMarkerSize)
     setFont(targetOfTarget.arrow, totFontSize)
     setFont(targetOfTarget.nameText, totFontSize)
     portrait:SetSize(targetHeight * PORTRAIT_SCALE, targetHeight * PORTRAIT_SCALE)
@@ -848,6 +863,7 @@ function bars.applySettings()
     updateHealth() -- the low health threshold
     updateTarget() -- the dragon's scale
     updateVisibility()
+    if bars.onSettingsApplied then bars.onSettingsApplied() end -- TargetAuras.lua
 end
 
 -- Shows the bars again for the options' delay out of combat, as after a fight.

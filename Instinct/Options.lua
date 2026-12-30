@@ -98,6 +98,7 @@ function options.init()
     addSlider("targetWidth", L.OPTION_TARGET_WIDTH, 100, 200, 5, percent, nil, L.OPTION_TARGET_WIDTH_TOOLTIP)
     addCheckbox("onlyMyDebuffs", L.OPTION_ONLY_MY_DEBUFFS, function() ns.targetAuras.applySettings() end,
         L.OPTION_ONLY_MY_DEBUFFS_TOOLTIP)
+    addCheckbox("aurasUp", L.OPTION_AURAS_UP, nil, L.OPTION_AURAS_UP_TOOLTIP)
     addCheckbox("showTargetOfTarget", L.OPTION_TARGET_OF_TARGET, nil, L.OPTION_TARGET_OF_TARGET_TOOLTIP)
     addCheckbox("hideBlizzardTarget", L.OPTION_HIDE_BLIZZARD_TARGET, function() ns.updateBlizzardTargetFrame() end,
         L.OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP)

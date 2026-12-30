@@ -866,9 +866,18 @@ function M.newWorld(opts)
         assert(size == nil or type(size) == "number", "maximumLineSize must be a number or nil")
         self.maximumLineSize = size
     end
-    -- Where the game lays out each group's icons, "x,y" to the right and down
-    -- from the container's corner, for these numbers of auras: by group's key
-    -- (Blizzard's AnchorUtil.ApplyFlowLayout).
+    env.AnchorUtil = { FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } }
+    function AuraContainer:SetFlowLayoutAnchorPoint(point)
+        assert(type(point) == "string", "anchorPoint must be a string")
+        self.flowAnchor = point
+    end
+    function AuraContainer:SetFlowLayoutGrowthDirection(horizontal, vertical)
+        assert(math.abs(horizontal) == 1 and math.abs(vertical) == 1, "a direction must be valid")
+        self.flowX, self.flowY = horizontal, vertical
+    end
+    -- Where the game lays out each group's icons, "x,y" from the container's
+    -- corner (flowAnchor), x to the right and y in the direction of the lines, for
+    -- these numbers of auras: by group's key (Blizzard's AnchorUtil.ApplyFlowLayout).
     function W.auraPlaces(container, counts)
         local maximum = container.maximumLineSize or math.huge
         local places, x, y, lineHeight = {}, 0, 0, 0

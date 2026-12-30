@@ -460,17 +460,17 @@ check(not marker:IsVisible(), "marker: nothing without a target")
 T.slash("/inst unlock")
 check(not marker:IsVisible(), "marker: nothing without a target while unlocked")
 T.slash("/inst lock")
--- Its target, right of its bar on the line of its name: an arrow, its square portrait and its name.
+-- Its target, right of its bar and above it: an arrow, its square portrait and its name.
 local tot = tb.targetOfTarget or { points = {}, anchor = function() end, portrait = { texture = {} }, nameText = {} }
 T.setTarget({ health = 500, healthMax = 1000, reaction = 2, name = "Wolf" })
 check(not tot.shown, "target's target: none, nothing")
 T.setTargetOfTarget({ name = "Tank" })
 check(tot.shown, "target's target: shown when it targets someone")
 eq(anchor(tot, "BOTTOMLEFT", { [tb.target] = "target" }), "BOTTOMLEFT target TOPRIGHT 8 5",
-    "target's target: right of the target's bar, on the line of its name")
+    "target's target: right of the target's bar, above it")
 eq((tot.arrow or {}).text, "»", "target's target: an arrow, whose target it is")
 eq(anchor(tot.portrait, "LEFT", { [tot.arrow] = "arrow" }), "LEFT arrow RIGHT 4 0", "target's target: its portrait after it")
-eq(size(tot.portrait) .. " " .. tot.height, "22x22 22", "target's target: higher than the target's level, its parts centered")
+eq(size(tot.portrait) .. " " .. tot.height, "39x39 39", "target's target: its portrait 1.5 times as high as the target's bar")
 eq(tot.portrait.texture.portrait .. " " .. tostring(tot.portrait.texture.masked), "targettarget false",
     "target's target: its portrait, square")
 eq(table.concat(tot.portrait.texture.texCoord or {}, " "), "0.1 0.9 0.1 0.9", "target's target: closer to its face")
@@ -502,7 +502,7 @@ check(totMarker.shown and not marker.shown, "target's target's marker: its own, 
 eq((totMarker.texture or "") .. " " .. (totMarker.cell or ""), "Interface\\TargetingFrame\\UI-RaidTargetingIcons 6 of 4x4",
     "target's target's marker: the square, the game's image")
 eq(anchor(totMarker, "LEFT", { [tot.nameText] = "name" }), "LEFT name RIGHT 4 0", "target's target's marker: right of its name")
-eq(size(totMarker), "22x22", "target's target's marker: as high as its portrait")
+eq(size(totMarker), "22x22", "target's target's marker: a little higher than its name")
 T.setTargetOfTarget({ name = "Healer" })
 check(not totMarker.shown, "target's target's marker: gone with a new target without one")
 T.setTargetOfTarget({ name = "Tank", marker = 2 })
@@ -512,9 +512,12 @@ check(not totMarker:IsVisible(), "target's target's marker: gone when the target
 T.setTargetOfTarget({ name = "Tank" })
 T.settings.fontSize:SetValue(15)
 eq(size(totMarker), "23x23", "target's target's marker: follows the text size")
-eq(("%s %s %d %d"):format(size(tot.portrait), tot.height, tot.nameText.font[2], tot.arrow.font[2]), "23x23 23 19 19",
-    "target's target: follows the text size")
+eq(("%s %d %d"):format(size(tot.portrait), tot.nameText.font[2], tot.arrow.font[2]), "39x39 19 19",
+    "target's target: its name follows the text size")
 T.settings.fontSize:SetValue(14)
+T.settings.barHeight:SetValue(24)
+eq(size(tot.portrait) .. " " .. tot.height, "45x45 45", "target's target: its portrait follows the bars' height")
+T.settings.barHeight:SetValue(20)
 T.settings.showTargetOfTarget:SetValue(false)
 check(not tot.shown, "target's target: off in the options")
 T.settings.showTargetOfTarget:SetValue(true)
@@ -536,7 +539,7 @@ for name, frame in pairs({ ["the target's bar"] = tb.target, ["its portrait"] = 
                            ["the target's target"] = tot, ["its portrait too"] = tot.portrait }) do
     check(not T.isProtected(frame), "target's target's click: " .. name .. " free in combat")
 end
-eq(size(totButton), "150x22", "target's target's click: its portrait and its name, on its line")
+eq(size(totButton), "167x39", "target's target's click: its portrait and its name")
 check(totButton.level and tot.portrait.level and totButton.level > tot.portrait.level, "target's target's click: over its portrait")
 eq((totButton.attributes.type or "") .. " " .. (totButton.attributes.unit or ""), "target targettarget",
     "target's target's click: targets the target's target")
@@ -564,12 +567,10 @@ T.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "T
 check(tb.target.shown and tb.portrait.shown and tot.shown and totButton.shown, "target: a new one in combat shows")
 T.leaveCombat()
 T.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "Tank" } })
-T.settings.fontSize:SetValue(15)
-eq(size(totButton), "150x23", "target's target's click: follows the text size")
-T.settings.fontSize:SetValue(14)
 T.settings.targetWidth:SetValue(200)
 T.settings.barHeight:SetValue(24)
 eq(spot(totPlace), spot(tb.target), "target's target's click: follows the size of the target's bar")
+eq(size(totButton), "173x45", "target's target's click: follows the size of its portrait")
 T.settings.targetWidth:SetValue(150)
 T.settings.barHeight:SetValue(20)
 T.settings.showTargetOfTarget:SetValue(false)
@@ -849,7 +850,7 @@ for _, initializer in ipairs(O.category.initializers) do
 end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
-    .. "Out of combat, hideWhenIdle, idleDelay, Target, targetWidth, onlyMyDebuffs, showTargetOfTarget, hideBlizzardTarget, "
+    .. "Out of combat, hideWhenIdle, idleDelay, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
     .. "Druid, sound, clearcasting, eclipse, spellClicks, innervateMana, partyCures, "
     .. "poisonSpell, curesWidth, curesHeight, raidCures, raidColumns, missingMark", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
@@ -2147,6 +2148,53 @@ local A2 = A.reload()
 A2.login()
 eq(A2.env.InstinctTargetAuras.groups[1].filter, "HARMFUL|PLAYER", "only my debuffs: kept after a reload")
 clean(A2, "target auras reloaded")
+-- Down from the bar, its target above it; or up, its target under it.
+local function testAurasUp()
+    local U = M.newWorld()
+    U.login()
+    U.setTarget({ health = 500, healthMax = 1000, reaction = 2, target = { name = "Tank" } })
+    local bar, lines, its, click = U.bars().target, U.env.InstinctTargetAuras, U.bars().targetOfTarget, U.env.InstinctTargetOfTarget
+    local frameNames = { [bar] = "bar", [click.points[1][2]] = "bar" }
+    local direction = U.env.AnchorUtil.FlowDirection
+    local function places()
+        local list = {}
+        for _, frame in ipairs({ lines, its, click }) do
+            local point = frame.points[1]
+            list[#list + 1] = #frame.points .. " " .. anchor(frame, point[1], frameNames)
+        end
+        return table.concat(list, ", ")
+    end
+    local function flow()
+        return lines.flowAnchor .. (lines.flowX == direction.Right and " right" or " left")
+            .. (lines.flowY == direction.Up and " up" or " down")
+    end
+    local gap = ("%g"):format(8 * 24 / 26)
+    local DOWN = ("1 TOPLEFT bar TOPRIGHT %s 0, 1 BOTTOMLEFT bar TOPRIGHT 8 5, 1 BOTTOMLEFT bar TOPRIGHT 8 5"):format(gap)
+    local UP = ("1 BOTTOMLEFT bar BOTTOMRIGHT %s 0, 1 TOPLEFT bar BOTTOMRIGHT 8 -16.25, 1 TOPLEFT bar BOTTOMRIGHT 8 -16.25"):format(gap)
+    eq(flow() .. ": " .. places(), "TOPLEFT right down: " .. DOWN, "auras: down by default, the target's target above")
+    eq(U.settings.aurasUp.name, "Debuffs and buffs upwards", "auras up: the option")
+    U.settings.aurasUp:SetValue(true)
+    eq(flow() .. ": " .. places(), "BOTTOMLEFT right up: " .. UP,
+        "auras up: from the bar's line, the target's target and its click under it, clear of the time left (15 px, scaled)")
+    U.settings.barHeight:SetValue(26)
+    eq(its.points[1][5] .. " " .. click.points[1][5], "-20 -20", "auras up: still clear of it with a higher bar")
+    U.settings.barHeight:SetValue(20)
+    -- In combat: all together, at its end.
+    U.enterCombat()
+    U.settings.aurasUp:SetValue(false)
+    eq(flow() .. ": " .. places(), "BOTTOMLEFT right up: " .. UP, "auras up: turned off in combat, nothing moves yet")
+    U.leaveCombat()
+    eq(flow() .. ": " .. places(), "TOPLEFT right down: " .. DOWN, "auras up: turned off, at the end of combat")
+    U.settings.aurasUp:SetValue(true)
+    clean(U, "auras up")
+    local U2 = U.reload()
+    U2.login()
+    eq(U2.env.InstinctTargetAuras.flowAnchor .. " " .. U2.bars().targetOfTarget.points[1][1], "BOTTOMLEFT TOPLEFT",
+        "auras up: kept after a reload")
+    clean(U2, "auras up, reloaded")
+    eq(F.settings.aurasUp.name, "Altérations et améliorations vers le haut", "auras up: the option in French")
+end
+testAurasUp()
 -- For every class.
 check(Warrior.env.InstinctTargetAuras ~= nil, "auras: for every class")
 

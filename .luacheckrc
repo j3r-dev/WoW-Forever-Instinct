@@ -25,7 +25,7 @@ files["Instinct/"] = {
         "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo",
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
-        "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound",
+        "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound", "AnchorUtil",
         "GetDifficultyColor", "TargetFrame",
         "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE",
         "Settings", "CreateSettingsListSectionHeaderInitializer", "MinimalSliderWithSteppersMixin",
