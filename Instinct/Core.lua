@@ -46,7 +46,7 @@ ns.DEFAULTS = {
     idleDelay = 30, -- seconds out of combat before that
     targetWidth = 150, -- the target's bar, in % of the other bars' width
     onlyMyDebuffs = false, -- on the target, the player's debuffs only
-    aurasUp = false, -- the target's debuffs and buffs go up from its bar, its target under it
+    aurasUp = true, -- the target's debuffs and buffs go up from its bar, its target under it
     showTargetOfTarget = true, -- right of the target's bar
     hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
     -- Druids

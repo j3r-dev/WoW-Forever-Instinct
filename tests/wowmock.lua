@@ -598,6 +598,7 @@ function M.newWorld(opts)
     function Region:SetWidth(width) if not blocked(self, "SetWidth") then self:resize(width, self.height) end end
     function Region:SetHeight(height) if not blocked(self, "SetHeight") then self:resize(self.width, height) end end
     function Region:GetHeight() return self.height end
+    function Region:GetWidth() return self.width end
     function Region:GetSize() return self.width, self.height end
 
     local Texture = setmetatable({}, { __index = Region })

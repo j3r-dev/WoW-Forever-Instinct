@@ -42,8 +42,9 @@ local TEXT_INSET = 6 -- from a bar's sides to its texts; the target's name too, 
 local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- a level that can't be attacked, gold as Blizzard's
 local TARGET_OF_TARGET_ARROW = "»" -- before the target's target: whose target it is
 local TARGET_OF_TARGET_SCALE = 1.5 -- the target's target's portrait, in heights of the target's bar
-local TARGET_OF_TARGET_MARKER_EXTRA_SIZE = 4 -- its raid target marker is higher than its name
-local TARGET_OF_TARGET_TEXT_WIDTH = 128 -- where a click targets it, but for the portrait: its name, but a very long one
+local TARGET_OF_TARGET_BAR_SCALE = 0.5 -- its health bar's width, in widths of the player's bars
+local TARGET_OF_TARGET_ARROW_WIDTH = 14 -- about, with the gap after it: where a click targets it starts
+local TARGET_OF_TARGET_INTERVAL = 0.2 -- seconds: the game has no health event for the target's target
 local AURAS_TIME_LEFT_ROOM = 15 / 24 -- under the auras' first line, in heights of the target's bar (TargetAuras.lua)
 local MARKER_TEXTURE = "Interface\\TargetingFrame\\UI-RaidTargetingIcons" -- the raid target markers, 4 x 4 cells
 local MARKER_GAP = 4 -- between a raid target marker and what it is next to
@@ -195,11 +196,10 @@ local function createText(parent, point, x)
     return text
 end
 
--- A flat bar with a border, darker at the bottom, and a text on each side.
--- Its size and font come from applyLayout. It is in a frame of its own, which
--- takes the options' opacity (updateOpacity).
-local function createBar()
-    local bar = CreateFrame("StatusBar", nil, CreateFrame("Frame", nil, frame))
+-- A flat bar with a border, darker at the bottom, and a frame for its texts. Its
+-- size comes from applyLayout.
+local function createFlatBar(parent)
+    local bar = CreateFrame("StatusBar", nil, parent)
     bar:SetStatusBarTexture(TEXTURE)
     addBorder(bar)
 
@@ -216,11 +216,19 @@ local function createBar()
     shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, SHADE), CreateColor(0, 0, 0, 0))
 
     -- The texts are on their own frame, above the combo points.
-    local texts = CreateFrame("Frame", nil, bar)
-    texts:SetAllPoints()
-    texts:SetFrameLevel(bar:GetFrameLevel() + TEXT_LEVEL)
-    bar.leftText = createText(texts, "LEFT", TEXT_INSET)
-    bar.rightText = createText(texts, "RIGHT", -TEXT_INSET)
+    bar.texts = CreateFrame("Frame", nil, bar)
+    bar.texts:SetAllPoints()
+    bar.texts:SetFrameLevel(bar:GetFrameLevel() + TEXT_LEVEL)
+    return bar
+end
+
+-- One of the player's bars or the target's: a text on each side, their font from
+-- applyLayout. It is in a frame of its own, which takes the options' opacity
+-- (updateOpacity).
+local function createBar()
+    local bar = createFlatBar(CreateFrame("Frame", nil, frame))
+    bar.leftText = createText(bar.texts, "LEFT", TEXT_INSET)
+    bar.rightText = createText(bar.texts, "RIGHT", -TEXT_INSET)
     return bar
 end
 
@@ -248,9 +256,9 @@ local function createPortrait()
     return icon
 end
 
--- The target's target: an arrow, its portrait (square), its name and its raid
--- target marker. Its place and size come from applyLayout; a text needs its font
--- before its text.
+-- The target's target: an arrow, its portrait (square), its health bar with its
+-- name inside, and its raid target marker. Its place and size come from
+-- applyLayout; a text needs its font before its text.
 local function createTargetOfTarget()
     local tot = CreateFrame("Frame", nil, target)
     tot:SetWidth(1) -- its parts reach out of it
@@ -268,11 +276,14 @@ local function createTargetOfTarget()
     tot.portrait.light:SetAllPoints()
     tot.portrait.light:SetColorTexture(1, 1, 1, 0.25)
     tot.portrait.light:Hide()
-    tot.nameText = tot:CreateFontString(nil, "OVERLAY")
-    tot.nameText:SetPoint("LEFT", tot.portrait, "RIGHT", LEVEL_SPACING, 0)
-    tot.nameText:SetWordWrap(false)
+    tot.bar = createFlatBar(tot)
+    tot.bar:SetPoint("LEFT", tot.portrait, "RIGHT", LEVEL_SPACING, 0)
+    tot.nameText = createText(tot.bar.texts, "LEFT", TEXT_INSET)
+    tot.nameText:SetPoint("RIGHT", -TEXT_INSET, 0)
+    tot.nameText:SetJustifyH("LEFT")
+    tot.nameText:SetWordWrap(false) -- one line, cut short
     tot.marker = createMarker(tot)
-    tot.marker:SetPoint("LEFT", tot.nameText, "RIGHT", MARKER_GAP, 0)
+    tot.marker:SetPoint("LEFT", tot.bar, "RIGHT", MARKER_GAP, 0)
     tot:Hide()
     return tot
 end
@@ -361,8 +372,10 @@ local function setUpTargetButtons()
     -- From the portrait to the bar's right, as high as the portrait: with the name.
     targetButtons.menu:SetSize(portrait:GetHeight() + ICON_GAP + width, portrait:GetHeight())
     setOn(targetButtons.menu, not unlocked)
+    -- From its arrow to the end of its health bar.
     local size = targetOfTarget.portrait:GetHeight()
-    targetButtons.targetOfTarget:SetSize(size + TARGET_OF_TARGET_TEXT_WIDTH, size)
+    targetButtons.targetOfTarget:SetSize(
+        TARGET_OF_TARGET_ARROW_WIDTH + size + LEVEL_SPACING + targetOfTarget.bar:GetWidth(), size)
     placeTargetOfTarget(targetButtons.targetOfTarget, targetButtons.place)
     setOn(targetButtons.targetOfTarget, ns.db.showTargetOfTarget)
 end
@@ -450,15 +463,15 @@ local function applyLayout()
     target:SetSize(targetWidth, targetHeight)
     setFont(target.levelText, db.fontSize + LEVEL_EXTRA_SIZE)
     setFont(target.nameText, db.fontSize)
-    -- The target's target: its name as big as the level, beside its portrait's middle.
-    local totFontSize, totSize = db.fontSize + LEVEL_EXTRA_SIZE, targetHeight * TARGET_OF_TARGET_SCALE
-    local totMarkerSize = totFontSize + TARGET_OF_TARGET_MARKER_EXTRA_SIZE
+    -- The target's target: a bar as high as the player's, beside its portrait's middle.
+    local totSize = targetHeight * TARGET_OF_TARGET_SCALE
     placeTargetOfTarget(targetOfTarget, target)
     targetOfTarget:SetHeight(totSize)
     targetOfTarget.portrait:SetSize(totSize, totSize)
-    targetOfTarget.marker:SetSize(totMarkerSize, totMarkerSize)
-    setFont(targetOfTarget.arrow, totFontSize)
-    setFont(targetOfTarget.nameText, totFontSize)
+    targetOfTarget.bar:SetSize(db.width * TARGET_OF_TARGET_BAR_SCALE, db.barHeight)
+    targetOfTarget.marker:SetSize(targetHeight, targetHeight)
+    setFont(targetOfTarget.arrow, db.fontSize + LEVEL_EXTRA_SIZE)
+    setFont(targetOfTarget.nameText, db.fontSize)
     portrait:SetSize(targetHeight * PORTRAIT_SCALE, targetHeight * PORTRAIT_SCALE)
     portrait.marker:SetSize(targetHeight, targetHeight)
     local width = (targetWidth - 2 * COMBO_INSET - (MAX_COMBO_POINTS - 1) * COMBO_SPACING) / MAX_COMBO_POINTS
@@ -561,6 +574,21 @@ local function updatePortrait()
     portrait.marker:SetPoint("RIGHT", portrait, "LEFT", -MARKER_GAP - reach, 0)
 end
 
+-- A unit's health bar's color: its reaction, grey once it is dead or tapped.
+-- ns.read: neither is secret, per the game's docs.
+local function healthColor(unit)
+    return (read(UnitIsDead, unit) or read(UnitIsTapDenied, unit)) and GREY
+        or REACTION_COLORS[read(UnitReaction, unit, "player")]
+        or NEUTRAL_COLOR
+end
+
+local function updateTargetOfTargetHealth()
+    local bar, color = targetOfTarget.bar, healthColor("targettarget")
+    bar:SetMinMaxValues(0, UnitHealthMax("targettarget"))
+    bar:SetValue(UnitHealth("targettarget"), SMOOTH)
+    bar:SetStatusBarColor(color.r, color.g, color.b)
+end
+
 -- The target's target, unless the options turn it off or the target is
 -- oneself (one's own target, then). Its name can be secret: the text accepts
 -- it. ns.read: whether two units are the same can be secret; then it shows.
@@ -573,17 +601,15 @@ local function updateTargetOfTarget()
     local name = UnitName("targettarget")
     targetOfTarget.nameText:SetText(name)
     updateMarker(targetOfTarget.marker, "targettarget")
+    updateTargetOfTargetHealth()
 end
 
--- What changes with the target's health, often in combat: its values, and its
--- color, grey once it is dead or tapped. ns.read: neither is secret, per the
--- game's docs.
+-- What changes with the target's health, often in combat: its values and its
+-- color.
 local function updateTargetHealth()
     setHealthValues(target, "target")
     updateTargetTotal()
-    local color = (read(UnitIsDead, "target") or read(UnitIsTapDenied, "target")) and GREY
-        or REACTION_COLORS[read(UnitReaction, "target", "player")]
-        or NEUTRAL_COLOR
+    local color = healthColor("target")
     target:SetStatusBarColor(color.r, color.g, color.b)
 end
 
@@ -986,6 +1012,9 @@ function bars.init()
     for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
         frame:RegisterUnitEvent(event, "player")
     end
+    C_Timer.NewTicker(TARGET_OF_TARGET_INTERVAL, function()
+        if targetOfTarget:IsVisible() then updateTargetOfTargetHealth() end
+    end)
     if not InCombatLockdown() then startIdleTimer() end -- logged in or reloaded out of combat
 
     -- Blizzard's Edit Mode moves the bars too.

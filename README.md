@@ -34,13 +34,15 @@ When updating, a `/reload` is enough if only `.lua` files changed. If `Instinct.
 In cat form:
 
 ```
-+------+ 12 Wolf                                        » [o] Tank       level by difficulty, then name; its target
+                                                        +--+
+                                                        |Bu|            its buffs, above the debuffs
++------+ 12 Wolf                                        +--+            level by difficulty, then name
 |      | +--------------------------------------------+ +--++--++--+
 | face | | 25%               target               300 | |De||De||De|    its debuffs, 7 in a line at most
 |      | | ======= =======                            | +--++--++--+    combo points (cat form), gold at 5
-+------+ +--------------------------------------------+ +--+
-                                                        |Bu|            its buffs, under the debuffs
-     +----+   +----------------------------------+      +--+
++------+ +--------------------------------------------+
+                                                        » [o] | Tank ==== |    its target and its health
+     +----+   +----------------------------------+
      |    |   | 80%          health          800 |  click: Barkskin (red border: health < 30%)
      | CC |   +----------------------------------+
      |    |   | 60%           mana           600 |  click: Innervate (gold border: ready, mana < 15%)
@@ -65,11 +67,11 @@ The power bar follows your form: mana (blue), energy (dark gold, darker than Bli
 
 ### The target
 
-At the bottom of the screen's first quarter by default, centered, a bar shows the target's health while you have one: wider than the others (150% of their width, a setting) and 6 px higher, to tell it apart at a glance. It can be moved elsewhere, on its own (see [Settings](#settings)). Just above it on the left, next to the portrait, in line with its percentage: the target's level, in bigger type, then its name, cut short in line with its value. The level takes the color Blizzard's target frame gives it, by how hard the target is for you: grey (trivial), green (easy), yellow (fair), orange (difficult), red (impossible), gold for a target you can't attack, and "??" when it is too high to tell. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Left of the portrait, clear of the dragon: its **raid target marker** (skull, cross...), when it has one. Right of the bar and above it (or under it, see below): the **target's target**, an arrow, its square portrait, 1.5 times as high as the bar, and its name, in the level's bigger type, while the target has one (not while you target yourself), to see who it attacks; its own raid target marker follows its name; a left click on it targets it, its portrait lights up under the mouse; the settings can turn it off. Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). A **right click** on the target (its bar, portrait, level or name) opens the game's menu for it, as on Blizzard's target frame. The other clicks still reach the world, except while the bars are unlocked, to move them. This bar doesn't hide out of combat.
+At the bottom of the screen's first quarter by default, centered, a bar shows the target's health while you have one: wider than the others (150% of their width, a setting) and 6 px higher, to tell it apart at a glance. It can be moved elsewhere, on its own (see [Settings](#settings)). Just above it on the left, next to the portrait, in line with its percentage: the target's level, in bigger type, then its name, cut short in line with its value. The level takes the color Blizzard's target frame gives it, by how hard the target is for you: grey (trivial), green (easy), yellow (fair), orange (difficult), red (impossible), gold for a target you can't attack, and "??" when it is too high to tell. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Left of the portrait, clear of the dragon: its **raid target marker** (skull, cross...), when it has one. Right of the bar and under it (or above it, see below): the **target's target**, an arrow, its square portrait, 1.5 times as high as the bar, and its **health bar** with its name inside, half as wide as your bars and colored like the target's, while the target has one (not while you target yourself), to see who it attacks; its own raid target marker follows its bar; a left click on it targets it, its portrait lights up under the mouse; the settings can turn it off. Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). A **right click** on the target (its bar, portrait, level or name) opens the game's menu for it, as on Blizzard's target frame. The other clicks still reach the world, except while the bars are unlocked, to move them. This bar doesn't hide out of combat.
 
-Right of it, going down in a grid of 7 icons in a line and 5 lines at most, each icon as high as the bar: the target's debuffs first, yours before the others' (or yours only, in the settings), on 3 lines at most, then its buffs on lines of their own, 2 at most. Each icon shows the stacks, and the time left under it in small type ("57 m", "8 s"): white, yellow in its last 10 seconds, red in its last 5. A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
+Right of it, going up in a grid of 7 icons in a line and 5 lines at most, each icon as high as the bar: the target's debuffs first, yours before the others' (or yours only, in the settings), on 3 lines at most, then its buffs on lines of their own, 2 at most. Each icon shows the stacks, and the time left under it in small type ("57 m", "8 s"): white, yellow in its last 10 seconds, red in its last 5. A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
 
-A setting makes these lines go **up** from the bar instead of down, the buffs above the debuffs. The target's target then goes to the other side: under the bar, clear of the time left of the first line.
+The first line is beside the bar and the next ones above it, with the target's target on the other side: under the bar, clear of the time left of the first line. Untick **Debuffs and buffs upwards** in the settings to have the lines go **down**, and the target's target above the bar.
 
 ### Combo points
 
@@ -197,7 +199,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Delay after combat | 30 s | 5 to 120 s |
 | Width of the target's bar | 150% | 100 to 200% of the other bars' width |
 | Show only my debuffs | off | on the target, hides the debuffs you didn't put on it; its buffs all show |
-| Debuffs and buffs upwards | off | on the target: from its bar up instead of down, its target under it instead of above |
+| Debuffs and buffs upwards | on | on the target: from its bar up, its target under it; off, from its bar down, its target above it |
 | Show the target's target | on | right of the target's bar, above or under it; a click targets it |
 | Hide Blizzard's target frame | on | see [Blizzard's target frame](#blizzards-target-frame) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
@@ -237,6 +239,7 @@ Instinct's target bar shows the target's health, level and name, as Blizzard's t
 WoW Forever runs on the Midnight client. The game hides some values from addons ("secret values"): an addon may pass them on, but neither compare them nor compute with them.
 
 - **Health and power** are always secret, even out of combat. They go as they are to the bars and their texts, which accept them: the bars work in combat too. To hide a full bar, the game itself turns its value into the bar's opacity, through a curve. Likewise for the low health border, and for the target's total under the mouse, which takes the value's place only while the target isn't full.
+- **The target's target's health** is secret like the others: it goes as it is to its bar. The game has no event for it, so it is read again every 0.2 s while it shows; Blizzard's own frame reads it at each image.
 - **The target's name** may be secret, when the game restricts who a unit is: it goes as it is to its text, which accepts it. Likewise for its target's name. Whether the target is you may be secret too: then its target shows.
 - **Which raid target marker** a unit has is always secret. But addons may test whether it has one, and the game's image of the markers accepts the secret number to show the right one.
 - **The time left of Barkskin's and Innervate's cooldowns** may be secret: the game writes it itself into its text (a duration text binding, `C_DurationUtil`), from the cooldown it gives without the global one.
@@ -359,9 +362,9 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] A member out of range is dimmed, also when far away or in another zone.
 - [ ] Barkskin's and Innervate's icons still blink while their buff is up.
 - [ ] Eclipse: the alert shows from the first Wrath of a fight opened from range, and for the whole fight; never after a critical strike alone (Nature's Grace).
-- [ ] The target's debuffs and buffs going up (setting): the first line beside the bar, the next ones above; the target's target under it, not over the time left, and a click on it targets it.
-- [ ] The target's target's portrait, bigger: readable, and nothing covers it.
-- [ ] The target's debuffs and buffs in a grid: 7 in a line, the buffs under the debuffs, the time left readable under each icon between two lines.
+- [ ] The target's debuffs and buffs going up, or down (setting): the first line beside the bar; the target's target on the other side, not over the time left, and a click on it targets it.
+- [ ] The target's target's portrait and health bar: readable, its health follows in combat, its color tells its reaction. In a battleground too, without a Lua error.
+- [ ] The target's debuffs and buffs in a grid: 7 in a line, the buffs on their own lines after the debuffs, the time left readable under each icon between two lines.
 
 ---
 

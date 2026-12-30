@@ -50,11 +50,11 @@ ns.L = {
     OPTION_ONLY_MY_DEBUFFS = "Show only my debuffs",
     OPTION_ONLY_MY_DEBUFFS_TOOLTIP = "On the target, hides the debuffs you didn't put on it. Its buffs all still show.",
     OPTION_AURAS_UP = "Debuffs and buffs upwards",
-    OPTION_AURAS_UP_TOOLTIP = "The lines of the target's debuffs and buffs go up from its bar, instead of down. The "
-        .. "target's target goes to the other side: under the bar instead of above it.",
+    OPTION_AURAS_UP_TOOLTIP = "The lines of the target's debuffs and buffs go up from its bar, and its target shows "
+        .. "under it. Off, the lines go down, and its target shows above the bar.",
     OPTION_TARGET_OF_TARGET = "Show the target's target",
-    OPTION_TARGET_OF_TARGET_TOOLTIP = "Its portrait and name right of the target's bar, above or under it: who the "
-        .. "target is attacking.",
+    OPTION_TARGET_OF_TARGET_TOOLTIP = "Its portrait, health and name right of the target's bar, above or under it: "
+        .. "who the target is attacking.",
     OPTION_HIDE_BLIZZARD_TARGET = "Hide Blizzard's target frame",
     OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP = "The target's bar shows its health, level and name: Blizzard's frame "
         .. "hides, with its cast bar and its target's target.",
