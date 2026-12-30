@@ -68,22 +68,23 @@ local function knownSpells()
     return spells
 end
 
--- The highest rank known of a spell, nil if it isn't known: the ranks have the
--- same name.
-local function highestRank(id)
+-- The highest rank of a spell among the ones known, nil if it isn't: the ranks
+-- have the same name.
+local function highestRank(id, spells)
     local name = read(C_Spell.GetSpellName, id)
-    for _, spell in ipairs(knownSpells()) do
+    for _, spell in ipairs(spells) do
         if spell.name == name then return spell.spellID end
     end
 end
 
 -- What a click on the button's row uses, from its setting: button.kind, and
--- button.id, nil for nothing or a spell not known. Out of combat only.
-local function setAction(button)
+-- button.id, nil for nothing or a spell not known. spells: the ones known. Out
+-- of combat only.
+local function setAction(button, spells)
     local key = button.row.key
     local kind, id = parse(ns.db[key])
     if kind == "spell" then
-        id = highestRank(id)
+        id = highestRank(id, spells)
         if id then ns.db[key] = "spell:" .. id end -- a new rank: the one the options list
     end
     if kind ~= button.kind or id ~= button.id then button.ready = nil end
@@ -132,13 +133,13 @@ end
 -- combat ends.
 local function setUp()
     if InCombatLockdown() then return end
-    local height = ns.db.barHeight
+    local height, spells = ns.db.barHeight, knownSpells()
     for _, button in ipairs(buttons) do
         button:SetHeight(height)
         button.icon:SetSize(height, height)
         button.iconBorder:SetSize(height + 2, height + 2)
         ns.bars.setFont(button.timeLeft, ns.db.fontSize)
-        setAction(button)
+        setAction(button, spells)
     end
     updateCooldowns()
     updateShown()

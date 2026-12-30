@@ -39,26 +39,26 @@ ns.eclipse = eclipse
 local icon -- built by init()
 local usualRatio -- Starfire's cast time over Wrath's without a charge, nil until seen
 local lastRatio, steadySince -- the ratio last seen, and GetTime() since when it is the same out of combat
-local lastTimes -- for /inst diag: the cast times are logged when they change
+local lastStarfire, lastWrath -- for /inst diag: the cast times are logged when they change
+local names = {} -- the two spells', by ID
 local testUntil = 0 -- GetTime() at which a /inst test ends
 local active = false -- a charge is up
 
 -- The spell's cast time now (ms), for the rank the player knows: by its name.
 -- nil if it isn't known or can't be read.
 local function castTime(spellID)
-    local name = read(C_Spell.GetSpellName, spellID)
-    local info = name and read(C_Spell.GetSpellInfo, name)
+    names[spellID] = names[spellID] or read(C_Spell.GetSpellName, spellID)
+    local info = names[spellID] and read(C_Spell.GetSpellInfo, names[spellID])
     if type(info) ~= "table" or isSecret(info.castTime) then return nil end
     return info.castTime
 end
 
 local function update()
-    if not ns.isPlayerLoaded() then return end
+    if not (ns.db.eclipse or active) or not ns.isPlayerLoaded() then return end
     local starfire, wrath = castTime(STARFIRE), castTime(WRATH)
-    local times = ("Starfire %s ms, Wrath %s ms"):format(tostring(starfire), tostring(wrath))
-    if times ~= lastTimes then
-        ns.log(times)
-        lastTimes = times
+    if starfire ~= lastStarfire or wrath ~= lastWrath then
+        ns.log(("Starfire %s ms, Wrath %s ms"):format(tostring(starfire), tostring(wrath)))
+        lastStarfire, lastWrath = starfire, wrath
     end
 
     local ratio = starfire and wrath and wrath > 0 and starfire / wrath or nil

@@ -1,5 +1,5 @@
 -- The target's debuffs and buffs, in a grid right of its bar (Bars.lua), its
--- first line beside the bar, the next ones going down, or up (the options), 7
+-- first line beside the bar, the next ones going up, or down (the options), 7
 -- icons in a line at most: debuffs first, yours before the others'
 -- (or yours only, in the options), on 3 lines at most, then buffs on lines of
 -- their own, 2 at most. Each icon shows the stacks, and the time left under it,

@@ -2585,6 +2585,9 @@ for _, name in ipairs({ "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "U
     event(GC, name, "party1", { heals = "nil", shields = "nil", healAbsorbs = "nil" })
     eq(predictions(his), "0/400 0/400 0/400", "group: over, " .. name)
 end
+event(GC, "UNIT_MAXHEALTH", "party1", { healthMax = 500 })
+eq(predictions(his), "0/500 0/500 0/500", "group: the heals at the health's new scale")
+event(GC, "UNIT_MAXHEALTH", "party1", { healthMax = 400 })
 local fill, healed = his.health.fills[1], his.heals.fills[1]
 local ends = { [fill] = "fill", [healed] = "heals" }
 eq(anchor(his.heals, "TOPLEFT", ends) .. ", " .. anchor(his.heals, "BOTTOMLEFT", ends), "TOPLEFT fill TOPRIGHT 0 0, BOTTOMLEFT fill BOTTOMRIGHT 0 0",
@@ -2765,13 +2768,14 @@ eq(shownCells(GC), "player party1 party2 party3 party4", "group: new members in 
 eq(memberCell(GC, "party2").nameText.text .. " " .. memberCell(GC, "party2").statusText.text, "Tom 25%", "group: a new member's cell up to date")
 -- What the game doesn't tell: checked now and then, and after a loading screen.
 local bobby = memberCell(GC, "party4")
-GC.party[4].name, GC.party[4].threat, GC.party[4].phase = "Bobby", 3, 1
+GC.party[4].name, GC.party[4].phase, GC.party[4].health, GC.party[4].healthMax, GC.party[4].notInRange = "Bobby", 1, 1, 4, true
 GC.advance(3)
-eq(bobby.nameText.text .. " " .. status(bobby) .. " " .. tostring(bobby.threat:IsVisible()), "Bobby RaidFrame-Icon-Phasing true",
+eq(("%s %s %s %g"):format(bobby.nameText.text, status(bobby), bobby.statusText.text, bobby.cell.alpha), "Bobby RaidFrame-Icon-Phasing 25% 0.4",
     "group: what the game doesn't tell, a little later")
-GC.party[4].name = "Bob"
+GC.party[4].name, GC.party[4].threat, GC.party[4].heals = "Bob", 3, 2
 GC.fire("PLAYER_ENTERING_WORLD", false, false)
-eq(bobby.nameText.text, "Bob", "group: up to date after a loading screen")
+eq(("%s %s %g"):format(bobby.nameText.text, tostring(bobby.threat:IsVisible()), bobby.heals.value), "Bob true 2",
+    "group: all up to date after a loading screen")
 GC.setParty()
 eq(shownCells(GC), "player", "group: the player's cell only once out of it, in combat too")
 GC.setParty({ name = "Lea" })
@@ -3017,7 +3021,8 @@ eq(cureAlphas(PC), "1 0.4 1", "cures: the range followed in combat")
 local refreshesBefore = cure(PC, "party1").auras.refreshes
 PC.setParty({ name = "Lea" })
 check(cure(PC, "party1").auras.refreshes > refreshesBefore, "cures: a new member's auras, in combat")
-eq(cureAlphas(PC), "1 1 1", "cures: the range of the new member at once")
+PC.advance(0.3)
+eq(cureAlphas(PC), "1 1 1", "cures: the range of the new member")
 PC.leaveCombat()
 -- The option.
 PC.settings.partyCures:SetValue(false)
@@ -3089,6 +3094,9 @@ PL.settings.poisonSpell:SetValue(8946)
 PL.spells[8946].known = false
 PL.fire("SPELLS_CHANGED")
 eq(castsOf(PL, "party1"), "2893 party1, 2782 party1", "cures: Cure Poison chosen but not known, the other one")
+PL.spells[2782].known = false
+PL.fire("SPELLS_CHANGED")
+eq(castsOf(PL, "party1"), "2893 party1", "cures: the curses' spell followed alone too")
 clean(PL, "cures learned")
 eq(F.settings.poisonSpell.name, "Sort contre les poisons", "cures: the poisons' spell in French")
 -- The range can be unknown.
@@ -3098,6 +3106,12 @@ PS.login()
 PS.setParty({ name = "Bob" })
 PS.advance(1)
 eq(cure(PS, "party1").alpha, 1, "cures: a secret range not dimmed")
+local secretRange = PS.env.C_Spell.IsSpellInRange
+PS.env.C_Spell.IsSpellInRange = function() return false end
+PS.advance(0.3)
+PS.env.C_Spell.IsSpellInRange = secretRange
+PS.advance(0.3)
+eq(cure(PS, "party1").alpha, 1, "cures: no longer dimmed once the range is secret")
 clean(PS, "cures, secret")
 eq(G.env.InstinctCure_player, nil, "warrior: no cures")
 end
@@ -3117,7 +3131,6 @@ local W1 = M.newWorld()
 W1.login()
 eq(marks(W1), "player", "mark: alone, the player's")
 W1.setParty({ name = "Bob", buffs = { OTHER } }, { name = "Lea", buffs = { OTHER, MARK } }, { name = "Tom", buffs = { GIFT } })
-W1.advance(0.3)
 eq(marks(W1), "player party1", "mark: beside each member without it; Gift of the Wild is as good")
 for _, name in ipairs(MEMBERS) do
     local button, msg = mark(W1, name), "mark, " .. name
@@ -3146,43 +3159,50 @@ W1.cvars.ActionButtonUseKeyDown = "0"
 eq(castOn("party1"), "Mark of the Wild party1", "mark: once too when the game casts on the release")
 W1.cvars.ActionButtonUseKeyDown = "1"
 W1.party[1].buffs = { MARK }
-W1.advance(0.3)
-eq(marks(W1), "player", "mark: gone once cast")
+W1.fire("UNIT_AURA", "party1")
+eq(marks(W1), "player", "mark: gone at once when cast")
 W1.buffs = { GIFT }
+W1.fire("UNIT_AURA", "player")
 W1.party[2].buffs = {}
-W1.advance(0.3)
+W1.fire("UNIT_AURA", "party2")
 eq(marks(W1), "party2", "mark: back once the buff is over")
 -- Those it can't be cast on, or of whom the game knows nothing.
 W1.party[2].dead = true
-W1.advance(0.3)
+W1.advance(3)
 eq(marks(W1), "", "mark: not for a dead member")
-W1.party[2].dead, W1.party[2].far = nil, true
-W1.advance(0.3)
+W1.party[2].dead = nil
+W1.advance(3)
+eq(marks(W1), "party2", "mark: back once alive")
+W1.party[2].far = true
+W1.advance(3)
 eq(marks(W1), "", "mark: not for a member too far for the game to know")
 W1.party[2].far, W1.party[2].outOfRange = nil, true
-W1.advance(0.3)
+W1.advance(3)
 near(mark(W1, "party2"):seenAlpha(), 0.4, "mark: dimmed out of range")
 W1.party[2].outOfRange = nil
 -- In combat, the game hides the buffs: no marks.
 W1.enterCombat()
 eq(marks(W1), "", "mark: hidden as combat starts")
 W1.party[1].buffs = {}
-W1.advance(1)
+W1.fire("UNIT_AURA", "party1")
+W1.advance(3)
 W1.settings.missingMark:SetValue(false)
 W1.settings.missingMark:SetValue(true)
 eq(marks(W1), "", "mark: none in combat")
 W1.leaveCombat()
 eq(marks(W1), "party1 party2", "mark: back at once at the end of combat")
 W1.battleground = true
-W1.advance(0.3)
+W1.advance(3)
 eq(marks(W1), "", "mark: none where the buffs are secret out of combat too")
 W1.battleground = nil
-W1.advance(0.3)
+W1.advance(3)
+eq(marks(W1), "party1 party2", "mark: back once out of there")
 -- The options, and the size of the cells.
 eq(W1.settings.missingMark.name, "Show who lacks Mark of the Wild", "mark: its option")
 W1.settings.missingMark:SetValue(false)
 eq(marks(W1), "", "mark: off in the options, at once")
-W1.advance(1)
+W1.fire("UNIT_AURA", "party1")
+W1.advance(3)
 eq(marks(W1), "", "mark: still off")
 W1.printed = {}
 W1.slash("/inst diag")
@@ -3200,7 +3220,7 @@ eq(size(mark(W1, "party1")), "40x40", "mark: resized with the cells")
 W1.setParty()
 eq(marks(W1), "", "mark: alone, nothing with the buff")
 W1.buffs = {}
-W1.advance(0.3)
+W1.fire("UNIT_AURA", "player")
 eq(marks(W1), "player", "mark: alone, back once the buff is over")
 eq(castOn("player"), "Mark of the Wild player", "mark: alone, a click casts it")
 W1.enterCombat()
@@ -3464,7 +3484,7 @@ leaMark:click()
 eq(#MW.casts .. " " .. tostring((MW.casts[1] or {})[1]) .. " " .. tostring((MW.casts[1] or {})[2]), "1 Mark of the Wild raid2",
     "raid's marks: a left click casts it")
 lea.buffs = { { name = "Mark of the Wild" } }
-MW.advance(0.3)
+MW.fire("UNIT_AURA", "raid2")
 eq(raidMarks(MW), "party1", "raid's marks: gone once cast")
 lea.buffs = nil
 MW.enterCombat()
@@ -3495,20 +3515,70 @@ local function readsIn3Seconds()
     LC.advance(3)
     return ("%d names, %d buffs, %d ranges"):format(reads.UnitName or 0, reads.UnitIsVisible or 0, reads.IsSpellInRange or 0)
 end
-eq(readsIn3Seconds(), "1 names, 10 buffs, 0 ranges", "checks: alone, one's own cell only")
+eq(readsIn3Seconds(), "1 names, 1 buffs, 0 ranges", "checks: alone, one's own cell only")
 LC.player.group = 1
 LC.setRaid(LC.player, { name = "Ann", group = 1 }, { name = "Bob", group = 2 })
-eq(readsIn3Seconds(), "3 names, 30 buffs, 20 ranges", "checks: in a raid, each cell shown, once")
+eq(readsIn3Seconds(), "3 names, 3 buffs, 20 ranges", "checks: in a raid, each cell shown, once")
 reads = {}
 LC.fire("UNIT_HEALTH", "party1")
 LC.fire("UNIT_HEALTH", "raid2")
 eq(reads.UnitHealthMax, 1, "checks: an event of a hidden cell costs nothing")
+LC.fire("UNIT_AURA", "raid2") -- one's own group's, in its block only
+eq(reads.UnitIsVisible, nil, "checks: nor the buffs of a hidden cell")
 LC.enterCombat()
 eq(readsIn3Seconds(), "3 names, 0 buffs, 20 ranges", "checks: in combat, no buffs")
 LC.leaveCombat()
 LC.setParty()
-eq(readsIn3Seconds(), "1 names, 10 buffs, 0 ranges", "checks: out of the raid, one's own cell only again")
+eq(readsIn3Seconds(), "1 names, 1 buffs, 0 ranges", "checks: out of the raid, one's own cell only again")
 clean(LC, "checks")
+-- Each event only reads what it changes, and nothing is read for what is off.
+local EV = M.newWorld()
+for _, name in ipairs({ "UnitName", "UnitHealth", "UnitGetIncomingHeals", "UnitPower" }) do countReads(EV.env, name) end
+for _, name in ipairs({ "GetSpellName", "GetSpellInfo", "GetSpellPowerCost" }) do countReads(EV.env.C_Spell, name) end
+EV.login()
+EV.setParty({ name = "Bob", class = "HUNTER", pet = { name = "Rex" } })
+local function readsOf(act, ...)
+    reads = {}
+    act(...)
+    local list = {}
+    for name, times in pairs(reads) do list[#list + 1] = name .. " " .. times end
+    table.sort(list)
+    return table.concat(list, ", ")
+end
+eq(readsOf(EV.fire, "UNIT_HEALTH", "party1"), "UnitHealth 1", "checks: the health, not the heals to come")
+eq(readsOf(EV.fire, "UNIT_HEAL_PREDICTION", "party1"), "UnitGetIncomingHeals 1", "checks: the heals to come, not the health")
+eq(readsOf(EV.fire, "UNIT_POWER_UPDATE", "party1"), "UnitPower 1", "checks: a member's power")
+eq(readsOf(EV.fire, "UNIT_POWER_UPDATE", "partypet1"), "", "checks: not a pet's power, which doesn't show")
+eq(readsOf(EV.fire, "SPELLS_CHANGED"):find("UnitName"), nil, "checks: the spellbook changed, but not the cures: the cells stay as they are")
+EV.advance(3)
+eq(readsOf(EV.advance, 1), "GetSpellInfo 20, GetSpellPowerCost 10", "checks: Eclipse and Clearcasting, on")
+EV.slash("/inst diag")
+EV.printed = {}
+EV.advance(1)
+eq(#EV.printed, 0, "checks: the diagnostics only tell the changes")
+EV.slash("/inst diag")
+EV.settings.eclipse:SetValue(false)
+EV.settings.clearcasting:SetValue(false)
+EV.advance(2.5)
+eq(readsOf(EV.advance, 0.4), "", "checks: Eclipse and Clearcasting, off in the options")
+eq(readsOf(EV.advance, 3), "UnitHealth 3, UnitName 3", "checks: every 3 s, only what the game may tell late")
+-- An opacity is set again only when it changes.
+local function countAlphas(frame)
+    local original = frame.SetAlpha
+    function frame.SetAlpha(...)
+        reads.SetAlpha = (reads.SetAlpha or 0) + 1
+        return original(...)
+    end
+end
+countAlphas(EV.env.InstinctCure_party1)
+eq(readsOf(EV.advance, 0.9):find("SetAlpha"), nil, "checks: a member's range, the same")
+EV.party[1].outOfRange = true
+eq(readsOf(EV.advance, 0.9):match("SetAlpha %d"), "SetAlpha 1", "checks: out of range, once")
+countAlphas(EV.bars().health)
+EV.enterCombat()
+eq(readsOf(EV.fire, "UNIT_HEALTH", "player"):find("SetAlpha"), nil, "checks: the bars, opaque all along a fight")
+EV.leaveCombat()
+clean(EV, "checks of the events")
 end
 testRaidCells()
 

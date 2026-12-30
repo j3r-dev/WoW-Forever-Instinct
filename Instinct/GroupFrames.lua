@@ -62,7 +62,7 @@ local PET_HEIGHT = 16
 local PET_CLASSES = { HUNTER = true, WARLOCK = true } -- they can call their pet in combat
 local OUT_OF_RANGE_ALPHA = 0.4
 local READY_CHECK_SHOWN = 11 -- seconds the answers stay after a ready check, like Blizzard's
-local UPDATE_INTERVAL = 3 -- seconds between two checks of all the cells: the game doesn't tell everything
+local UPDATE_INTERVAL = 3 -- seconds between two checks of what the game may tell late, or not at all (checkCell)
 local SMOOTH = Enum.StatusBarInterpolation.ExponentialEaseOut
 
 local CLASS_SHADE = 0.8 -- the classes' colors, darker: the white name reads on them
@@ -113,22 +113,12 @@ local function showIcon(icon, atlas)
     icon:SetShown(atlas ~= nil)
 end
 
-local function setPrediction(bar, max, amount)
-    bar:SetMinMaxValues(0, max)
-    bar:SetValue(amount)
-end
-
 local function updateHealth(button)
     local unit, health = button.unit, button.health
     local connected = UnitIsConnected(unit)
     local max = UnitHealthMax(unit)
     health:SetMinMaxValues(0, max)
     if connected then health:SetValue(UnitHealth(unit), SMOOTH) else health:SetValue(max) end
-    local heals = UnitGetIncomingHeals(unit) -- nil without any
-    if not ns.isSecret(heals) then heals = heals or 0 end
-    setPrediction(button.heals, max, heals)
-    setPrediction(button.shields, max, UnitGetTotalAbsorbs(unit))
-    setPrediction(button.healAbsorbs, max, UnitGetTotalHealAbsorbs(unit))
 
     local status = ""
     if not connected then
@@ -143,7 +133,29 @@ local function updateHealth(button)
     button.statusText:SetText(status)
 end
 
+-- The heals, the shields and what absorbs the heals. They follow the health's
+-- end by themselves: nothing to do as it changes.
+local function updatePredictions(button)
+    local unit = button.unit
+    local max = UnitHealthMax(unit)
+    local function set(bar, amount)
+        bar:SetMinMaxValues(0, max)
+        bar:SetValue(amount)
+    end
+    local heals = UnitGetIncomingHeals(unit) -- nil without any
+    if not ns.isSecret(heals) then heals = heals or 0 end
+    set(button.heals, heals)
+    set(button.shields, UnitGetTotalAbsorbs(unit))
+    set(button.healAbsorbs, UnitGetTotalHealAbsorbs(unit))
+end
+
+local function updateMaxHealth(button)
+    updateHealth(button)
+    updatePredictions(button)
+end
+
 local function updatePower(button)
+    if button.isPet then return end -- it doesn't show
     local power = button.power
     power:SetMinMaxValues(0, UnitPowerMax(button.unit))
     power:SetValue(UnitPower(button.unit), SMOOTH)
@@ -176,12 +188,14 @@ end
 
 -- Resting: the player only, the icon left of the PvP one, `right` away from the
 -- cell's side. An animation stops when its icon hides: played again each time.
+-- Returns whether the player rests.
 local function updateRest(button, right)
     local resting = IsResting()
     button.restIcon:SetShown(resting)
     button.restIcon.loop:SetPlaying(resting)
     local around = (REST_ICON_SIZE - ICON_SIZE) / 2
     button.restIcon:SetPoint("TOPRIGHT", around - right, around - INSET + 1)
+    return resting
 end
 
 -- Who it is. The name can be secret: the text accepts it. The icons left of it
@@ -212,8 +226,7 @@ local function updateMember(button)
     local name = UnitName(unit)
     if unit == "player" then
         name = LEVEL_AND_NAME:format(UnitEffectiveLevel(unit), name)
-        updateRest(button, right)
-        if IsResting() then right = right + ICON_SIZE + 1 end
+        if updateRest(button, right) then right = right + ICON_SIZE + 1 end
     end
     button.nameText:SetText(name)
     button.nameText:SetPoint("TOPLEFT", left, -INSET)
@@ -257,12 +270,19 @@ local function updateSelection(button)
     button.selection:SetAlphaFromBoolean(UnitIsUnit(button.unit, "target"), 1, 0)
 end
 
-local function updateCell(button)
+-- What the game may tell late, or not at all: checked again every UPDATE_INTERVAL.
+local function checkCell(button)
     updateMember(button)
     updateHealth(button)
-    updatePower(button)
     updateStatusIcon(button)
     updateRange(button)
+    if button.mark then ns.partyCures.updateMark(button) end
+end
+
+local function updateCell(button)
+    checkCell(button)
+    updatePredictions(button)
+    updatePower(button)
     updateThreat(button)
     updateSelection(button)
 end
@@ -300,10 +320,10 @@ end
 -- Each one for its own cell.
 local UNIT_EVENTS = {
     UNIT_HEALTH = updateHealth,
-    UNIT_MAXHEALTH = updateHealth,
-    UNIT_HEAL_PREDICTION = updateHealth,
-    UNIT_ABSORB_AMOUNT_CHANGED = updateHealth,
-    UNIT_HEAL_ABSORB_AMOUNT_CHANGED = updateHealth,
+    UNIT_MAXHEALTH = updateMaxHealth,
+    UNIT_HEAL_PREDICTION = updatePredictions,
+    UNIT_ABSORB_AMOUNT_CHANGED = updatePredictions,
+    UNIT_HEAL_ABSORB_AMOUNT_CHANGED = updatePredictions,
     UNIT_FLAGS = updateHealth, -- dead, or no longer
     UNIT_POWER_UPDATE = updatePower,
     UNIT_MAXPOWER = updatePower,
@@ -674,7 +694,6 @@ local function setUp()
     group.veil:SetShown(unlocked)
     raid.veil:SetShown(unlocked)
     forShown(renewCell)
-    if ns.isDruid then ns.partyCures.update() end
 end
 
 -- The answers stay a while; who didn't answer isn't ready.
@@ -700,7 +719,6 @@ local function onEvent(_, event)
         forShown(GROUP_EVENTS[event])
     elseif InCombatLockdown() then
         forShown(renewCell)
-        if ns.isDruid then ns.partyCures.update() end
     else
         setUp()
     end
@@ -723,7 +741,7 @@ end
 function groupFrames.init()
     ns.bars.onUnlockedChanged = setUp
     setUp()
-    C_Timer.NewTicker(UPDATE_INTERVAL, function() forShown(updateCell) end)
+    C_Timer.NewTicker(UPDATE_INTERVAL, function() forShown(checkCell) end)
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)
     for event in pairs(GROUP_EVENTS) do events:RegisterEvent(event) end

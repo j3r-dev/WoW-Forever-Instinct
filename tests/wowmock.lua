@@ -23,7 +23,7 @@ local KNOWN_EVENTS = {
     UNIT_HEAL_PREDICTION = true, UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
     UNIT_POWER_UPDATE = true, UNIT_FLAGS = true, UNIT_CONNECTION = true, UNIT_PHASE = true,
     UNIT_OTHER_PARTY_CHANGED = true, UNIT_IN_RANGE_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true,
-    UNIT_PET = true, UNIT_HAPPINESS = true, PLAYER_UPDATE_RESTING = true,
+    UNIT_PET = true, UNIT_HAPPINESS = true, PLAYER_UPDATE_RESTING = true, UNIT_AURA = true,
 }
 
 ---------------------------------------------------------------------------

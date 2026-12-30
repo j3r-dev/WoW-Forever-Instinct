@@ -8,9 +8,10 @@
 -- the left, and its portrait on the left to tell what it is, in Blizzard's
 -- dragon for an elite, a boss or a rare, with its raid target marker (skull,
 -- cross...) left of it. Under the mouse, while it isn't full, its value gives
--- way to its health out of its total ("1500/3000"). Right of it, on the line of
--- its name: its target's portrait and name, which a click targets. A right
--- click on the target's bar opens the game's menu for it.
+-- way to its health out of its total ("1500/3000"). Right of it, under it or
+-- above it (on the other side from its auras): its target's portrait and health,
+-- the name inside, which a click targets. A right click on the target's bar opens
+-- the game's menu for it.
 -- Under 30% health (the options' threshold), a red outline lines the health
 -- bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
@@ -111,6 +112,7 @@ local combo -- the combo points' row, on the target's bar
 local powerColorOverrides = {} -- { source, color, manaOnly } of each proc up (Procs.lua), the latest last
 local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
+local wasAllShown -- as updateVisibility last ran
 local unlocked = false
 local targetHovered = false
 local rowFollowers = {} -- frame -> its row, "TOP" or "BOTTOM": hidden at rest with it (bars.fadeWithRow)
@@ -648,7 +650,8 @@ end
 -- The last one while the player isn't loaded: the game gives nothing then.
 local lastPower = { Enum.PowerType.Mana, "MANA" }
 local function playerPower()
-    if ns.isPlayerLoaded() then lastPower = { UnitPowerType("player") } end
+    local now = { UnitPowerType("player") }
+    if now[1] then lastPower = now end
     return unpack(lastPower)
 end
 
@@ -750,8 +753,11 @@ end
 
 local function updateVisibility()
     if bars.onVisibilityChanged then bars.onVisibilityChanged() end -- BarClicks.lua
+    local shown = allShown()
+    if shown and wasAllShown then return end -- opaque already: in combat, at each change of a power
+    wasAllShown = shown
     local healthAlpha, powerAlpha, manaAlpha = 1, 1, 1
-    if not allShown() then
+    if not shown then
         local powerType, powerToken = playerPower()
         healthAlpha = UnitHealthPercent("player", false, HIDE_WHEN_FULL)
         powerAlpha = UnitPowerPercent("player", powerType, false,
@@ -845,7 +851,6 @@ end
 -- bars.createFlatBar(parent): a bar like these ones, its texts to be put on its
 -- `texts` frame. bars.percentText(percent): how they write a percentage.
 -- bars.powerTypeColor(UnitPowerType(unit)): the color of a unit's power.
--- bars.PADDING: the space between two bars.
 -- bars.allShown(): whether every bar shows, whatever its value: not hidden at
 -- rest. Always true in combat.
 -- bars.isUnlocked(): whether the bars can be dragged.
@@ -866,7 +871,6 @@ bars.createFlatBar = createFlatBar
 bars.percentText = percentText
 bars.powerTypeColor = powerTypeColor
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
-bars.PADDING = PADDING
 bars.allShown = allShown
 bars.makeMovable = makeMovable
 bars.moveTo = moveTo

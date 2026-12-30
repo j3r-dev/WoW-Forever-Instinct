@@ -43,7 +43,7 @@ local RAID_SQUARE_WIDTH = 2 / 3 -- of its height: the raid's cells are narrow
 local MARK_GAP = 4 -- right of the cell
 local RAID_MARK_SIZE = 14
 local TIME_LEFT_SIZE = 12
-local UPDATE_INTERVAL = 0.3 -- seconds between two checks of the range, which has no event, and of the marks
+local RANGE_INTERVAL = 0.3 -- seconds between two checks of the spells' range, which has no event
 local OUT_OF_RANGE_ALPHA = 0.4
 
 local partyCures = {}
@@ -52,6 +52,8 @@ ns.partyCures = partyCures
 local members = {} -- every cell's button, with its `square` and its `mark`
 local rangeSpell -- a spell known, to check the range: they all have the same (30 yards)
 local markNames = {} -- Mark of the Wild's, then Gift of the Wild's
+local markOn -- in the options, and known
+local spellsSetUp -- the spells known as setUp last ran: knownSpells()
 
 -- The spell that a cure casts, nil without any known: for the poisons, the one
 -- chosen in the options if it is known.
@@ -64,6 +66,15 @@ local function knownSpell(cure)
         end
     end
     return known
+end
+
+local function knowsMark()
+    return read(C_Spell.GetSpellInfo, read(C_Spell.GetSpellName, MARK)) ~= nil -- by name: the player's own spells only
+end
+
+-- What setUp makes of the player's spells, to tell whether it changed.
+local function knownSpells()
+    return ("%s %s %s"):format(tostring(knownSpell(CURES[1])), tostring(knownSpell(CURES[2])), tostring(knowsMark()))
 end
 
 -- Called by the game as it creates the debuff's icon: the parts it fills.
@@ -102,7 +113,7 @@ local function createCastButton(name, parent, cellButton)
     return button
 end
 
--- Mark of the Wild's icon: the cell's child, to hide with it. updateMarks shows it.
+-- Mark of the Wild's icon: the cell's child, to hide with it. updateMark shows it.
 local function createMark(cellButton)
     local mark = createCastButton("InstinctMark_" .. cellButton.unit, cellButton, cellButton)
     mark:Hide()
@@ -154,16 +165,14 @@ local function updateRange()
     if not rangeSpell then return end
     for _, button in ipairs(members) do
         if button.unit ~= "player" and button:IsVisible() then
-            local inRange = read(C_Spell.IsSpellInRange, rangeSpell, button.unit)
-            local alpha = inRange == false and OUT_OF_RANGE_ALPHA or 1
-            button.square:SetAlpha(alpha)
-            button.mark:SetAlpha(alpha)
+            local inRange = read(C_Spell.IsSpellInRange, rangeSpell, button.unit) ~= false
+            if inRange ~= button.inSpellRange then
+                button.inSpellRange = inRange
+                button.square:SetAlpha(inRange and 1 or OUT_OF_RANGE_ALPHA)
+                button.mark:SetAlpha(inRange and 1 or OUT_OF_RANGE_ALPHA)
+            end
         end
     end
-end
-
-local function knowsMark()
-    return read(C_Spell.GetSpellInfo, markNames[1]) ~= nil -- by name: the player's own spells only
 end
 
 -- Not a member too far for the game to know its buffs, nor a dead one.
@@ -175,27 +184,30 @@ local function lacksMark(unit)
     return true
 end
 
--- Out of combat only: the marks are secure buttons, and the buffs are secret
--- in combat. In a battleground, they are out of combat too: no marks there.
-local function updateMarks()
-    if InCombatLockdown() then return end
-    local on = ns.db.missingMark and knowsMark() and read(C_Secrets.ShouldAurasBeSecret) == false
-    for _, button in ipairs(members) do
-        button.mark:SetShown(on and button:IsVisible() and lacksMark(button.unit))
-    end
-end
-
 ---------------------------------------------------------------------------
 -- Called by GroupFrames.lua, Core.lua and Options.lua
 ---------------------------------------------------------------------------
 
 partyCures.POISON_SPELLS = CURES[1].spells -- the options' choices
 
--- A new cell: its square and its mark.
+-- Whether a cell's member lacks Mark of the Wild.
+-- Out of combat only: the marks are secure buttons, and the buffs are secret
+-- in combat. In a battleground, they are out of combat too: no marks there.
+function partyCures.updateMark(button)
+    if InCombatLockdown() then return end
+    button.mark:SetShown(markOn and read(C_Secrets.ShouldAurasBeSecret) == false and lacksMark(button.unit))
+end
+
+-- A new cell: its square and its mark, which follows the member's buffs.
 function partyCures.addSquare(cellButton)
     cellButton.square = createSquare(cellButton)
     cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
+    local buffs = CreateFrame("Frame", nil, cellButton)
+    buffs:RegisterUnitEvent("UNIT_AURA", cellButton.unit)
+    buffs:SetScript("OnEvent", function()
+        if cellButton:IsVisible() then partyCures.updateMark(cellButton) end
+    end)
 end
 
 -- The spells known, the squares' sizes, on or off. Returns whether they are on.
@@ -215,6 +227,8 @@ function partyCures.setUp()
         end
     end
     markNames = { read(C_Spell.GetSpellName, MARK), read(C_Spell.GetSpellName, GIFT) }
+    markOn = ns.db.missingMark and knowsMark()
+    spellsSetUp = knownSpells()
 
     local on = ns.db.partyCures and rangeSpell ~= nil
     local height = ns.db.memberHeight
@@ -229,11 +243,6 @@ function partyCures.setUp()
         if button.own then button.mark:SetSize(height - 2 * MARK_GAP, height - 2 * MARK_GAP) end
     end
     return on
-end
-
-function partyCures.update()
-    updateRange()
-    updateMarks()
 end
 
 -- /inst diag: the spell each click casts, whether the squares and the marks are on.
@@ -251,14 +260,14 @@ function partyCures.diagnose()
 end
 
 -- PLAYER_REGEN_DISABLED: just before combat, the last time the marks can hide.
--- SPELLS_CHANGED: a spell learned.
+-- SPELLS_CHANGED: a spell learned, or anything else in the spellbook.
 function partyCures.init()
-    C_Timer.NewTicker(UPDATE_INTERVAL, partyCures.update)
+    C_Timer.NewTicker(RANGE_INTERVAL, updateRange)
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             for _, button in ipairs(members) do button.mark:Hide() end
-        else
+        elseif knownSpells() ~= spellsSetUp then
             ns.groupFrames.applySettings()
         end
     end)
