@@ -247,9 +247,11 @@ Warrior.player.powerType = 1
 Warrior.login()
 clean(Warrior, "warrior")
 check(not Warrior.bars().mana.shown, "warrior: no mana bar")
-eq(Warrior.env.InstinctInnervateOnMana or Warrior.env.InstinctBarkskinOnHealth, nil, "warrior: no click on the bars")
-eq(Warrior.env.InstinctInnervateReady, nil, "warrior: no Innervate border")
-eq(Warrior.settings.sound or Warrior.settings.spellClicks, nil, "warrior: no druid options")
+check(not Warrior.env.InstinctManaClick.shown and not Warrior.env.InstinctHealthClick.shown,
+    "warrior: no click on the bars by default")
+eq(Warrior.env.InstinctInnervateReady or Warrior.env.InstinctBarkskinActive, nil,
+    "warrior: no Innervate border, nor Barkskin's icon")
+eq(Warrior.settings.sound or Warrior.settings.innervateMana, nil, "warrior: no druid options")
 check(Warrior.settings.lowHealth and Warrior.settings.targetWidth, "warrior: the bars' and the target's options")
 
 -- 3. The target's health -------------------------------------------------------------------
@@ -878,8 +880,8 @@ for _, initializer in ipairs(O.category.initializers) do
 end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
-    .. "Out of combat, hideWhenIdle, idleDelay, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
-    .. "Druid, sound, clearcasting, eclipse, spellClicks, innervateMana, partyCures, "
+    .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
+    .. "Druid, sound, clearcasting, eclipse, innervateMana, partyCures, "
     .. "poisonSpell, curesWidth, curesHeight, raidCures, raidColumns, missingMark", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -914,7 +916,7 @@ eq(shown("lowHealth", 30) .. " " .. shown("targetWidth", 130) .. " " .. shown("i
 eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, its buffs and debuffs, and its target.",
     "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
-                            spellClicks = true, innervateMana = 15, partyCures = true, poisonSpell = 2893 }) do
+                            healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15, partyCures = true, poisonSpell = 2893 }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -935,7 +937,7 @@ eq(ob.frame.height, 56, "options: the frame follows the height")
 eq(ob.target.height, 30, "options: the target's bar stays 6 px higher")
 eq(size(ob.portrait), "60x60", "options: the portrait follows")
 eq(size(O.env.InstinctClearcasting), "56x56", "options: Clearcasting's icon follows")
-eq(O.env.InstinctBarkskinOnHealth.height .. " " .. O.env.InstinctInnervateOnMana.height, "24 24",
+eq(O.env.InstinctHealthClick.height .. " " .. O.env.InstinctManaClick.height, "24 24",
     "options: the bar clicks follow")
 O.settings.fontSize:SetValue(15)
 eq(select(2, ob.power.rightText:GetFont()), 15, "options: text size applied at once")
@@ -972,17 +974,19 @@ O.settings.innervateMana:SetValue(15)
 near(readyBorder.alpha, 0, "options: back to 15%")
 O.setPower(0, 600)
 -- The clicks on the bars.
-local barkskin, innervate = O.env.InstinctBarkskinOnHealth, O.env.InstinctInnervateOnMana
+local barkskin, innervate = O.env.InstinctHealthClick, O.env.InstinctManaClick
 check(barkskin.shown and innervate.shown, "options: the bar clicks on")
-O.settings.spellClicks:SetValue(false)
+O.settings.healthClick:SetValue("none")
+O.settings.manaClick:SetValue("none")
 check(not barkskin.shown and not innervate.shown, "options: the bar clicks off at once")
 O.slash("/inst diag")
-contains(O.printed, "on the health bar: off (in the options", "diag: the bar clicks off in the options")
+contains(O.printed, "click on the health bar: nothing (in the options)", "diag: the bar clicks off in the options")
 O.slash("/inst diag")
 O.enterCombat()
 check(not barkskin.shown, "options: the bar clicks stay off in combat")
 O.leaveCombat()
-O.settings.spellClicks:SetValue(true)
+O.settings.healthClick:SetValue("spell:22812")
+O.settings.manaClick:SetValue("spell:29166")
 check(barkskin.shown and innervate.shown, "options: the bar clicks back")
 -- The alerts and their sound.
 local optionsCC, optionsEclipse = O.env.InstinctClearcasting, O.env.InstinctEclipse
@@ -1166,7 +1170,7 @@ check(BTP.targetFrame.parent == ownParent, "Blizzard's target frame: back to its
 local D = M.newWorld()
 D.login()
 local db = D.bars()
-check(D.isProtected(db.frame), "moving: the spell buttons hang on the bars")
+check(D.isProtected(db.frame), "moving: the clicks' buttons hang on the bars")
 check(db.frame.clamped and db.target.clamped, "moving: the bars and the target's kept on the screen")
 D.slash("/inst unlock")
 check(db.highlight.shown and db.frame.mouse, "unlock: highlighted, the mouse drags them")
@@ -1305,9 +1309,9 @@ contains(C.printed, "target: normal, boss: false, dragon: none", "diag: the targ
 contains(C.printed, "hiding: on: yes, 20 s out of combat: no, locked: yes, no proc: yes", "diag: hiding")
 contains(C.printed, "Omen of Clarity (16864): learned", "diag: Omen of Clarity")
 contains(C.printed, "Healing Touch (5185) cost: 50 (0 while the buff is up)", "diag: Clearcasting's probe")
-contains(C.printed, "Barkskin (22812): known, on the health bar: active", "diag: Barkskin")
-contains(C.printed, "Innervate (29166): known, on the mana bar: active", "diag: Innervate")
-contains(C.printed, "bar clicks cast on the press", "diag: when a click casts")
+contains(C.printed, "click on the health bar: Barkskin (spell:22812), active", "diag: the health bar's click")
+contains(C.printed, "click on the mana or power bar: Innervate (spell:29166), active", "diag: the mana bar's click")
+contains(C.printed, "bar clicks act on the press", "diag: when a click acts")
 contains(C.printed, "Innervate's border (under 15% mana): ready, cooldown active: false",
     "diag: Innervate's border")
 C.slash("/inst diag")
@@ -1694,8 +1698,8 @@ B.login()
 local bb = B.bars()
 local bnames = { [bb.frame] = "bars" }
 local NO_BUTTON = { attributes = {}, regions = {}, points = {}, anchor = function() end, click = function() end }
-local onHealth = B.env.InstinctBarkskinOnHealth or NO_BUTTON
-local onMana = B.env.InstinctInnervateOnMana or NO_BUTTON
+local onHealth = B.env.InstinctHealthClick or NO_BUTTON
+local onMana = B.env.InstinctManaClick or NO_BUTTON
 for _, case in ipairs({ { onHealth, 22812, "TOP", "Barkskin" }, { onMana, 29166, "BOTTOM", "Innervate" } }) do
     local button, id, side, name = case[1], case[2], case[3], case[4]
     eq(button.template, "SecureActionButtonTemplate", name .. ": a secure button")
@@ -1797,6 +1801,20 @@ B.settings.fontSize:SetValue(15)
 eq(B.env.InstinctBarkskinActive.slots.active.frame.bound.duration.font[2] .. " "
     .. B.env.InstinctInnervateActive.slots.active.frame.bound.duration.font[2], "15 15",
     "buff up: the time left follows the font size")
+-- The game denies its aura icons to the addon in combat: the font waits for its end.
+do
+    local text = B.env.InstinctBarkskinActive.slots.active.frame.bound.duration
+    local setFont = text.SetFont
+    text.SetFont = function(...)
+        assert(not B.inCombat, "an aura icon's text in combat")
+        return setFont(...)
+    end
+    B.enterCombat()
+    B.settings.fontSize:SetValue(16)
+    eq(text.font[2], 15, "buff up: the font size changed in combat waits")
+    B.leaveCombat()
+    eq(text.font[2], 16, "buff up: the font size changed in combat follows after it")
+end
 B.settings.fontSize:SetValue(14)
 -- On cooldown: under the mouse, the icon grey and the time left right of it.
 local barkskinIcon, barkskinTime = onHealth.icon or {}, onHealth.timeLeft or {}
@@ -1809,12 +1827,15 @@ eq(barkskinTime.text, "45 s", "Barkskin on cooldown: its time left")
 eq((onHealth.timeLeftBinding.duration or {}).ignoreGCD, true, "Barkskin's time left: without the global cooldown")
 check(not (onMana.icon or {}).desaturated, "Barkskin on cooldown: Innervate's icon still in color")
 B.enterCombat()
-B.setPower(0, 500)
-check(barkskinIcon.desaturated, "Barkskin on cooldown: still grey when mana changes, in combat")
+B.fire("BAG_UPDATE_COOLDOWN")
+check(barkskinIcon.desaturated, "Barkskin on cooldown: still grey on another event, in combat")
 B.spells[22812].cooldown = { isActive = true, isOnGCD = true, left = 1 }
 B.fire("SPELL_UPDATE_COOLDOWN")
 check(not barkskinIcon.desaturated, "global cooldown: Barkskin's icon in color")
 eq(barkskinTime.text, "", "global cooldown: no time left")
+B.leaveCombat()
+check(not barkskinIcon.desaturated, "global cooldown as combat ends: still in color")
+B.enterCombat()
 B.spells[22812].cooldown = { isActive = true, isOnGCD = false, left = 10 }
 B.fire("SPELL_UPDATE_COOLDOWN")
 B.spells[22812].cooldown = nil
@@ -1846,6 +1867,136 @@ B.setTarget({ health = 1000, healthMax = 1000, reaction = 2 })
 B.setComboPoints(2)
 B.leaveCombat()
 clean(B, "bar clicks")
+-- What a click uses, chosen in the options: a spell or an item.
+do
+    local BC = M.newWorld()
+    BC.spells[9999] = { name = "Internal Spell", known = true, hidden = true }
+    BC.spells[5186] = { name = "Healing Touch", known = true, texture = "healing touch.blp" } -- its rank 2
+    BC.spells[5185].lowRank = true
+    BC.login()
+    local onTop, onBottom = BC.env.InstinctHealthClick, BC.env.InstinctManaClick
+    local function choices(key)
+        local values, labels = {}, {}
+        for _, choice in ipairs(BC.settings[key].initializer.options()) do
+            values[#values + 1], labels[choice.value] = choice.value, choice.label
+        end
+        return table.concat(values, " "), labels
+    end
+    local function used(button)
+        BC.casts = {}
+        button:click()
+        local cast = BC.casts[1] or {}
+        return ("%d: %s on %s"):format(#BC.casts, tostring(cast[1]), tostring(cast[2]))
+    end
+    -- The list.
+    local all = "none spell:774 spell:1126 spell:2782 spell:2893 spell:2912 spell:5176 spell:5186 spell:8921 spell:8946 "
+        .. "spell:22812 spell:29166 item:11832 item:118 item:6948"
+    local values, labels = choices("healthClick")
+    eq(values, all, "bar click choices: nothing, the spells known at their highest rank but the passive ones, "
+        .. "the items worn then in the bags that have a use, each once")
+    eq(choices("manaClick"), all, "bar click choices: the same for the mana bar")
+    eq(labels.none, "Nothing", "bar click choices: nothing's name")
+    eq(labels["spell:22812"], "|Tbarkskin.blp:16|t Barkskin", "bar click choices: a spell's icon and name")
+    eq(labels["item:118"], "|T134829:16|t Minor Healing Potion", "bar click choices: an item's icon and name")
+    eq(BC.settings.healthClick.name .. ", " .. BC.settings.manaClick.name, "Health bar, Mana bar", "bar click choices: their bar")
+    contains({ BC.settings.healthClick.initializer.tooltip }, "at their highest rank", "bar click choices: described")
+    -- Another spell: on oneself, or on the target if it harms.
+    BC.settings.healthClick:SetValue("spell:774")
+    eq(used(onTop), "1: 774 on player", "bar click: another spell, on oneself, at once")
+    eq(used(onBottom), "1: 29166 on player", "bar click: the other bar keeps its spell")
+    BC.settings.manaClick:SetValue("spell:2912")
+    eq(used(onBottom), "1: 2912 on nil", "bar click: a spell that harms, on the target")
+    eq(onBottom.icon.texture, "starfire.blp", "bar click: the icon of the spell chosen")
+    -- An item, on oneself.
+    BC.settings.manaClick:SetValue("item:118")
+    eq(used(onBottom), "1: item:118 on player", "bar click: an item, on oneself")
+    eq(onBottom.icon.texture, 134829, "bar click: the item's icon")
+    check(not onBottom.icon.desaturated, "bar click: the item ready, in color")
+    eq(onBottom.timeLeft.text, "", "bar click: the item ready, no time left")
+    BC.enterCombat()
+    eq(used(onBottom), "1: item:118 on player", "bar click: the item in combat too")
+    BC.items[118].count, BC.items[118].cooldown = 4, { BC.env.GetTime(), 120 }
+    BC.fire("BAG_UPDATE_COOLDOWN")
+    check(onBottom.icon.desaturated, "bar click: the item on cooldown, grey")
+    eq(onBottom.timeLeft.text, "120 s", "bar click: the item's time left")
+    BC.advance(50)
+    BC.hover(onBottom, true)
+    eq(onBottom.timeLeft.text, "70 s", "bar click: the item's time left, later")
+    BC.items[118].count, BC.items[118].cooldown = 0, nil
+    BC.hover(onBottom, true)
+    check(onBottom.icon.desaturated, "bar click: grey without any such item left")
+    BC.leaveCombat()
+    check(onBottom.shown, "bar click: still on without any such item left")
+    BC.items[118].count = 5
+    BC.hover(onBottom, true)
+    check(not onBottom.icon.desaturated, "bar click: back in color with new ones")
+    -- Back to a spell on cooldown: its own state, not the item's.
+    BC.spells[29166].cooldown = { isActive = true, isOnGCD = false, left = 300 }
+    BC.settings.manaClick:SetValue("spell:29166")
+    check(onBottom.icon.desaturated, "bar click: a spell chosen while on cooldown, grey at once")
+    eq(onBottom.timeLeft.text, "300 s", "bar click: a spell chosen while on cooldown, its time left")
+    -- Nothing: the clicks go through this bar only.
+    BC.settings.healthClick:SetValue("none")
+    check(not onTop.shown and onBottom.shown, "bar click: nothing chosen, off for this bar only")
+    BC.enterCombat()
+    check(not onTop.shown, "bar click: nothing chosen, still off in combat")
+    -- Chosen in combat, the options still open: once it ends.
+    BC.settings.healthClick:SetValue("item:6948")
+    check(not onTop.shown, "bar click: chosen in combat, waits")
+    BC.leaveCombat()
+    eq(used(onTop), "1: item:6948 on player", "bar click: chosen in combat, used after it")
+    -- An item no longer there, a spell not known: still in the list, by their value without a name.
+    BC.settings.healthClick:SetValue("item:3385")
+    values, labels = choices("healthClick")
+    eq(values, all .. " item:3385", "bar click choices: the one chosen, even without any left")
+    eq(labels["item:3385"], "|T134853:16|t Lesser Mana Potion", "bar click choices: named without any left")
+    BC.items[3385].name = nil
+    eq(select(2, choices("healthClick"))["item:3385"], "|T134853:16|t item:3385", "bar click choices: an item not loaded yet")
+    BC.settings.healthClick:SetValue("spell:21849")
+    check(not onTop.shown, "bar click: a spell not known, off")
+    eq((choices("healthClick")), all .. " spell:21849", "bar click choices: the one chosen, not known yet")
+    BC.printed = {}
+    BC.slash("/inst diag")
+    contains(BC.printed, "click on the health bar: Gift of the Wild (spell:21849), NOT KNOWN", "diag: a click's spell not known")
+    BC.slash("/inst diag")
+    -- A new rank: it takes the place of the one chosen.
+    BC.settings.healthClick:SetValue("spell:5186")
+    BC.spells[5186].lowRank = true
+    BC.spells[5187] = { name = "Healing Touch", known = true }
+    BC.fire("SPELLS_CHANGED")
+    eq(used(onTop), "1: 5187 on player", "bar click: a new rank learned, cast at once")
+    eq(BC.env.InstinctDB.healthClick, "spell:5187", "bar click: the new rank, the one the options list")
+    -- The druid's icons and border don't depend on it.
+    check(BC.env.InstinctBarkskinActive.slots.active and BC.env.InstinctInnervateActive.slots.active,
+        "bar click: Barkskin's and Innervate's buff icons stay")
+    clean(BC, "bar click choices")
+    local after = BC.reload()
+    after.spells[5187] = { name = "Healing Touch", known = true }
+    after.spells[5185].lowRank = true
+    after.login()
+    eq(after.env.InstinctHealthClick:GetAttribute("spell"), 5187, "bar click: kept after a reload")
+    clean(after, "bar click choices, reloaded")
+    -- Another class: its power bar.
+    local WC = M.newWorld({ class = "WARRIOR" })
+    WC.player.powerType = 1
+    WC.login()
+    eq(WC.settings.healthClick.default .. " " .. WC.settings.manaClick.default, "none none", "warrior: nothing by default")
+    eq(WC.settings.manaClick.name, "Power bar", "warrior: the click on the power bar")
+    WC.settings.manaClick:SetValue("item:118")
+    WC.casts = {}
+    WC.env.InstinctManaClick:click()
+    eq(tostring((WC.casts[1] or {})[1]), "item:118", "warrior: an item on the power bar")
+    check(not WC.env.InstinctHealthClick.shown, "warrior: still nothing on the health bar")
+    clean(WC, "warrior's bar clicks")
+    -- 1.0.0's option, on or off for both.
+    for _, case in ipairs({ { false, "none none" }, { true, "spell:22812 spell:29166" } }) do
+        local OC = M.newWorld({ db = { spellClicks = case[1] } })
+        OC.login()
+        local saved = OC.env.InstinctDB
+        eq(saved.healthClick .. " " .. saved.manaClick, case[2], "1.0.0's clicks, " .. tostring(case[1]) .. ": kept")
+        eq(saved.spellClicks, nil, "1.0.0's clicks: the old setting gone")
+    end
+end
 -- Innervate ready and mana under 15%: a golden border around the mana's row.
 local RB = M.newWorld()
 RB.login()
@@ -1907,10 +2058,10 @@ clean(RB, "ready border")
 local MB = M.newWorld()
 MB.login()
 local function bothShown()
-    return MB.env.InstinctBarkskinOnHealth.shown and MB.env.InstinctInnervateOnMana.shown
+    return MB.env.InstinctHealthClick.shown and MB.env.InstinctManaClick.shown
 end
 local function noneShown()
-    return not MB.env.InstinctBarkskinOnHealth.shown and not MB.env.InstinctInnervateOnMana.shown
+    return not MB.env.InstinctHealthClick.shown and not MB.env.InstinctManaClick.shown
 end
 MB.shift(3)
 check(bothShown(), "bar clicks: on in cat form")
@@ -1921,8 +2072,8 @@ check(bothShown(), "bar clicks: on again once locked")
 MB.advance(30)
 check(noneShown(), "bar clicks: off while the bars hide at rest")
 MB.casts = {}
-MB.env.InstinctBarkskinOnHealth:click()
-MB.env.InstinctInnervateOnMana:click()
+MB.env.InstinctHealthClick:click()
+MB.env.InstinctManaClick:click()
 eq(#MB.casts, 0, "bar clicks: nothing cast where the bars are hidden")
 MB.enterCombat()
 check(bothShown(), "bar clicks: on in combat")
@@ -1939,33 +2090,33 @@ clean(MB, "bar clicks on and off")
 local LS = M.newWorld()
 LS.spells[22812].known, LS.spells[29166].known = false, false
 LS.login()
-check(not LS.env.InstinctInnervateOnMana.shown and not LS.env.InstinctBarkskinOnHealth.shown,
+check(not LS.env.InstinctManaClick.shown and not LS.env.InstinctHealthClick.shown,
     "not known: no click on the bars")
 check(not LS.env.InstinctInnervateReady.shown, "not known: no ready border")
 LS.spells[29166].known = true
 LS.fire("SPELLS_CHANGED")
-check(LS.env.InstinctInnervateOnMana.shown, "learned: the mana bar casts it")
+check(LS.env.InstinctManaClick.shown, "learned: the mana bar casts it")
 check(LS.env.InstinctInnervateReady.shown, "learned: its ready border")
-check(not LS.env.InstinctBarkskinOnHealth.shown, "learned: only the learned spell's bar")
+check(not LS.env.InstinctHealthClick.shown, "learned: only the learned spell's bar")
 LS.enterCombat()
 LS.spells[22812].known = true
 LS.fire("SPELLS_CHANGED")
-check(not LS.env.InstinctBarkskinOnHealth.shown, "learned in combat: not yet")
+check(not LS.env.InstinctHealthClick.shown, "learned in combat: not yet")
 LS.leaveCombat()
-check(LS.env.InstinctBarkskinOnHealth.shown, "learned in combat: the health bar casts it when combat ends")
+check(LS.env.InstinctHealthClick.shown, "learned in combat: the health bar casts it when combat ends")
 LS.enterCombat()
 LS.settings.barHeight:SetValue(22)
-eq(LS.env.InstinctBarkskinOnHealth.height, 20, "height changed in combat: buttons wait")
+eq(LS.env.InstinctHealthClick.height, 20, "height changed in combat: buttons wait")
 LS.leaveCombat()
-eq(LS.env.InstinctBarkskinOnHealth.height .. " " .. LS.env.InstinctInnervateOnMana.height, "22 22",
+eq(LS.env.InstinctHealthClick.height .. " " .. LS.env.InstinctManaClick.height, "22 22",
     "height changed in combat: buttons follow after it")
-local lsIcon = LS.env.InstinctInnervateOnMana.icon or { width = 0, height = 0 }
+local lsIcon = LS.env.InstinctManaClick.icon or { width = 0, height = 0 }
 eq(size(lsIcon), "22x22", "height changed in combat: the spell's icon follows after it")
 clean(LS, "spells learned")
 -- Logged in (or /reload) in combat: the buttons come at the end of combat.
 local IC = M.newWorld({ inCombat = true })
 IC.login()
-eq(IC.env.InstinctBarkskinOnHealth, nil, "logged in in combat: no button yet")
+eq(IC.env.InstinctHealthClick, nil, "logged in in combat: no button yet")
 check(IC.env.InstinctInnervateReady and IC.env.InstinctInnervateReady.shown, "logged in in combat: the ready border at once")
 eq(IC.env.InstinctTargetOfTarget, nil, "logged in in combat: no click on the target's target yet")
 local icTimeLeft = ((IC.env.InstinctBarkskinActive or { slots = {} }).slots.active or { frame = { bound = {} } }).frame.bound.duration
@@ -1973,8 +2124,8 @@ eq(((icTimeLeft or {}).font or {})[2], 14, "logged in in combat: the buff's time
 eq(IC.cvars.nameplateShowSelf, "1", "logged in in combat: Blizzard's option left alone")
 check(IC.bars().health.shown, "logged in in combat: bars shown")
 IC.leaveCombat()
-check(IC.env.InstinctInnervateOnMana and IC.env.InstinctInnervateOnMana.shown
-    and IC.env.InstinctBarkskinOnHealth and IC.env.InstinctBarkskinOnHealth.shown,
+check(IC.env.InstinctManaClick and IC.env.InstinctManaClick.shown
+    and IC.env.InstinctHealthClick and IC.env.InstinctHealthClick.shown,
     "logged in in combat: the bar clicks after combat")
 check(IC.env.InstinctTargetOfTarget and IC.env.InstinctTargetOfTarget.unitWatch,
     "logged in in combat: the click on the target's target after combat")

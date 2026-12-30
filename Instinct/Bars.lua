@@ -14,10 +14,10 @@
 -- Under 30% health (the options' threshold), a red outline lines the health
 -- bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
--- a click casts Innervate (SpellButtons.lua), and the form's power (energy,
--- rage) below it. While the power is energy (cat form), the combo points on the
--- target are thin segments along the bottom of its bar, only those it has:
--- red, all gold at 5, when a finishing move is due.
+-- a click casts Innervate by default (BarClicks.lua), and the form's power
+-- (energy, rage) below it. While the power is energy (cat form), the combo
+-- points on the target are thin segments along the bottom of its bar, only
+-- those it has: red, all gold at 5, when a finishing move is due.
 -- Out of combat for a while (20 seconds by default), each bar hides while it is
 -- at rest, unless the options turn that off. The target's bar stays.
 -- Their size, texts and opacity come from the options (Options.lua);
@@ -311,7 +311,7 @@ local function createTargetOfTargetButton()
     local button = CreateFrame("Button", "InstinctTargetOfTarget", UIParent, "SecureActionButtonTemplate")
     button:SetFrameLevel(targetOfTarget.portrait:GetFrameLevel() + 1)
     -- On the press or on the release, as the game's "Cast on key down" says:
-    -- both are needed (SpellButtons.lua).
+    -- both are needed (BarClicks.lua).
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
     button:SetPassThroughButtons("RightButton")
     button:SetAttribute("type", "target")
@@ -696,7 +696,7 @@ local function updatePowerColor()
 end
 
 -- The extra bars depend on the form. In cat and bear forms, the mana bar takes
--- the power bar's row, under Innervate's button, which can't move in combat:
+-- the power bar's row, under its click's button, which can't move in combat:
 -- the power bar goes below it. Each bar is cleared before being anchored: never
 -- a loop between them.
 local function updateLayout()
@@ -737,7 +737,7 @@ local function allShown()
 end
 
 local function updateVisibility()
-    if bars.onVisibilityChanged then bars.onVisibilityChanged() end -- SpellButtons.lua
+    if bars.onVisibilityChanged then bars.onVisibilityChanged() end -- BarClicks.lua
     local healthAlpha, powerAlpha, manaAlpha = 1, 1, 1
     if not allShown() then
         local powerType, powerToken = playerPower()
@@ -770,7 +770,7 @@ local function startIdleTimer()
 end
 
 -- The bars catch the mouse while unlocked, to be dragged. Out of combat only,
--- as the spell buttons hang on them: done again when combat ends.
+-- as the clicks' buttons hang on them: done again when combat ends.
 local function updateMouse()
     if InCombatLockdown() then return end
     frame:EnableMouse(unlocked)
@@ -880,7 +880,7 @@ end
 -- The options changed: new sizes, texts, threshold, opacity or hiding. A new
 -- delay counts from the next fight, or from closing the options (bars.wake).
 -- The options stay open as a fight starts, but the game forbids sizing the bars
--- in combat, as the spell buttons hang on them: done again when combat ends.
+-- in combat, as the clicks' buttons hang on them: done again when combat ends.
 function bars.applySettings()
     if InCombatLockdown() then return end
     applyLayout()

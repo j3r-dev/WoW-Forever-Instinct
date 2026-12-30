@@ -35,15 +35,20 @@ ns.L = {
     OPTION_LOW_HEALTH = "Low health border under",
     OPTION_LOW_HEALTH_TOOLTIP = "A red border lines the health bar while your health is under this.",
     SECTION_OPACITY = "Opacity of the bars",
-    OPTION_HEALTH_OPACITY = "Health bar",
-    OPTION_MANA_OPACITY = "Mana bar",
-    OPTION_POWER_OPACITY = "Power bar",
-    OPTION_FORM_POWER_OPACITY = "Energy or rage bar",
-    OPTION_TARGET_OPACITY = "Target's bar",
+    HEALTH_BAR = "Health bar",
+    MANA_BAR = "Mana bar",
+    POWER_BAR = "Power bar",
+    FORM_POWER_BAR = "Energy or rage bar",
+    TARGET_BAR = "Target's bar",
     OPTION_TARGET_OPACITY_TOOLTIP = "With its portrait, its name, its buffs and debuffs, and its target.",
     SECTION_HIDING = "Out of combat",
     OPTION_HIDE = "Hide the full bars out of combat",
     OPTION_HIDE_DELAY = "Delay after combat",
+    SECTION_CLICKS = "Left click on the bars",
+    OPTION_CLICK_TOOLTIP = "The spell or the item that a left click on this bar uses: on yourself, or on your target "
+        .. "for a spell that harms. In the list: the spells you know, at their highest rank, then the items worn or "
+        .. "in your bags that have a use.",
+    CLICK_NOTHING = "Nothing",
     SECTION_TARGET = "Target",
     OPTION_TARGET_WIDTH = "Width of the target's bar",
     OPTION_TARGET_WIDTH_TOOLTIP = "Compared with the width of your bars: wider, it's told apart at a glance.",
@@ -67,9 +72,6 @@ ns.L = {
     OPTION_ECLIPSE = "Eclipse alert",
     OPTION_ECLIPSE_TOOLTIP = "While a Wrath's Eclipse charges are up, time for Starfire: the mana turns violet, "
         .. "and Starfire's icon shows left of the bars.",
-    OPTION_SPELL_CLICKS = "Barkskin and Innervate with a click on the bars",
-    OPTION_SPELL_CLICKS_TOOLTIP = "A left click on the health bar casts Barkskin on yourself, one on the mana bar "
-        .. "Innervate.",
     OPTION_INNERVATE_MANA = "Innervate's border under",
     OPTION_INNERVATE_MANA_TOOLTIP = "A golden border lines the mana bar while Innervate is ready and your mana is "
         .. "under this.",

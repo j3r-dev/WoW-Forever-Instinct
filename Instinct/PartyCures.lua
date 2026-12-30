@@ -150,7 +150,7 @@ local function createButton(unit, block)
     button.unit = unit
     button:SetFrameLevel(block:GetFrameLevel() + BUTTON_LEVEL)
     -- On the press or on the release, as the game's "Cast on key down" says:
-    -- both are needed (SpellButtons.lua).
+    -- both are needed (BarClicks.lua).
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
     button:SetPassThroughButtons("MiddleButton", "Button4", "Button5")
     button.mark = createMark(button, unit)

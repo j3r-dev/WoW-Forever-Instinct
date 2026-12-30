@@ -8,6 +8,7 @@ Changes of each version of Instinct, newest first. Each section is also the chan
 - Druids: **the raid's other groups** have the same cells, one line per group with its number, or all of them side by side in columns (a setting), right of your own group's row, where you are always the first on the left. They move on their own too, and a setting turns them off. Someone who joins or changes group during a fight shows in the right place at its end.
 - Druids: a **tank** and a **healer** have their role's icon in the corner of their cell, once their role is set in the game.
 - Druids: **see who lacks Mark of the Wild**. Out of combat, its icon shows under the cell of each member of your group without it (nor Gift of the Wild), you included, in the corner of the cells of the raid's other groups, and for you without a group too: a left click casts it. In combat, the game hides the party's buffs from addons, so the icons hide. A setting turns them off.
+- **Choose the spell or the item** that a left click on your health bar and on your mana bar uses, in the settings: any spell you know, or any usable item you wear or have in your bags. On yourself, or on your target for a spell that harms. For druids, it is still Barkskin and Innervate by default; the other classes can now use these clicks too, on their health and power bars. "Nothing" lets the clicks through the bar: it replaces the setting that turned the clicks off, and if you had turned them off, they stay off.
 - The target's **debuffs and buffs show in a grid** right of its bar, 7 in a line, instead of a single row: up to 21 debuffs on 3 lines, then up to 14 buffs on 2 lines (it was 8 of each). The lines go **up** from the bar, and the target's target shows under it; a setting makes them go down, with the target's target above the bar.
 - The **target's target** has a **health bar**, with its name inside, and a bigger portrait, 1.5 times as high as the target's bar.
 - The **target's bar** is now at the bottom of the screen's first quarter by default, centered, instead of just above your bars. If you already used Instinct, its place doesn't change: `/inst reset` puts all your bars in their default places.
@@ -16,7 +17,7 @@ Changes of each version of Instinct, newest first. Each section is also the chan
 - Druids: the **Eclipse** alert no longer misses charges during a whole fight after opening it with Wrath, after a `/reload` with charges up, or while something slows your casts. It no longer shows without a charge after a critical strike with Nature's Grace.
 - No more Lua error, nor false alert, while the game hasn't loaded your character yet (around a loading screen).
 
-Restart the game after updating: it only sees the addon's new file when it starts.
+Restart the game after updating: it only sees the addon's new files when it starts.
 
 ## 1.0.0
 

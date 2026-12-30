@@ -17,7 +17,7 @@ local KNOWN_EVENTS = {
     UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true, UNIT_TARGET = true,
     UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_DISPLAYPOWER = true,
     SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true, RAID_TARGET_UPDATE = true,
-    GROUP_ROSTER_UPDATE = true,
+    GROUP_ROSTER_UPDATE = true, BAG_UPDATE_COOLDOWN = true,
 }
 
 ---------------------------------------------------------------------------
@@ -136,7 +136,8 @@ function M.newWorld(opts)
     W.party = {}
     W.raid = {} -- all its members, W.player too, in the raid's order, each with its `group`
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
-    -- Spells: known or not, cost (Clearcasting's probe), cooldown.
+    -- Spells: known or not, cost (Clearcasting's probe), cooldown; harmful, and in the
+    -- spellbook passive, lowRank (a higher one is known) or hidden (in a hidden page).
     W.spells = {
         [22812] = { name = "Barkskin", known = true, texture = "barkskin.blp" },
         [29166] = { name = "Innervate", known = true, texture = "innervate.blp" },
@@ -147,12 +148,22 @@ function M.newWorld(opts)
         [21849] = { name = "Gift of the Wild" },
         [5185] = { name = "Healing Touch", known = true, cost = 50 },
         [774] = { name = "Rejuvenation", known = true, cost = 40 },
-        [8921] = { name = "Moonfire", known = true, cost = 30 },
-        [16864] = { name = "Omen of Clarity", known = true },
+        [8921] = { name = "Moonfire", known = true, cost = 30, harmful = true },
+        [16864] = { name = "Omen of Clarity", known = true, passive = true },
         [16870] = { name = "Clearcasting", texture = "clearcasting.blp" },
-        [2912] = { name = "Starfire", known = true, castTime = 3500, texture = "starfire.blp" },
-        [5176] = { name = "Wrath", known = true, castTime = 2000 },
+        [2912] = { name = "Starfire", known = true, castTime = 3500, texture = "starfire.blp", harmful = true },
+        [5176] = { name = "Wrath", known = true, castTime = 2000, harmful = true },
     }
+    -- Items: use (they have one), count, cooldown = { start, duration }; no name for one the game hasn't loaded.
+    W.items = {
+        [118] = { name = "Minor Healing Potion", icon = 134829, use = true, count = 5 },
+        [2589] = { name = "Linen Cloth", icon = 132889, count = 20 },
+        [11832] = { name = "Burst of Knowledge", icon = 133738, use = true, count = 1 },
+        [6948] = { name = "Hearthstone", icon = 134414, use = true, count = 1 },
+        [3385] = { name = "Lesser Mana Potion", icon = 134853, use = true, count = 0 },
+    }
+    W.bags = { [0] = { 118, 2589, 118 }, [4] = { 6948 } } -- each bag's items by slot, 0 the backpack
+    W.worn = { [13] = 11832 } -- by inventory slot
 
     local function hide(value) -- what the game gives addons
         if W.secret then return M.secret(value) end
@@ -343,7 +354,59 @@ function M.newWorld(opts)
 
     -- Spells -----------------------------------------------------------------
     local function known(id) return W.spells[id] ~= nil and W.spells[id].known == true end
-    env.C_SpellBook = { IsSpellKnown = known }
+    -- The spellbook: a hidden page, then the player's, with the spells not learned yet, by ID.
+    local function spellBook()
+        local lines, slots = { { shouldHide = true }, { shouldHide = false } }, {}
+        for _, line in ipairs(lines) do
+            line.itemIndexOffset = #slots
+            for id, spell in pairs(W.spells) do
+                if (spell.hidden == true) == line.shouldHide then slots[#slots + 1] = id end
+            end
+            line.numSpellBookItems = #slots - line.itemIndexOffset
+        end
+        table.sort(slots, function(a, b)
+            local hiddenA, hiddenB = W.spells[a].hidden == true, W.spells[b].hidden == true
+            if hiddenA ~= hiddenB then return hiddenA end
+            return a < b
+        end)
+        return lines, slots
+    end
+    env.C_SpellBook = {
+        IsSpellKnown = known,
+        GetNumSpellBookSkillLines = function() return #(spellBook()) end,
+        GetSpellBookSkillLineInfo = function(i) return (spellBook())[i] end,
+        GetSpellBookItemInfo = function(slot, bank)
+            assert(bank == env.Enum.SpellBookSpellBank.Player, "the player's spellbook")
+            local id = select(2, spellBook())[slot]
+            local spell = id and W.spells[id]
+            if not spell then return end
+            local types = env.Enum.SpellBookItemType
+            return { spellID = id, name = spell.name, isPassive = spell.passive == true,
+                     itemType = spell.known and types.Spell or types.FutureSpell }
+        end,
+        IsSpellBookItemLowRank = function(slot, bank)
+            assert(bank == env.Enum.SpellBookSpellBank.Player, "the player's spellbook")
+            return W.spells[select(2, spellBook())[slot]].lowRank == true
+        end,
+    }
+    -- Items ------------------------------------------------------------------
+    env.C_Item = {
+        GetItemNameByID = function(id) return W.items[id] and W.items[id].name end,
+        GetItemIconByID = function(id) return W.items[id] and W.items[id].icon end,
+        GetItemSpell = function(id) if W.items[id] and W.items[id].use then return "Use", 1 end end,
+        GetItemCount = function(id) return W.items[id].count end,
+        GetItemCooldown = function(id) return unpack(W.items[id].cooldown or { 0, 0 }) end,
+    }
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return #(W.bags[bag] or {}) end,
+        GetContainerItemID = function(bag, slot) return W.bags[bag][slot] end,
+    }
+    env.GetInventoryItemID = function(name, slot)
+        assert(name == "player")
+        return W.worn[slot]
+    end
+    env.INVSLOT_FIRST_EQUIPPED, env.INVSLOT_LAST_EQUIPPED = 1, 19
+    env.BACKPACK_CONTAINER, env.NUM_BAG_SLOTS = 0, 4
     env.C_Spell = {
         GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
         -- nil when it can't tell: a spell not known, no such unit.
@@ -352,6 +415,7 @@ function M.newWorld(opts)
             if u and W.spells[id] and W.spells[id].known then return not u.outOfRange end
         end,
         GetSpellTexture = function(id) return W.spells[id] and W.spells[id].texture end,
+        IsSpellHarmful = function(id) return W.spells[id] ~= nil and W.spells[id].harmful == true end,
         -- By name: the player's own spells only. W.secretCastTimes: the game hides cast times.
         GetSpellInfo = function(nameOrID)
             for id, spell in pairs(W.spells) do
@@ -400,7 +464,16 @@ function M.newWorld(opts)
             self.fontString:SetText(duration.left > 0 and ("%d s"):format(duration.left) or self.zeroText)
         end
     end
-    env.C_DurationUtil = { CreateDurationTextBinding = function() return setmetatable({}, Binding) end }
+    env.C_DurationUtil = {
+        CreateDurationTextBinding = function() return setmetatable({}, Binding) end,
+        CreateDuration = function()
+            local duration = { left = 0 }
+            function duration:SetTimeFromStart(start, seconds)
+                self.left = math.max(start + seconds - env.GetTime(), 0)
+            end
+            return duration
+        end,
+    }
     env.AuraContainerInbound = { GetDefaultAuraDurationFormatter = function() return { kind = "aura durations" } end }
     env.SOUNDKIT = { ALARM_CLOCK_WARNING_2 = 12867, ALARM_CLOCK_WARNING_3 = 12889 }
     env.PlaySound = function(id) W.sounds[#W.sounds + 1] = id end
@@ -436,6 +509,8 @@ function M.newWorld(opts)
         EditModeAccountSetting = { ShowPersonalResourceDisplay = PRD_SETTING },
         CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3,
                                                    CustomAsset = 4 },
+        SpellBookSpellBank = { Player = 0, Pet = 1 },
+        SpellBookItemType = { None = 0, Spell = 1, FutureSpell = 2, PetAction = 3, Flyout = 4 },
         RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 },
     }
     env.PowerBarColor = {
@@ -732,8 +807,8 @@ function M.newWorld(opts)
     -- says so, on the release otherwise, and only on what it is registered for.
     -- A secure unit button (SecureUnitButton_OnClick) acts on each click it is
     -- registered for. mouseButton: "LeftButton" by default.
-    -- W.casts: { spell, unit } of each spell cast; W.targeted: each unit
-    -- targeted; W.menus: the unit of each menu opened.
+    -- W.casts: { spell or item, unit } of each spell cast or item used;
+    -- W.targeted: each unit targeted; W.menus: the unit of each menu opened.
     function Button:click(mouseButton)
         if not self:IsVisible() then return end -- a hidden button can't be clicked
         mouseButton = mouseButton or "LeftButton"
@@ -750,6 +825,8 @@ function M.newWorld(opts)
                 and (self.template == "SecureUnitButtonTemplate" or down == useOnKeyDown)
             if acts and actionType == "spell" then
                 W.casts[#W.casts + 1] = { self.attributes["*spell" .. number] or self.attributes.spell, self.attributes.unit }
+            elseif acts and actionType == "item" then
+                W.casts[#W.casts + 1] = { self.attributes.item, self.attributes.unit }
             elseif acts and actionType == "target" then
                 W.targeted[#W.targeted + 1] = self.attributes.unit
             elseif acts and actionType == "togglemenu" then
@@ -1030,7 +1107,7 @@ function M.newWorld(opts)
 
     -- The options' panel ----------------------------------------------------------
     env.Settings = {
-        VarType = { Number = "number", Boolean = "boolean" },
+        VarType = { Number = "number", Boolean = "boolean", String = "string" },
         RegisterVerticalLayoutCategory = function(name)
             local category = { name = name, id = 77, initializers = {} }
             function category:GetID() return self.id end

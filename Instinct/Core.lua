@@ -11,8 +11,10 @@
 --   Procs.lua         proc alerts on the bars: icon, power bar's color, sound
 --   Clearcasting.lua  Clearcasting proc alert on the bars (druids)
 --   Eclipse.lua       Eclipse proc alert: time for Starfire (druids)
---   SpellButtons.lua  a click on the health or mana bar casts Barkskin or
---                     Innervate on oneself (druids)
+--   BarClicks.lua     a click on the health or mana bar casts a spell or uses an
+--                     item, chosen in the options
+--   DruidSpells.lua   Barkskin's and Innervate's icons on the bars while they are
+--                     up, and a border while Innervate is ready and mana is low
 --   PartyCures.lua    a row of cells, to cure the party's poisons and curses
 --                     with a click, those of the raid's other groups, and who
 --                     lacks Mark of the Wild (druids)
@@ -49,11 +51,13 @@ ns.DEFAULTS = {
     aurasUp = true, -- the target's debuffs and buffs go up from its bar, its target under it
     showTargetOfTarget = true, -- right of the target's bar
     hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
+    -- What a click uses: "spell:<ID>", "item:<ID>" or "none" (BarClicks.lua).
+    healthClick = "none", -- druids: Barkskin (at login, below)
+    manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
     -- Druids
     sound = true, -- of the procs
     clearcasting = true, -- its alert
     eclipse = true, -- its alert
-    spellClicks = true, -- Barkskin and Innervate with a click on the bars
     partyCures = true, -- the party's cells, to cure poisons and curses
     poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
     curesWidth = 260, -- the five cells together
@@ -100,6 +104,16 @@ function ns.isKnown(spellID)
     return ns.read(C_SpellBook.IsSpellKnown, spellID)
 end
 
+-- Whether a spell is off cooldown, the global cooldown left out: never secret.
+-- The game tells whether it is the global one only during SPELL_UPDATE_COOLDOWN
+-- (nil otherwise): outside this event, wasReady, what it said last.
+function ns.isSpellReady(spellID, event, wasReady)
+    local cooldown = ns.read(C_Spell.GetSpellCooldown, spellID)
+    if not (cooldown and cooldown.isActive) then return true end
+    if event == "SPELL_UPDATE_COOLDOWN" then return cooldown.isOnGCD == true end
+    return wasReady
+end
+
 -- Not for a moment, probably around a loading screen: the game gives no power
 -- type then (seen in game), and the spells' costs and cast times can be wrong.
 function ns.isPlayerLoaded()
@@ -132,7 +146,7 @@ end
 ---------------------------------------------------------------------------
 
 local DRUID_COMMANDS = { test = true, sound = true }
--- The game may refuse to move the bars in combat: the spell buttons hang on them.
+-- The game may refuse to move the bars in combat: the clicks' buttons hang on them.
 local OUT_OF_COMBAT_COMMANDS = { unlock = true, lock = true }
 
 -- /inst reset, and the options' Defaults button: every block back to its default
@@ -185,10 +199,11 @@ SlashCmdList.INSTINCT = function(message)
         if ns.diag then
             ns.print(L.DIAG_ON:format(ns.addonVersion()))
             ns.bars.diagnose()
+            ns.barClicks.diagnose()
             if ns.isDruid then
                 ns.clearcasting.diagnose()
                 ns.eclipse.diagnose()
-                ns.spellButtons.diagnose()
+                ns.druidSpells.diagnose()
                 ns.partyCures.diagnose()
             end
             if ns.isWarrior then ns.battleShout.diagnose() end
@@ -261,6 +276,13 @@ loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
     InstinctDB = InstinctDB or {}
     local db = InstinctDB
+    local class = select(2, UnitClass("player"))
+    ns.isDruid, ns.isWarrior = class == "DRUID", class == "WARRIOR"
+    if ns.isDruid then
+        ns.DEFAULTS.healthClick, ns.DEFAULTS.manaClick = "spell:22812", "spell:29166" -- Barkskin, Innervate
+    end
+    if db.spellClicks == false then db.healthClick, db.manaClick = "none", "none" end -- 1.0.0's option
+    db.spellClicks = nil
     for key, value in pairs(ns.DEFAULTS) do
         if db[key] == nil then db[key] = value end
     end
@@ -271,13 +293,12 @@ loader:SetScript("OnEvent", function()
     turnOffBlizzardBars()
     hideBlizzardBarsFromEditMode()
     ns.updateBlizzardTargetFrame()
-    local class = select(2, UnitClass("player"))
-    ns.isDruid, ns.isWarrior = class == "DRUID", class == "WARRIOR"
     ns.bars.init()
+    ns.barClicks.init()
     if ns.isDruid then
         ns.clearcasting.init()
         ns.eclipse.init()
-        ns.spellButtons.init()
+        ns.druidSpells.init()
         ns.partyCures.init()
     end
     if ns.isWarrior then ns.battleShout.init() end

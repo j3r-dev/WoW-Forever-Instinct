@@ -22,7 +22,8 @@ files["Instinct/"] = {
         "RegisterUnitWatch", "UnregisterUnitWatch", "RegisterStateDriver", "UnregisterStateDriver",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
         "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
-        "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo",
+        "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo", "C_Item", "C_Container", "GetInventoryItemID",
+        "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED", "BACKPACK_CONTAINER", "NUM_BAG_SLOTS",
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
         "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound", "AnchorUtil",

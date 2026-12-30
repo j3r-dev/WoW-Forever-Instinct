@@ -1,9 +1,9 @@
 -- The addon's page in the game's options (Options > AddOns > Instinct, /inst,
 -- or the minimap's addons menu): the bars' size, texts and low health border,
--- their opacity, their hiding out of combat, the target's bar, debuffs and
--- target, Blizzard's target frame, for druids the procs' sound and alerts, the
--- clicks on the bars, Innervate's border and the party's cures (their spell,
--- size and missing marks), and for warriors Battle Shout's icon. The game saves
+-- their opacity, their hiding out of combat, what a click on them uses, the
+-- target's bar, debuffs and target, Blizzard's target frame, for druids the
+-- procs' sound and alerts, Innervate's border and the party's cures (their
+-- spell, size and missing marks), and for warriors Battle Shout's icon. The game saves
 -- each value in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and it applies
 -- at once (the bars', once out of combat).
 local ADDON_NAME, ns = ...
@@ -18,7 +18,8 @@ local changed = false -- an Instinct setting changed while the options were open
 -- The bars, and what hangs on them.
 local function applyBars()
     ns.bars.applySettings()
-    if ns.isDruid then ns.spellButtons.applySettings() end
+    ns.barClicks.applySettings()
+    if ns.isDruid then ns.druidSpells.applySettings() end
 end
 
 -- apply: what changes with the value (default: the bars).
@@ -64,6 +65,12 @@ local function percent(value) return L.PERCENT:format(value) end
 local function addOpacity(key, name, tooltip)
     addSlider(key, name, 10, 100, 5, percent, nil, tooltip)
 end
+-- What a left click on a bar uses.
+local function addClick(key, name)
+    Settings.CreateDropdown(category,
+        register(key, name, Settings.VarType.String, function() ns.barClicks.applySettings() end),
+        function() return ns.barClicks.choices(key) end, L.OPTION_CLICK_TOOLTIP)
+end
 local function nothing() end -- the feature reads the setting itself, when it needs it
 
 function options.init()
@@ -79,20 +86,24 @@ function options.init()
     addSlider("lowHealth", L.OPTION_LOW_HEALTH, 10, 50, 5, percent, nil, L.OPTION_LOW_HEALTH_TOOLTIP)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_OPACITY))
-    addOpacity("healthOpacity", L.OPTION_HEALTH_OPACITY)
+    addOpacity("healthOpacity", L.HEALTH_BAR)
     if ns.isDruid then -- two powers: the mana, and the form's
-        addOpacity("manaOpacity", L.OPTION_MANA_OPACITY)
-        addOpacity("powerOpacity", L.OPTION_FORM_POWER_OPACITY)
+        addOpacity("manaOpacity", L.MANA_BAR)
+        addOpacity("powerOpacity", L.FORM_POWER_BAR)
     else
-        addOpacity("powerOpacity", L.OPTION_POWER_OPACITY)
+        addOpacity("powerOpacity", L.POWER_BAR)
     end
-    addOpacity("targetOpacity", L.OPTION_TARGET_OPACITY, L.OPTION_TARGET_OPACITY_TOOLTIP)
+    addOpacity("targetOpacity", L.TARGET_BAR, L.OPTION_TARGET_OPACITY_TOOLTIP)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_HIDING))
     local hide = addCheckbox("hideWhenIdle", L.OPTION_HIDE)
     local delay = addSlider("idleDelay", L.OPTION_HIDE_DELAY, 5, 120, 5,
         function(value) return L.SECONDS:format(value) end)
     delay:SetParentInitializer(hide, function() return ns.db.hideWhenIdle end) -- greyed out when off
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_CLICKS))
+    addClick("healthClick", L.HEALTH_BAR)
+    addClick("manaClick", ns.isDruid and L.MANA_BAR or L.POWER_BAR)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_TARGET))
     addSlider("targetWidth", L.OPTION_TARGET_WIDTH, 100, 200, 5, percent, nil, L.OPTION_TARGET_WIDTH_TOOLTIP)
@@ -108,10 +119,8 @@ function options.init()
         addCheckbox("sound", L.OPTION_SOUND, nothing, L.OPTION_SOUND_TOOLTIP)
         addCheckbox("clearcasting", L.OPTION_CLEARCASTING, nothing, L.OPTION_CLEARCASTING_TOOLTIP)
         addCheckbox("eclipse", L.OPTION_ECLIPSE, nothing, L.OPTION_ECLIPSE_TOOLTIP)
-        local function applySpells() ns.spellButtons.applySettings() end
-        addCheckbox("spellClicks", L.OPTION_SPELL_CLICKS, applySpells, L.OPTION_SPELL_CLICKS_TOOLTIP)
-        addSlider("innervateMana", L.OPTION_INNERVATE_MANA, 5, 50, 5, percent, applySpells,
-            L.OPTION_INNERVATE_MANA_TOOLTIP)
+        addSlider("innervateMana", L.OPTION_INNERVATE_MANA, 5, 50, 5, percent,
+            function() ns.druidSpells.applySettings() end, L.OPTION_INNERVATE_MANA_TOOLTIP)
         local function applyCures() ns.partyCures.applySettings() end
         local cures = addCheckbox("partyCures", L.OPTION_PARTY_CURES, applyCures, L.OPTION_PARTY_CURES_TOOLTIP)
         for _, option in ipairs({
