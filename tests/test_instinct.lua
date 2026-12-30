@@ -2358,7 +2358,7 @@ eq(cureAlphas(PC), "1 1 1", "cures: the range of the new member at once")
 PC.setParty({ name = "Lea" }, { name = "Tom" }, { name = "Zoe" }, { name = "Bob" })
 eq(shownCures(PC), "player party1 party2 party3 party4", "cures: new members in combat")
 PC.party[4].name = "Bobby"
-PC.advance(0.3)
+PC.advance(3)
 eq(cure(PC, "party4").cell.nameText.text, "Bobby", "cures: a name the game learns later")
 PC.setParty()
 eq(shownCures(PC), "", "cures: nothing once out of the group, in combat too")
@@ -2562,7 +2562,8 @@ W1.login()
 eq(marks(W1), "player", "mark: alone, the player's")
 check(not W1.env.InstinctPartyCures:IsVisible(), "mark: alone, without the cells")
 W1.setParty({ name = "Bob", buffs = { OTHER } }, { name = "Lea", buffs = { OTHER, MARK } }, { name = "Tom", buffs = { GIFT } })
-eq(marks(W1), "player party1", "mark: under each member without it, at once; Gift of the Wild is as good")
+W1.advance(0.3)
+eq(marks(W1), "player party1", "mark: under each member without it; Gift of the Wild is as good")
 for _, name in ipairs(MEMBERS) do
     local button, msg = mark(W1, name), "mark, " .. name
     local cellButton = W1.env["InstinctCure_" .. name]
@@ -2974,16 +2975,47 @@ check(healerCell.roleIcon.parent.level > debuffLevel and healerCell.roleIcon.par
     "roles: over a debuff, under the button")
 RO.enterCombat()
 mainTank.mainTank, dps.role = nil, "TANK"
-RO.advance(0.3)
+RO.advance(3)
 eq(roles(RO), "player healer, party1 tank, party2 tank, raid4 healer", "roles: changed in combat")
 RO.secret, dps.role = true, "DAMAGER"
-RO.advance(0.3)
+RO.advance(3)
 eq(roles(RO), "player healer, party1 tank, party2 tank, raid4 healer", "roles: secret, the last ones known")
 RO.secret = false
-RO.advance(0.3)
+RO.advance(3)
 eq(roles(RO), "player healer, party1 tank, raid4 healer", "roles: readable again")
 RO.leaveCombat()
 clean(RO, "roles")
+-- The cells hidden aren't checked: those of the raid once out of it, those of the
+-- party alone. Nor are the names more often than needed.
+local LC, reads = M.newWorld(), {}
+local function countReads(functions, name)
+    local original = functions[name]
+    functions[name] = function(...)
+        local unitName = name == "IsSpellInRange" and select(2, ...) or ...
+        if name ~= "UnitName" or unitName:find("^raid") or unitName:find("^party") then reads[name] = (reads[name] or 0) + 1 end
+        return original(...)
+    end
+end
+countReads(LC.env, "UnitName")
+countReads(LC.env, "UnitIsVisible")
+countReads(LC.env.C_Spell, "IsSpellInRange")
+LC.login()
+local function readsIn3Seconds()
+    LC.advance(0.3)
+    reads = {}
+    LC.advance(3)
+    return ("%d names, %d buffs, %d ranges"):format(reads.UnitName or 0, reads.UnitIsVisible or 0, reads.IsSpellInRange or 0)
+end
+eq(readsIn3Seconds(), "0 names, 10 buffs, 0 ranges", "checks: alone, one's own buff only")
+LC.player.group = 1
+LC.setRaid(LC.player, { name = "Ann", group = 1 }, { name = "Bob", group = 2 })
+eq(readsIn3Seconds(), "2 names, 30 buffs, 20 ranges", "checks: in a raid, each cell shown, once")
+LC.enterCombat()
+eq(readsIn3Seconds(), "2 names, 0 buffs, 20 ranges", "checks: in combat, no buffs")
+LC.leaveCombat()
+LC.setParty()
+eq(readsIn3Seconds(), "0 names, 10 buffs, 0 ranges", "checks: out of the raid, one's own buff only again")
+clean(LC, "checks")
 eq(F.settings.raidCures.name, "Montrer les autres groupes du raid", "raid: its option in French")
 eq(G.env.InstinctRaidCures, nil, "warrior: no raid")
 end

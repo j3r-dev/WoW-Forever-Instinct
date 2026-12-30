@@ -67,7 +67,9 @@ local GROUP_WIDTH, GROUP_HEIGHT = 16, 16 -- of the groups' numbers, left of thei
 local GROUP_GAP = 4 -- between a number and its cells
 local TIME_LEFT_SIZE = 12
 local BUTTON_LEVEL = 15 -- above what its cell shows, whose icon would take the mouse, and under the veil
-local UPDATE_INTERVAL = 0.3 -- seconds: the game has no event for the range
+-- Seconds between two checks of the cells shown.
+local UPDATE_INTERVAL = 0.3 -- the range, which has no event, and the marks
+local MEMBERS_INTERVAL = 3 -- the names and roles: rarely change but with the group, which has its event
 local OUT_OF_RANGE_ALPHA = 0.4
 
 local partyCures = {}
@@ -203,32 +205,34 @@ local function roleOf(unit)
     return read(UnitGroupRolesAssigned, unit)
 end
 
--- The names, which can be secret: the texts accept them. And the roles: the last
--- one known while they are secret.
-local function updateMembers()
-    for _, button in ipairs(buttons) do
-        local name = UnitName(button.unit)
-        button.cell.nameText:SetText(name)
-        local role = roleOf(button.unit)
-        if role then
-            local atlas = ROLE_ATLASES[role]
-            if atlas then button.cell.roleIcon:SetAtlas(atlas) end
-            button.cell.roleIcon:SetShown(atlas ~= nil)
-        end
+-- A member's name, which can be secret: the text accepts it. And their role: the
+-- last one known while it is secret.
+local function updateMember(button)
+    local name = UnitName(button.unit)
+    button.cell.nameText:SetText(name)
+    local role = roleOf(button.unit)
+    if role then
+        local atlas = ROLE_ATLASES[role]
+        if atlas then button.cell.roleIcon:SetAtlas(atlas) end
+        button.cell.roleIcon:SetShown(atlas ~= nil)
     end
 end
 
--- The containers follow their unit's auras, but not another member taking its place.
-local function updateAuras()
-    for _, button in ipairs(buttons) do button.container:UpdateAllAuras() end
+-- The game can know a name late, without telling.
+local function updateShownMembers()
+    for _, button in ipairs(buttons) do
+        if button:IsVisible() then updateMember(button) end
+    end
 end
 
 -- The game says nothing (nil) when it can't tell: not dimmed.
 local function updateRange()
-    if not (row and row:IsVisible() and rangeSpell) then return end
+    if not rangeSpell then return end
     for _, button in ipairs(buttons) do
-        local inRange = button.unit == "player" or read(C_Spell.IsSpellInRange, rangeSpell, button.unit)
-        button:SetAlpha(inRange == false and OUT_OF_RANGE_ALPHA or 1)
+        if button.unit ~= "player" and button:IsVisible() then
+            local inRange = read(C_Spell.IsSpellInRange, rangeSpell, button.unit)
+            button:SetAlpha(inRange == false and OUT_OF_RANGE_ALPHA or 1)
+        end
     end
 end
 
@@ -246,20 +250,32 @@ local function lacksMark(unit)
 end
 
 -- Out of combat only: the marks are secure buttons, and the buffs are secret
--- in combat. In a battleground, they are out of combat too: no marks there.
+-- in combat. In a battleground, they are out of combat too: no marks there. The
+-- player's shows without its cell.
 local function updateMarks()
     if InCombatLockdown() then return end
     local on = ns.db.partyCures and ns.db.missingMark and knowsMark()
         and read(C_Secrets.ShouldAurasBeSecret) == false
     for _, button in ipairs(buttons) do
-        button.mark:SetShown(on and lacksMark(button.unit))
+        local shown = button.unit == "player" or button:IsVisible()
+        button.mark:SetShown(on and shown and lacksMark(button.unit))
     end
 end
 
 local function update()
-    updateMembers()
     updateRange()
     updateMarks()
+end
+
+-- The group may have changed. For all the members: the game shows the new ones'
+-- cells just after. The containers follow their unit's auras, but not another
+-- member taking its place.
+local function updateGroup()
+    for _, button in ipairs(buttons) do
+        updateMember(button)
+        button.container:UpdateAllAuras()
+    end
+    update()
 end
 
 -- A block of cells. While unlocked, a veil over them takes the mouse, to drag
@@ -428,8 +444,7 @@ local function setUp()
     raid:SetShown(on and ns.db.raidCures) -- out of a raid, its cells are all hidden
     row.veil:SetShown(unlocked)
     raid.veil:SetShown(unlocked)
-    updateAuras()
-    update()
+    updateGroup()
 end
 
 -- PLAYER_REGEN_ENABLED: what waited for the end of combat, the row itself after
@@ -440,8 +455,7 @@ local function onEvent(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
         for _, button in ipairs(buttons) do button.mark:Hide() end
     elseif InCombatLockdown() then
-        updateAuras()
-        update()
+        updateGroup()
     else
         setUp()
     end
@@ -480,6 +494,7 @@ function partyCures.init()
     ns.bars.onUnlockedChanged = setUp
     setUp()
     C_Timer.NewTicker(UPDATE_INTERVAL, update)
+    C_Timer.NewTicker(MEMBERS_INTERVAL, updateShownMembers)
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
