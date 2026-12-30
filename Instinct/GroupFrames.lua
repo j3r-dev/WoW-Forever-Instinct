@@ -20,7 +20,7 @@
 --   enemies' attention. Out of range, the cell is dimmed.
 -- Under the mouse: the game's tooltip, and all the debuffs and buffs beside it.
 -- A left click targets the member, a right click opens the game's menu. For
--- druids, a square at the end of the cell cures (PartyCures.lua).
+-- druids, a square at the end of the cell cures, a second one heals (PartyCures.lua).
 -- A member's pet has a cell too, lower, under its owner's: its health, its name, and
 -- the happiness of the player's own (hunters).
 --
@@ -120,17 +120,21 @@ local function updateHealth(button)
     health:SetMinMaxValues(0, max)
     if connected then health:SetValue(UnitHealth(unit), SMOOTH) else health:SetValue(max) end
 
-    local status = ""
+    local status, alive = "", false
     if not connected then
         status = PLAYER_OFFLINE
     elseif UnitIsGhost(unit) then
         status = L.GHOST
     elseif UnitIsDead(unit) then
         status = DEAD
-    elseif button.own then
-        status = ns.bars.percentText(UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+    else
+        alive = true
+        if button.own then
+            status = ns.bars.percentText(UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+        end
     end
     button.statusText:SetText(status)
+    if button.heal then ns.partyCures.updateHeal(button, alive) end
 end
 
 -- The heals, the shields and what absorbs the heals. They follow the health's
@@ -496,7 +500,7 @@ local function createCell(unit, block, owner)
     button:SetScript("OnLeave", onLeave)
 
     local cell = CreateFrame("Frame", nil, button)
-    cell:SetPoint("TOPLEFT") -- the rest comes from setUp: it leaves its square its room
+    cell:SetPoint("TOPLEFT") -- the rest comes from setUp: it leaves its squares their room
     cell:SetFrameLevel(block:GetFrameLevel() + 1)
     button.cell = cell
     createContent(button, cell)
@@ -512,7 +516,7 @@ local function createCell(unit, block, owner)
             button.groupText = cell:CreateFontString(nil, "OVERLAY") -- by a group's first cell: placeRaid
             ns.bars.setFont(button.groupText, NAME_SIZE)
         end
-        if ns.isDruid then ns.partyCures.addSquare(button) end
+        if ns.isDruid then ns.partyCures.addSquares(button) end
         button.pet = createCell(petUnit(unit), block, button)
     end
 
@@ -558,7 +562,7 @@ end
 -- Their place
 ---------------------------------------------------------------------------
 
--- width: the cell's, without its square.
+-- width: the cell's, without its squares.
 local function sizeCell(button, width)
     button.cell:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", width, 0)
     for _, bar in ipairs({ button.heals, button.shields, button.healAbsorbs }) do bar:SetWidth(width) end
@@ -592,13 +596,13 @@ local function lineHeight(button)
     return button:GetHeight() + (button.pet.hasRoom and INNER_GAP + PET_HEIGHT or 0) + CELL_SPACING
 end
 
-local function placeGroup()
+local function placeGroup(width)
     local y = 0
     for _, button in ipairs(groupCells) do
         button:SetPoint("TOPLEFT", 0, -y)
         y = y + lineHeight(button)
     end
-    group:SetSize(ns.db.memberWidth, y - CELL_SPACING)
+    group:SetSize(width, y - CELL_SPACING)
     ns.bars.moveTo(group, ns.db.groupPosition)
 end
 
@@ -679,15 +683,25 @@ local function setUp()
 
     local db = ns.db
     local height = db.memberHeight
-    local curing = ns.isDruid and ns.partyCures.setUp() -- their squares, sized
+    local curing, healing, square, raidSquare = false, false, 0, 0
+    if ns.isDruid then
+        curing, healing = ns.partyCures.setUp() -- their squares, sized
+        square, raidSquare = ns.partyCures.squareWidth(true), ns.partyCures.squareWidth(false)
+    end
+    -- The cures' square is taken from the options' width, the heals' is added to it.
+    local width, raidWidth = db.memberWidth, db.raidWidth
+    local cellWidth = curing and width - INNER_GAP - square or width
+    local raidCellWidth = curing and raidWidth - INNER_GAP - raidSquare or raidWidth
+    if healing then width, raidWidth = width + INNER_GAP + square, raidWidth + INNER_GAP + raidSquare end
     for _, button in ipairs(cells) do
         if button.pet then
-            local width = button.own and db.memberWidth or db.raidWidth
-            sizeMember(button, width, height, curing and width - button.square:GetWidth() - INNER_GAP or width)
+            local ownCellWidth = button.own and cellWidth or raidCellWidth
+            sizeMember(button, button.own and width or raidWidth, height, ownCellWidth)
+            if button.square then button.square:SetPoint("LEFT", ownCellWidth + INNER_GAP, 0) end
         end
     end
-    placeGroup()
-    placeRaid(db.raidWidth, height)
+    placeGroup(width)
+    placeRaid(raidWidth, height)
 
     group:SetShown(db.groupFrames)
     raid:SetShown(db.groupFrames) -- out of a raid, its cells are all hidden

@@ -9,7 +9,7 @@ An addon for **World of Warcraft: Forever** that helps in combat, with features 
 - **you, the group and the raid** in cells of its own, in place of Blizzard's frames, with the same information;
 - bars that **hide at rest** out of combat;
 - a **spell or an item** of your choice with a click on your health or mana bar (for druids, **Barkskin** and **Innervate** by default);
-- for druids, **Clearcasting** (Omen of Clarity) and **Eclipse** alerts, the **poisons and curses** of the group and the raid cured with a click, and who lacks **Mark of the Wild**;
+- for druids, **Clearcasting** (Omen of Clarity) and **Eclipse** alerts, the **poisons and curses** of the group and the raid cured with a click, **Rejuvenation and Regrowth** cast with another, and who lacks **Mark of the Wild**;
 - for warriors, **Battle Shout**'s icon while it is up.
 
 Current version: **1.1.0**. Available in English and French (used automatically on a French client). The settings are saved per character.
@@ -56,11 +56,12 @@ In cat form:
 On the left of the screen, you, then your group, for a druid:
 
 ```
-+---------------------------+------+
-| (T) Bob                   | (Po) |  +----+
-| [De][Bu]              75% | 12 s |  | MW |    the square: green for a poison, purple for a curse;
-| ======== mana =========   |      |  +----+    left click: cures the poison, right click: removes the curse
-+---------------------------+------+            MW: out of combat, who lacks Mark of the Wild, a click casts it
++---------------------------+------+------+
+| (T) Bob                   | (Po) |      |  +----+    Po: green for a poison, purple for a curse;
+| [De][Bu]              75% | 12 s |  Re  |  | MW |        left click: cures the poison, right click: removes the curse
+| ======== mana =========   |      |      |  +----+    Re: while health is missing;
++---------------------------+------+------+                left click: Rejuvenation, right click: Regrowth
+                                                       MW: out of combat, who lacks Mark of the Wild, a click casts it
   the rest of the cell: left click: targets, right click: the game's menu
 ```
 
@@ -162,7 +163,7 @@ Your group's cells and the raid's move each on their own (see [Settings](#settin
 
 ### Poisons and curses (druids)
 
-At the end of each cell, a dark and discreet **square**. When the member gets a poison or a curse that you can cure, it takes its color, **green for a poison, purple for a curse**, and shows its icon, both blinking, with its time left. Then, on this square:
+At the end of each cell, a dark and discreet **square**, with the icon of your spell against the poisons, grey and faint. When the member gets a poison or a curse that you can cure, it takes its color, **green for a poison, purple for a curse**, and shows its icon, both blinking, with its time left. Then, on this square:
 
 - a **left click** casts Abolish Poison or Cure Poison on this member: the one chosen in the settings (Abolish Poison by default), or the other one until you learn it;
 - a **right click** casts Remove Curse.
@@ -170,6 +171,17 @@ At the end of each cell, a dark and discreet **square**. When the member gets a 
 Nothing is cured on its own: the game wants a click for each spell. The color tells which one, as the addon can't know what the debuff is (see [Secret values](#secret-values)); for the same reason, it can't play a sound. With several debuffs on a member, the square shows one of them, then the next one. It is dimmed out of the spells' range (30 yards), and takes the clicks even with nothing to cure: a click then casts the spell for nothing.
 
 The squares show once you know one of these spells: Cure Poison (level 14, from a quest), Remove Curse (level 24) or Abolish Poison (level 26). The settings can turn them off: the cells take their room.
+
+### Rejuvenation and Regrowth (druids)
+
+A second **square**, after the first one, heals. While the member's health isn't full, Rejuvenation's icon shows in it in full color; at full health, dead or offline, it is grey and faint. On this square:
+
+- a **left click** casts **Rejuvenation** on this member;
+- a **right click** casts **Regrowth**.
+
+Both at the highest rank you know. The icon is dimmed with the cell, out of range (40 yards, the range of both spells). As the game hides the health from addons (see [Secret values](#secret-values)), the square takes the clicks at full health too: a click then casts the spell for nothing.
+
+This square adds to the width of the cells, which keep theirs: your group's block and the raid's are wider. It shows once you know one of the two spells, and the settings can turn it off.
 
 ### Who lacks Mark of the Wild (druids)
 
@@ -228,12 +240,13 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Show the target's target | on | right of the target's bar, above or under it; a click targets it |
 | Hide Blizzard's target frame | on | see [Blizzard's target frame](#blizzards-target-frame) |
 | Instinct's character, group and raid frames | on | off, Blizzard's come back; see [The group and the raid](#the-group-and-the-raid) |
-| Width of your group's cells | 200 | yours too; 120 to 300, the druids' square included |
+| Width of your group's cells | 200 | yours too; 120 to 300, the druids' square that cures included; the one that heals adds to it |
 | Height of the cells | 42 | 40 to 52; the raid's too |
-| Width of the raid's other cells | 90 | 60 to 160, the druids' square included |
+| Width of the raid's other cells | 90 | 60 to 160, the druids' squares likewise |
 | One line per group of the raid | off | instead of one column per group |
 | Cure the poisons and curses | on | druids; the cells' square, see [Poisons and curses](#poisons-and-curses-druids) |
 | Spell against the poisons | Abolish Poison | druids; or Cure Poison, on a left click on the square |
+| Heal with a click | on | druids; the cells' second square, see [Rejuvenation and Regrowth](#rejuvenation-and-regrowth-druids) |
 | Show who lacks Mark of the Wild | on | druids; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
 | Clearcasting alert | on | druids |
@@ -278,6 +291,7 @@ WoW Forever runs on the Midnight client. The game hides some values from addons 
 - **Barkskin's and Innervate's buffs on you** are secret in combat too: Blizzard's aura container reads them itself, by their spell ID, shows their icon and plays its blinking, which the addon only built, and writes their time left.
 - **The group's and the raid's health and power**, the heals on their way, the shields and what absorbs the heals are always secret: they go as they are to their bars. Each of these three starts where another bar's fill ends, and what goes beyond the full health is cut off, without the addon computing anything. Whether a member is in range is secret too: the game itself turns it into the cell's opacity (`C_CurveUtil.EvaluateColorValueFromBoolean`), as it does for the outline of your target. The auras in the cells come from Blizzard's aura container, like the target's.
 - **The poisons and curses** are secret in combat too: Blizzard's aura container finds them itself, by their dispel type, then shows the debuff's icon, its time left and its type's color. The addon never knows that there is one, so it can neither choose the spell for the click, nor play a sound, nor show the square only when it is needed. A member's name may be secret: it goes as it is to its text. So may a role: the last one known stays.
+- **Who needs a heal** is as secret as the health: the game itself turns it into the opacity of Rejuvenation's icon, through a curve, as it does to hide a full bar. The addon doesn't know the result, so the square can't turn its clicks off at full health.
 - **Who lacks Mark of the Wild**: Blizzard's aura container shows the buffs that are there, not those that aren't. So the addon reads the members' buffs itself, by the spells' names, the same for all their ranks, while the game lets it (`C_Secrets.ShouldAurasBeSecret`): out of combat, as the game says that their buffs changed (`UNIT_AURA`), and every 3 s for who comes closer or back to life.
 - **The target's debuffs and buffs** are secret in combat: the addon can't read them. Blizzard's aura container, made for addons (`CustomAuraContainerTemplate`), reads them itself. The addon only builds each icon's parts (its border, the icon, the countdown's shade, the stacks, the time left) when the game creates it, and the game fills them. The time left's color comes from a curve that the game reads with the seconds left. Afterwards, the game forbids the addon to touch them while auras are secret, so the icons follow the height of the target's bar through the container's scale. The container places them itself, on a new line once the maximum size of a line is reached.
 - **Clearcasting**: in combat, the game hides auras from addons. But spell costs stay visible, and Clearcasting makes the next spell free: the buff is up while Healing Touch costs nothing (Rejuvenation or Moonfire if Healing Touch isn't known). Costs change without an event of their own, so they are checked every 0.1 s. The time left starts from 15 s at the proc.
@@ -336,7 +350,7 @@ WoW-Forever-Instinct/
 │   ├── BarClicks.lua         ← a spell or an item with a click on the health and mana bars
 │   ├── DruidSpells.lua       ← Barkskin's and Innervate's icons while they are up, Innervate's border (druids)
 │   ├── GroupFrames.lua       ← the player's, the group's and the raid's cells, in place of Blizzard's frames
-│   ├── PartyCures.lua        ← the cells' square: poisons and curses cured with a click, and who lacks Mark of the Wild (druids)
+│   ├── PartyCures.lua        ← the cells' squares: poisons and curses cured and heals cast with a click, and who lacks Mark of the Wild (druids)
 │   ├── BattleShout.lua       ← Battle Shout's icon while it is up (warriors)
 │   └── Options.lua           ← settings panel
 └── tests/                    ← tests outside the game (simulated WoW API)
@@ -395,6 +409,8 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] The raid's other groups moved on their own, also out of a raid; still there after a `/reload`.
 - [ ] "Spell against the poisons" in the settings: its two choices are named, and a left click casts the chosen one.
 - [ ] A poison on a member: the square blinks green, with its icon and its time left, in and out of combat; a left click cures it. A curse: purple, a right click removes it. On yourself too.
+- [ ] Rejuvenation's icon in the second square: while a member lacks health, gone at full health, in and out of combat, on yourself too. A left click casts Rejuvenation, a right click Regrowth, at your highest rank, without an "action blocked" message.
+- [ ] The cells with both squares: nothing overlaps, in a group and in a raid. With nothing to do, their grey icons tell one from the other, and don't look like something to cure or heal.
 - [ ] Mark of the Wild's icon right of each member without it, out of combat: a left click casts it, at your highest rank, and the icon goes. Also with Gift of the Wild, on a low-level member, and on yourself without a group. The icons go as a fight starts and come back at its end, without an "action blocked" message.
 - [ ] From cat or bear form, a click casts the spell (the game leaves the form itself) or is refused.
 - [ ] The square of a member out of the spells' range is dimmed, also when far away or in another zone.

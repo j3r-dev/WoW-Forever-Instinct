@@ -133,6 +133,8 @@ function options.init()
         table.insert(groupOptions, Settings.CreateDropdown(category,
             register("poisonSpell", L.OPTION_POISON_SPELL, Settings.VarType.Number, applyGroup),
             poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP))
+        table.insert(groupOptions, addCheckbox("partyHeals", L.OPTION_PARTY_HEALS, applyGroup,
+            L.OPTION_PARTY_HEALS_TOOLTIP))
         table.insert(groupOptions, addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyGroup,
             L.OPTION_MISSING_MARK_TOOLTIP))
     end

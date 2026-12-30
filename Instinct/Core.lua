@@ -17,9 +17,9 @@
 --                     up, and a border while Innervate is ready and mana is low
 --   GroupFrames.lua   the player, the group and the raid, a cell per member, in
 --                     place of Blizzard's frames
---   PartyCures.lua    a square at the end of these cells, to cure the poisons and
---                     the curses with a click, and who lacks Mark of the Wild
---                     (druids)
+--   PartyCures.lua    squares at the end of these cells, to cure the poisons and
+--                     the curses and to heal with a click, and who lacks Mark of
+--                     the Wild (druids)
 --   BattleShout.lua   Battle Shout's icon left of the bars while it is up
 --                     (warriors)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
@@ -59,13 +59,14 @@ ns.DEFAULTS = {
     healthClick = "none", -- druids: Barkskin (at login, below)
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
     groupFrames = true, -- the player's, the group's and the raid's cells, in place of Blizzard's frames
-    memberWidth = 200, -- a cell of the player's own group, with its square (druids)
+    memberWidth = 200, -- a cell of the player's own group, with the square that cures (druids)
     memberHeight = 42, -- all the cells': room between the name and the auras
     raidWidth = 90, -- a cell of the raid's other groups, with its square too
     raidLines = false, -- these groups one per line, instead of one per column
     -- Druids
     partyCures = true, -- the cells' square, to cure poisons and curses
     poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
+    partyHeals = true, -- a second square, to heal
     missingMark = true, -- Mark of the Wild's icon for each member without it
     sound = true, -- of the procs
     clearcasting = true, -- its alert

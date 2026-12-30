@@ -851,6 +851,7 @@ end
 -- bars.createFlatBar(parent): a bar like these ones, its texts to be put on its
 -- `texts` frame. bars.percentText(percent): how they write a percentage.
 -- bars.powerTypeColor(UnitPowerType(unit)): the color of a unit's power.
+-- bars.HIDE_WHEN_FULL: a curve, the opacity of what hides at 100%.
 -- bars.allShown(): whether every bar shows, whatever its value: not hidden at
 -- rest. Always true in combat.
 -- bars.isUnlocked(): whether the bars can be dragged.
@@ -870,6 +871,7 @@ bars.addOutline = addOutline
 bars.createFlatBar = createFlatBar
 bars.percentText = percentText
 bars.powerTypeColor = powerTypeColor
+bars.HIDE_WHEN_FULL = HIDE_WHEN_FULL
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
 bars.allShown = allShown
 bars.makeMovable = makeMovable

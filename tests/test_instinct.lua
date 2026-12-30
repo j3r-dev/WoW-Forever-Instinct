@@ -881,7 +881,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
-    .. "Group and raid, groupFrames, memberWidth, memberHeight, raidWidth, raidLines, partyCures, poisonSpell, missingMark, "
+    .. "Group and raid, groupFrames, memberWidth, memberHeight, raidWidth, raidLines, partyCures, poisonSpell, partyHeals, missingMark, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -918,7 +918,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
     "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
-                            groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, missingMark = true }) do
+                            groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, partyHeals = true, missingMark = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -1891,7 +1891,7 @@ do
         return ("%d: %s on %s"):format(#BC.casts, tostring(cast[1]), tostring(cast[2]))
     end
     -- The list.
-    local all = "none spell:774 spell:1126 spell:2782 spell:2893 spell:2912 spell:5176 spell:5186 spell:8921 spell:8946 "
+    local all = "none spell:774 spell:1126 spell:2782 spell:2893 spell:2912 spell:5176 spell:5186 spell:8921 spell:8936 spell:8946 "
         .. "spell:22812 spell:29166 item:11832 item:118 item:6948"
     local values, labels = choices("healthClick")
     eq(values, all, "bar click choices: nothing, the spells known at their highest rank but the passive ones, "
@@ -2801,12 +2801,13 @@ for _, key in ipairs({ "memberWidth", "memberHeight", "raidWidth", "raidLines" }
     eq(initializer.modifier(), false, "group: " .. key .. " greyed out when it is off")
     GC.env.InstinctDB.groupFrames = true
 end
-for _, key in ipairs({ "partyCures", "poisonSpell", "missingMark" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
+for _, key in ipairs({ "partyCures", "poisonSpell", "partyHeals", "missingMark" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
 GC.printed = {}
 GC.slash("/inst diag")
 contains(GC.printed, "Group frames: shown", "group: diag, shown")
 contains(GC.printed, "Raid: not in one", "group: diag, no raid")
 lacks(GC.printed, "Party cures", "group: diag, no cures for a warrior")
+eq(GC.env.InstinctCure_player or GC.env.InstinctHeal_player, nil, "group: no squares for a warrior")
 GC.slash("/inst diag")
 clean(GC, "group")
 eq(F.settings.groupFrames.name, "Cadres de personnage, de groupe et de raid d'Instinct", "group: its option in French")
@@ -2946,13 +2947,20 @@ testGroupCells()
 -- 17. The poisons and curses (druids) ------------------------------------------------------------------
 -- A square at the end of each cell: a click cures.
 local function cure(world, name) return world.env["InstinctCure_" .. name] or NO_BUTTON end
-local function castsOf(world, name)
+local function castsOf(world, name, square)
     world.casts = {}
-    cure(world, name):click()
-    cure(world, name):click("RightButton")
+    square = square or cure(world, name)
+    square:click()
+    square:click("RightButton")
     local list = {}
     for _, cast in ipairs(world.casts) do list[#list + 1] = tostring(cast[1]) .. " " .. tostring(cast[2]) end
     return table.concat(list, ", ")
+end
+-- The icon of a square with nothing to do.
+local function idleIcon(square)
+    local idle = square.idleIcon
+    return ("%s %g%s%s"):format(tostring(idle.texture), idle.alpha, idle.desaturated and " grey" or "",
+        idle.points[1][1] == "ALL" and idle.points[1][2] == square.iconPlace and " in its place" or "")
 end
 local function testCures()
 local PC = M.newWorld()
@@ -2963,7 +2971,7 @@ for _, name in ipairs(MEMBERS) do
     eq(tostring(square.template) .. " " .. tostring(square.attributes.unit), "SecureActionButtonTemplate " .. name,
         msg .. ": a secure button on this member")
     check(square.parent == button and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
-    eq(size(square) .. " " .. anchor(square, "RIGHT", { [button] = "button" }), "42x42 RIGHT button RIGHT 0 0", msg .. ": a square at its end")
+    eq(size(square) .. " " .. anchor(square, "LEFT", { [button] = "button" }), "42x42 LEFT button LEFT 158 0", msg .. ": a square at its end")
     eq(button.cell:anchor("BOTTOMRIGHT")[4] .. " " .. button.heals.width .. " " .. button.aurasClip.width, "156 156 112",
         msg .. ": the cell leaves it its room")
     eq(table.concat(square.clicks or {}, " "), "LeftButtonDown LeftButtonUp RightButtonDown RightButtonUp",
@@ -2975,6 +2983,8 @@ for _, name in ipairs(MEMBERS) do
     check(not PC.isProtected(place), msg .. ": what it shows changes in combat")
     eq(table.concat(place.regions[5].color, " "), "0.1 0.1 0.1 0.6", msg .. ": dark and discreet at rest")
     eq(shownEdges({ unpack(place.regions, 1, 4) }), 4, msg .. ": in a thin black border")
+    eq(idleIcon(square), "abolish.blp 0.35 grey in its place", msg .. ": its spell's icon, grey and faint")
+    check(square.idleIcon.parent == place and square.iconPlace.level > place.level, msg .. ": under what it shows")
     -- The debuff, shown by Blizzard's aura container.
     eq(tostring(squareAuras.unit) .. " " .. tostring(squareAuras.template), name .. " CustomAuraContainerTemplate",
         msg .. ": Blizzard's aura container reads this member's auras")
@@ -3042,12 +3052,13 @@ end
 eq(table.concat(choices, ", "), "2893 Abolish Poison, 8946 Cure Poison", "cures: the choice of the poisons' spell")
 PC.settings.poisonSpell:SetValue(8946)
 eq(castsOf(PC, "party1"), "8946 party1, 2782 party1", "cures: Cure Poison chosen, still Remove Curse")
+eq(cure(PC, "party1").idleIcon.texture, "cure.blp", "cures: the icon of the one chosen")
 PC.enterCombat()
 PC.settings.poisonSpell:SetValue(2893)
 eq(castsOf(PC, "party1"), "8946 party1, 2782 party1", "cures: another choice in combat, not yet")
 PC.leaveCombat()
 eq(castsOf(PC, "party1"), "2893 party1, 2782 party1", "cures: Abolish Poison chosen, at the end of combat")
-for _, key in ipairs({ "partyCures", "poisonSpell", "missingMark" }) do
+for _, key in ipairs({ "partyCures", "poisonSpell", "partyHeals", "missingMark" }) do
     check(PC.settings[key].initializer.parent == PC.settings.groupFrames.initializer, "cures: " .. key .. " under the group's checkbox")
 end
 PC.printed = {}
@@ -3082,6 +3093,7 @@ local function curedTypes(world)
 end
 PL.spells[8946].known = true
 PL.fire("SPELLS_CHANGED")
+eq(cure(PL, "party1").idleIcon.texture, "cure.blp", "cures: the icon of the first one known")
 eq(castsOf(PL, "party1") .. ", " .. curedTypes(PL), "8946 party1, Poison", "cures: Cure Poison first, poisons only, nothing on a right click")
 PL.enterCombat()
 PL.spells[2893].known, PL.spells[2782].known = true, true
@@ -3116,6 +3128,141 @@ clean(PS, "cures, secret")
 eq(G.env.InstinctCure_player, nil, "warrior: no cures")
 end
 testCures()
+
+-- 17b. The heals (druids) ------------------------------------------------------------------------------
+-- A second square at the end of each cell: a click heals.
+local function testHeals()
+local function heal(world, name) return world.env["InstinctHeal_" .. name] or NO_BUTTON end
+local function casts(world, name) return castsOf(world, name, heal(world, name)) end
+local function cellWidths(world, name)
+    local button = memberCell(world, name)
+    return ("%g of %g"):format(button.cell:anchor("BOTTOMRIGHT")[4], button.width)
+end
+local HW = M.newWorld()
+HW.login()
+HW.setParty({ name = "Bob", health = 100, healthMax = 100 }, { name = "Lea", health = 50, healthMax = 100 })
+for _, name in ipairs(MEMBERS) do
+    local square, button, msg = heal(HW, name), memberCell(HW, name), "heals, " .. name
+    eq(tostring(square.template) .. " " .. tostring(square.attributes.unit), "SecureActionButtonTemplate " .. name,
+        msg .. ": a secure button on this member")
+    check(square.parent == button and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
+    eq(size(square) .. " " .. anchor(square, "RIGHT", { [button] = "button" }), "42x42 RIGHT button RIGHT 0 0", msg .. ": a square at its end")
+    eq(cellWidths(HW, name), "156 of 244", msg .. ": added to the cell and the cures' square, as wide as before")
+    eq(table.concat(square.clicks or {}, " "), "LeftButtonDown LeftButtonUp RightButtonDown RightButtonUp",
+        msg .. ": left and right clicks, press and release")
+    local iconPlace = square.iconPlace
+    check(square.place.parent == button.cell and square.place.points[1][2] == square, msg .. ": what it shows over it, dimmed with the cell")
+    check(not HW.isProtected(iconPlace) and square.place.level < button.level, msg .. ": it changes in combat, under the buttons")
+    eq(table.concat(square.place.regions[5].color, " "), "0.1 0.1 0.1 0.6", msg .. ": dark and discreet at full health")
+    eq(idleIcon(square), "rejuvenation.blp 0.35 grey in its place", msg .. ": Rejuvenation's icon, grey and faint, to tell it from the cures'")
+    check(square.idleIcon.parent == square.place and iconPlace.level > square.place.level, msg .. ": under the bright one")
+    eq(size(iconPlace) .. " " .. (texture(iconPlace, "ARTWORK") or {}).texture, "42x42 rejuvenation.blp", msg .. ": Rejuvenation's icon")
+end
+eq(HW.env.InstinctGroup.width, 244, "heals: the block as wide as its cells")
+eq(casts(HW, "party1"), "Rejuvenation party1, Regrowth party1", "heals: left click Rejuvenation, right click Regrowth, by name")
+eq(casts(HW, "player"), "Rejuvenation player, Regrowth player", "heals: on oneself too")
+eq(castsOf(HW, "party1"), "2893 party1, 2782 party1", "heals: the cures' square as before")
+-- Its icon: only without full health, in combat too.
+local function icons(world, units)
+    local list = {}
+    for i, name in ipairs(units or { "player", "party1", "party2" }) do
+        list[i] = ("%g"):format(heal(world, name).iconPlace:seenAlpha())
+    end
+    return table.concat(list, " ")
+end
+local function health(world, i, values)
+    for key, value in pairs(values) do world.party[i][key] = value end
+    world.fire("UNIT_HEALTH", "party" .. i)
+end
+HW.setHealth(HW.player.healthMax)
+eq(icons(HW), "0 0 1", "heals: the icon for who lacks health only")
+HW.enterCombat()
+health(HW, 1, { health = 99 })
+health(HW, 2, { health = 100 })
+eq(icons(HW), "0 1 0", "heals: in combat too, from the first point missing")
+HW.setHealth(1)
+eq(icons(HW), "1 1 0", "heals: for oneself too")
+eq(casts(HW, "party1"), "Rejuvenation party1, Regrowth party1", "heals: the clicks in combat")
+health(HW, 1, { health = 0, dead = true })
+eq(icons(HW), "1 0 0", "heals: not for a dead member")
+health(HW, 1, { health = 50, dead = false })
+HW.party[1].offline = true
+HW.fire("UNIT_CONNECTION", "party1")
+eq(icons(HW), "1 0 0", "heals: nor for one offline")
+HW.party[1].offline = nil
+HW.fire("UNIT_CONNECTION", "party1")
+HW.party[1].notInRange = true
+HW.fire("UNIT_IN_RANGE_UPDATE", "party1")
+eq(icons(HW), "1 0.4 0", "heals: out of range, dimmed with the cell")
+HW.party[1].notInRange = nil
+HW.setParty({ name = "Tom", health = 1, healthMax = 2 })
+eq(icons(HW, { "party1" }), "1", "heals: a new member's health, in combat")
+HW.settings.partyHeals:SetValue(false)
+check(heal(HW, "party1"):IsVisible(), "heals: turned off in combat, not yet")
+HW.leaveCombat()
+-- The option.
+eq(tostring(heal(HW, "party1"):IsVisible()) .. " " .. tostring(heal(HW, "party1").place:IsVisible()) .. " " .. cellWidths(HW, "party1"),
+    "false false 156 of 200", "heals: off, without their room")
+local percents, percentOf = 0, HW.env.UnitHealthPercent
+HW.env.UnitHealthPercent = function(...) percents = percents + 1; return percentOf(...) end
+health(HW, 1, { health = 2 })
+eq(percents, 1, "heals: off, the health only read for its percentage")
+HW.env.UnitHealthPercent = percentOf
+HW.printed = {}
+HW.slash("/inst diag")
+contains(HW.printed, "Party heals, left click: Rejuvenation", "heals: diag, the left click")
+contains(HW.printed, "Party heals, right click: Regrowth", "heals: diag, the right click")
+contains(HW.printed, "Party heals: OFF in the options", "heals: diag, off")
+HW.settings.partyHeals:SetValue(true)
+HW.slash("/inst diag")
+HW.slash("/inst diag")
+contains(HW.printed, "Party heals: on", "heals: diag, on")
+HW.slash("/inst diag")
+eq(tostring(heal(HW, "party1"):IsVisible()) .. " " .. icons(HW, { "party1" }) .. " " .. cellWidths(HW, "party1"), "true 0 156 of 244",
+    "heals: on again at once, the health up to date")
+HW.settings.partyCures:SetValue(false)
+eq(tostring(cure(HW, "party1"):IsVisible()) .. " " .. tostring(heal(HW, "party1"):IsVisible()) .. " " .. cellWidths(HW, "party1"),
+    "false true 200 of 244", "heals: without the cures' squares")
+eq(HW.settings.partyHeals.name .. ", " .. F.settings.partyHeals.name, "Heal with a click, Soigner la vie d'un clic", "heals: its option")
+eq(HW.env.InstinctHeal_pet, nil, "heals: none for the pets")
+clean(HW, "heals")
+-- In a raid.
+local HR = M.newWorld()
+HR.login()
+HR.player.group = 1
+HR.setRaid(HR.player, { name = "Ann", group = 2, health = 1, healthMax = 2 })
+local ann = heal(HR, "raid2")
+eq(size(ann) .. " " .. size(ann.iconPlace) .. " " .. cellWidths(HR, "raid2"), "28x42 28x28 60 of 120", "heals: narrower in the raid's other groups")
+eq(casts(HR, "raid2") .. ", " .. icons(HR, { "raid2" }), "Rejuvenation raid2, Regrowth raid2, 1", "heals: in a raid too")
+clean(HR, "heals, raid")
+-- The spells known.
+local HL = M.newWorld()
+HL.spells[774].known, HL.spells[8936].known = false, false
+HL.login()
+HL.setParty({ name = "Bob" })
+eq(tostring(heal(HL, "party1"):IsVisible()) .. " " .. cellWidths(HL, "party1"), "false 156 of 200", "heals: no square before the first spell")
+HL.printed = {}
+HL.slash("/inst diag")
+contains(HL.printed, "Party heals, left click: Rejuvenation, NOT KNOWN", "heals: diag, not known")
+HL.slash("/inst diag")
+HL.spells[774].known = true
+HL.fire("SPELLS_CHANGED")
+eq(tostring(heal(HL, "party1"):IsVisible()) .. " " .. casts(HL, "party1"), "true Rejuvenation party1", "heals: Rejuvenation first, nothing on a right click")
+HL.enterCombat()
+HL.spells[8936].known = true
+HL.fire("SPELLS_CHANGED")
+eq(casts(HL, "party1"), "Rejuvenation party1", "heals: a spell learned in combat, not yet")
+HL.leaveCombat()
+eq(casts(HL, "party1"), "Rejuvenation party1, Regrowth party1", "heals: at its end")
+clean(HL, "heals learned")
+-- The health is secret: the game itself makes it an opacity.
+local HS = M.newWorld({ secret = true })
+HS.login()
+HS.setParty({ name = "Bob", health = 1, healthMax = 2 })
+eq(icons(HS, { "party1" }), "1", "heals: a secret health, given as it is")
+clean(HS, "heals, secret")
+end
+testHeals()
 
 -- 18. Who lacks Mark of the Wild (druids) -------------------------------------------------------------
 -- Out of combat, its icon beside the cell of each member without it.
@@ -3300,12 +3447,12 @@ eq(ownCells(RC), "Me Bob Zoe", "raid: one's own group in its block, oneself firs
 eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 1,0; 5 Cid 0,1; 7 Eve 1,1",
     "raid: the other groups, one column each under its number, neither one's own nor the empty ones")
 eq(RC.env.InstinctGroup_raid8, nil, "raid: as many cells as members")
-eq(size(block), "186x250", "raid: as wide as its two columns, as high as the numbers and five members")
+eq(size(block), "246x250", "raid: as wide as its two columns, as high as the numbers and five members")
 eq(place(RC), "TOPLEFT group TOPRIGHT 50 16", "raid: beside the group, level with it, clear of Mark of the Wild's icons")
 check(block.clamped and block.parent == RC.UIParent, "raid: kept on the screen")
 local annButton = button(RC, 1)
 eq(tostring(annButton.template) .. " " .. tostring(annButton.attributes.unit) .. " " .. size(annButton),
-    "SecureUnitButtonTemplate raid1 90x42", "raid: secure buttons on the raid's members, narrower")
+    "SecureUnitButtonTemplate raid1 120x42", "raid: secure buttons on the raid's members, narrower")
 eq(anchor(annButton.groupText, "BOTTOM", { [annButton.cell] = "cell" }) .. " " .. #annButton.groupText.points, "BOTTOM cell TOP 0 4 1",
     "raid: the number above its column")
 eq(annButton.statusText.text .. "|" .. annButton.health.value, "|1", "raid: the health, without its percentage")
@@ -3344,7 +3491,7 @@ RC.slash("/inst diag")
 cid.group = 3
 RC.fire("GROUP_ROSTER_UPDATE")
 eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 2,0; 3: 5 Cid 1,0; 7 Eve 2,1", "raid: a member moved to another group")
-eq(size(block), "282x250", "raid: a third column")
+eq(size(block), "372x250", "raid: a third column")
 RC.enterCombat()
 local refreshesBefore = button(RC, 3).auras.refreshes
 RC.setRaid(ann, bob, eve, me, cid, zoe)
@@ -3361,9 +3508,9 @@ eq(ownCells(RC) .. " / " .. cells(RC), "Me Ann / 2: 2 Bob 0,0; 4: 3 Eve 2,0; 3: 
     "raid: oneself moved to another group, still first")
 -- Their size, and the option of the block.
 RC.settings.raidWidth:SetValue(60)
-RC.settings.memberHeight:SetValue(40)
-eq(size(block) .. " " .. size(button(RC, 2)) .. " " .. button(RC, 6):anchor("TOPLEFT")[5], "192x240 60x40 -62", "raid: resized")
-eq(memberCell(RC, "player").width, 200, "raid: not one's own group's cells")
+RC.settings.memberHeight:SetValue(48)
+eq(size(block) .. " " .. size(button(RC, 2)) .. " " .. button(RC, 6):anchor("TOPLEFT")[5], "294x280 94x48 -70", "raid: resized")
+eq(memberCell(RC, "player").width, 250, "raid: not one's own group's cells")
 RC.settings.raidWidth:SetValue(90)
 RC.settings.memberHeight:SetValue(42)
 RC.settings.groupFrames:SetValue(false)
@@ -3420,7 +3567,7 @@ FR.login()
 for i = 1, 40 do members[i] = i == 12 and FR.player or { name = "P" .. i } members[i].group = math.ceil(i / 5) end
 FR.setRaid(unpack(members))
 eq(select(2, cells(FR):gsub(";", "")) + 1, 35, "raid: 35 members in the other groups of a full raid")
-eq(size(FR.env.InstinctRaid), "666x250", "raid: seven columns")
+eq(size(FR.env.InstinctRaid), "876x250", "raid: seven columns")
 clean(FR, "raid, full")
 -- The groups hidden by the game: no cells, no error.
 local SR = M.newWorld({ secret = true })
@@ -3437,14 +3584,14 @@ local veil = MR.env.InstinctRaid.veil
 check(not veil:IsVisible(), "raid's place: no veil while locked")
 MR.slash("/inst unlock")
 check(veil:IsVisible() and veil.mouse, "raid's place: shown out of a raid while unlocked, under the mouse")
-eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 90x250",
+eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 120x250",
     "raid's place: named, dragged with the left button, one group wide")
 MR.drag(MR.env.InstinctGroup.veil, "TOP", 5, -200)
 eq(place(MR), "TOPLEFT group TOPRIGHT 50 16", "raid's place: follows the group until it is moved")
 MR.drag(veil, "TOPLEFT", 40, -50)
 MR.slash("/inst lock")
 eq(place(MR), "TOPLEFT UIParent BOTTOMLEFT 40 718", "raid's place: moved on its own")
-eq(MR.env.InstinctDB.groupPosition.x, 587.5, "raid's place: the group stays")
+eq(MR.env.InstinctDB.groupPosition.x, 565.5, "raid's place: the group stays")
 MR.player.group = 1
 MR.setRaid(MR.player, { name = "Ann", group = 2 })
 check(button(MR, 2):IsVisible() and not veil:IsVisible(), "raid's place: locked, the cells clickable")
@@ -3717,18 +3864,18 @@ local function raidPlaces(world)
     end
     return table.concat(list, " ") .. " / " .. size(world.env.InstinctRaid)
 end
-eq(raidPlaces(PD), "0,16 0,82 96,16 96,64 / 186x250", "raid's pets: a column, with their room")
+eq(raidPlaces(PD), "0,16 0,82 126,16 126,64 / 246x250", "raid's pets: a column, with their room")
 local hers = memberCell(PD, "raidpet2")
 eq(size(hers) .. " " .. hers.nameText.text .. " " .. hers.nameText:anchor("TOPRIGHT")[4] .. " " .. tostring(hers.statusText:IsVisible()), "60x16 Rex -3 false",
     "raid's pets: their name only on their health")
 check(hers:IsVisible() and not memberCell(PD, "raidpet3"):IsVisible(), "raid's pets: for who has one")
 PD.settings.raidLines:SetValue(true)
-eq(raidPlaces(PD), "16,0 112,0 16,66 112,66 / 490x108", "raid's pets: a line as high as its highest cell")
+eq(raidPlaces(PD), "16,0 142,0 16,66 142,66 / 640x108", "raid's pets: a line as high as its highest cell")
 PD.settings.raidLines:SetValue(false)
 local hunters = { PD.player }
 for i = 1, 5 do hunters[i + 1] = { name = "H" .. i, class = "HUNTER", group = 2 } end
 PD.setRaid(unpack(hunters))
-eq(raidPlaces(PD), "0,16 0,82 0,148 0,214 0,280 / 90x340", "raid's pets: five hunters")
+eq(raidPlaces(PD), "0,16 0,82 0,148 0,214 0,280 / 120x340", "raid's pets: five hunters")
 PD.player.group = 2
 PD.setRaid(PD.player, { name = "Ann", class = "HUNTER", group = 2, pet = rex2 })
 eq(shownPets(PD) .. " " .. tostring(memberCell(PD, "raidpet2"):IsVisible()), "partypet1 false", "raid's pets: one's own group's, in its block only")

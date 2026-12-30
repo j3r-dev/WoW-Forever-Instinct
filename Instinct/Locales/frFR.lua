@@ -67,6 +67,8 @@ for key, text in pairs({
     OPTION_PARTY_CURES_TOOLTIP = "Un carré au bout de chaque case. Un poison (vert) ou une malédiction (violet) y clignote : un clic gauche dessus guérit le poison, un clic droit retire la malédiction.",
     OPTION_POISON_SPELL = "Sort contre les poisons",
     OPTION_POISON_SPELL_TOOLTIP = "Celui que lance un clic gauche sur le carré. Tant que vous ne le connaissez pas, l'autre est lancé.",
+    OPTION_PARTY_HEALS = "Soigner la vie d'un clic",
+    OPTION_PARTY_HEALS_TOOLTIP = "Un autre carré au bout de chaque case. L'icône de Récupération s'y affiche tant qu'il manque de la vie au membre : un clic gauche dessus lance Récupération, un clic droit Rétablissement.",
     OPTION_MISSING_MARK = "Montrer qui n'a pas la Marque du fauve",
     OPTION_MISSING_MARK_TOOLTIP = "Hors combat, l'icône du sort s'affiche à droite de la case de chaque membre qui ne l'a pas (dans le coin de la case pour les autres groupes du raid), vous compris : un clic gauche le lance. En combat, le jeu cache les buffs du groupe aux addons.",
     GHOST = "Fantôme",
