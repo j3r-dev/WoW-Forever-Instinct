@@ -9,8 +9,13 @@
 --   a right click casts Remove Curse.
 -- A member out of the spells' range is dimmed. The row is on once one of these
 -- spells is known, unless the options turn it off.
+-- In a raid, the row is the player's own group. The other groups have the same
+-- cells in a second block, one line or one column per group: right of the row,
+-- until it is moved on its own.
+-- A tank's and a healer's cell shows their role's icon in its corner.
 -- Out of combat, the icon of Mark of the Wild shows under the cell of each
--- member without it, and alone for the player: a left click casts it.
+-- member without it (in the cell's other corner for the raid's other groups), and
+-- alone for the player: a left click casts it.
 --
 -- Auras are secret in combat: Blizzard's aura container (as for the target's
 -- auras) finds the debuff itself, by its dispel type, and shows it. The addon
@@ -22,11 +27,16 @@
 -- A button that casts a spell is a secure button: the addon creates, sizes and
 -- sets them up out of combat only. In combat, the game itself shows and hides
 -- them as the group changes: the row with a "[group]" state driver, each
--- member's cell with its unit watch. The marks hide just before combat.
+-- member's cell with its unit watch. The marks hide just before combat. The
+-- raid's members get their places out of combat only: a cell keeps its name and
+-- its clicks right in combat, but who joins or changes group waits for its end.
 local _, ns = ...
 local read = ns.read
 
-local UNITS = { "player", "party1", "party2", "party3", "party4" } -- from left to right
+-- From left to right: the player always first. In a raid too, "party1" to
+-- "party4" are the player's own group.
+local UNITS = { "player", "party1", "party2", "party3", "party4" }
+local MAX_RAID_MEMBERS, MAX_RAID_GROUPS = 40, 8
 -- click: the mouse button's number, in the secure buttons' attributes.
 local CURES = {
     { dispelType = "Poison", click = 1, clickName = "left", spells = {
@@ -46,6 +56,15 @@ local CELL_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to cur
 local NAME_SIZE = 11
 local NAME_GAP = 3 -- under the cell
 local MARK_GAP = 18 -- under the cell too, clear of the name
+local ROLE_SIZE = 12
+-- The game's icons of the roles (PartyMemberFrame.lua). None for the others.
+local ROLE_ATLASES = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer" }
+-- The raid's other groups.
+local RAID_GAP = 8 -- between the row and them
+local RAID_NAME_GAP = 2 -- under the name, in the cell
+local RAID_NAME_HEIGHT = 14 -- the bottom of the cell, clear of the icons above
+local GROUP_WIDTH, GROUP_HEIGHT = 16, 16 -- of the groups' numbers, left of their line or above their column
+local GROUP_GAP = 4 -- between a number and its cells
 local TIME_LEFT_SIZE = 12
 local BUTTON_LEVEL = 15 -- above what its cell shows, whose icon would take the mouse, and under the veil
 local UPDATE_INTERVAL = 0.3 -- seconds: the game has no event for the range
@@ -54,8 +73,9 @@ local OUT_OF_RANGE_ALPHA = 0.4
 local partyCures = {}
 ns.partyCures = partyCures
 
-local row -- created out of combat, with its buttons
-local buttons = {} -- in the order of UNITS
+local row, raid -- the two blocks, created out of combat
+local buttons = {} -- every member's: the row's in the order of UNITS, then the raid's
+local raidButtons = {} -- "raid1" to "raid40", created in the first raid
 local rangeSpell -- a spell known, to check the range: they all have the same (30 yards)
 local markNames = {} -- Mark of the Wild's, then Gift of the Wild's
 
@@ -107,12 +127,11 @@ local function createCastButton(name, parent, unit)
     return button
 end
 
--- Mark of the Wild's icon, under the member's cell: the button's child, to hide
--- with it. But not the player's, which shows without a group too, at the same
--- place. updateMarks shows it.
+-- Mark of the Wild's icon: the button's child, to hide with it. But not the
+-- player's, which shows without a group too, at the same place. updateMarks
+-- shows it.
 local function createMark(button, unit)
     local mark = createCastButton("InstinctMark_" .. unit, unit == "player" and UIParent or button, unit)
-    mark:SetPoint("TOP", button, "BOTTOM", 0, -MARK_GAP)
     mark:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
     mark:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
     mark:SetAttribute("type", "spell")
@@ -120,11 +139,14 @@ local function createMark(button, unit)
     return mark
 end
 
--- A member's button, and its cell under it: what it shows. The cell is the
--- button's child, to hide with it, but isn't secure: it changes in combat too.
-local function createButton(unit)
-    local button = createCastButton("InstinctCure_" .. unit, row, unit)
-    button:SetFrameLevel(row:GetFrameLevel() + BUTTON_LEVEL)
+-- A member's button in a block, and its cell under it: what it shows. The cell
+-- is the button's child, to hide with it, but isn't secure: it changes in combat
+-- too. In the raid's block, compact: the name and Mark of the Wild's icon are in
+-- the cell, a debuff covers the name.
+local function createButton(unit, block)
+    local button = createCastButton("InstinctCure_" .. unit, block, unit)
+    button.unit = unit
+    button:SetFrameLevel(block:GetFrameLevel() + BUTTON_LEVEL)
     -- On the press or on the release, as the game's "Cast on key down" says:
     -- both are needed (SpellButtons.lua).
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
@@ -133,7 +155,7 @@ local function createButton(unit)
 
     local cell = CreateFrame("Frame", nil, button)
     cell:SetAllPoints()
-    cell:SetFrameLevel(row:GetFrameLevel() + 1)
+    cell:SetFrameLevel(block:GetFrameLevel() + 1)
     ns.bars.addBorder(cell)
     local background = cell:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
@@ -141,10 +163,24 @@ local function createButton(unit)
     cell.iconPlace = CreateFrame("Frame", nil, cell) -- sized by setUp
     cell.iconPlace:SetPoint("CENTER")
     cell.nameText = cell:CreateFontString(nil, "OVERLAY")
-    cell.nameText:SetPoint("TOPLEFT", cell, "BOTTOMLEFT", 0, -NAME_GAP)
-    cell.nameText:SetPoint("TOPRIGHT", cell, "BOTTOMRIGHT", 0, -NAME_GAP)
     cell.nameText:SetWordWrap(false) -- one line, cut short
     ns.bars.setFont(cell.nameText, NAME_SIZE)
+    if block == raid then
+        cell.nameText:SetPoint("BOTTOMLEFT", 0, RAID_NAME_GAP)
+        cell.nameText:SetPoint("BOTTOMRIGHT", 0, RAID_NAME_GAP)
+        button.mark:SetPoint("TOPRIGHT")
+        cell.groupText = cell:CreateFontString(nil, "OVERLAY") -- by a group's first cell: placeRaid
+        ns.bars.setFont(cell.groupText, NAME_SIZE)
+    else
+        cell.nameText:SetPoint("TOPLEFT", cell, "BOTTOMLEFT", 0, -NAME_GAP)
+        cell.nameText:SetPoint("TOPRIGHT", cell, "BOTTOMRIGHT", 0, -NAME_GAP)
+        button.mark:SetPoint("TOP", button, "BOTTOM", 0, -MARK_GAP)
+    end
+    local overlay = CreateFrame("Frame", nil, cell) -- over the debuff, under the button
+    overlay:SetFrameLevel(button:GetFrameLevel() - 1)
+    cell.roleIcon = overlay:CreateTexture(nil, "OVERLAY")
+    cell.roleIcon:SetSize(ROLE_SIZE, ROLE_SIZE)
+    cell.roleIcon:SetPoint("TOPLEFT", cell, "TOPLEFT", 1, -1)
     button.cell = cell
 
     local container = CreateFrame("AuraContainer", nil, cell, "CustomAuraContainerTemplate")
@@ -156,24 +192,42 @@ local function createButton(unit)
         initializeFrame = function(auraButton) setUpDebuff(auraButton, cell) end,
     })
     button.container = container
+    buttons[#buttons + 1] = button
     return button
 end
 
--- The names, which can be secret: the texts accept them. The containers follow
--- their unit's auras, but not another member taking its place.
+-- The role set in the game for this member, "TANK", "HEALER" or another: a main
+-- tank of the raid is a tank too. nil if the game doesn't tell.
+local function roleOf(unit)
+    if read(GetPartyAssignment, "MAINTANK", unit) then return "TANK" end
+    return read(UnitGroupRolesAssigned, unit)
+end
+
+-- The names, which can be secret: the texts accept them. And the roles: the last
+-- one known while they are secret.
 local function updateMembers()
-    for i, button in ipairs(buttons) do
-        local name = UnitName(UNITS[i])
+    for _, button in ipairs(buttons) do
+        local name = UnitName(button.unit)
         button.cell.nameText:SetText(name)
-        button.container:UpdateAllAuras()
+        local role = roleOf(button.unit)
+        if role then
+            local atlas = ROLE_ATLASES[role]
+            if atlas then button.cell.roleIcon:SetAtlas(atlas) end
+            button.cell.roleIcon:SetShown(atlas ~= nil)
+        end
     end
+end
+
+-- The containers follow their unit's auras, but not another member taking its place.
+local function updateAuras()
+    for _, button in ipairs(buttons) do button.container:UpdateAllAuras() end
 end
 
 -- The game says nothing (nil) when it can't tell: not dimmed.
 local function updateRange()
     if not (row and row:IsVisible() and rangeSpell) then return end
-    for i, button in ipairs(buttons) do
-        local inRange = UNITS[i] == "player" or read(C_Spell.IsSpellInRange, rangeSpell, UNITS[i])
+    for _, button in ipairs(buttons) do
+        local inRange = button.unit == "player" or read(C_Spell.IsSpellInRange, rangeSpell, button.unit)
         button:SetAlpha(inRange == false and OUT_OF_RANGE_ALPHA or 1)
     end
 end
@@ -197,32 +251,39 @@ local function updateMarks()
     if InCombatLockdown() then return end
     local on = ns.db.partyCures and ns.db.missingMark and knowsMark()
         and read(C_Secrets.ShouldAurasBeSecret) == false
-    for i, button in ipairs(buttons) do
-        button.mark:SetShown(on and lacksMark(UNITS[i]))
+    for _, button in ipairs(buttons) do
+        button.mark:SetShown(on and lacksMark(button.unit))
     end
 end
 
 local function update()
+    updateMembers()
     updateRange()
     updateMarks()
 end
 
--- While unlocked, a veil over the cells takes the mouse, to drag the row, and
--- names it.
-local function create()
-    row = CreateFrame("Frame", "InstinctPartyCures", UIParent)
-    row:Hide()
-    for i, unit in ipairs(UNITS) do
-        buttons[i] = createButton(unit)
-        if unit ~= "player" then RegisterUnitWatch(buttons[i]) end
-    end
-    row.veil = ns.bars.createVeil(row)
-    row.veil:EnableMouse(true)
-    local label = row.veil:CreateFontString(nil, "OVERLAY")
+-- A block of cells. While unlocked, a veil over them takes the mouse, to drag
+-- the block, and names it.
+local function createBlock(name, positionKey, title)
+    local block = CreateFrame("Frame", name, UIParent)
+    block:Hide()
+    block.veil = ns.bars.createVeil(block)
+    block.veil:EnableMouse(true)
+    local label = block.veil:CreateFontString(nil, "OVERLAY")
     label:SetPoint("CENTER")
     ns.bars.setFont(label, NAME_SIZE)
-    label:SetText(ns.L.CURES_PLACE)
-    ns.bars.makeMovable(row, "curesPosition", row.veil)
+    label:SetText(title)
+    ns.bars.makeMovable(block, positionKey, block.veil)
+    return block
+end
+
+local function create()
+    row = createBlock("InstinctPartyCures", "curesPosition", ns.L.CURES_PLACE)
+    raid = createBlock("InstinctRaidCures", "raidPosition", ns.L.RAID_PLACE)
+    for _, unit in ipairs(UNITS) do
+        local button = createButton(unit, row)
+        if unit ~= "player" then RegisterUnitWatch(button) end
+    end
 end
 
 -- The row's place until it is moved: under the bars, wherever they are, clear of
@@ -242,14 +303,81 @@ local function firstPosition()
     return position
 end
 
--- The spells known, the place, the sizes, on or off. Out of combat only: done
--- again when combat ends. But for the veil, not secure: hidden at once, as it
--- covers the cells.
+-- The group, 1 to 8, of the raid's member with this index.
+local function raidGroup(index)
+    local _, _, group = GetRaidRosterInfo(index)
+    return group
+end
+
+local function ownRaidGroup()
+    local index = read(UnitInRaid, "player")
+    return index and read(raidGroup, index)
+end
+
+-- The raid's members, one line per group with its number, in the groups' order,
+-- or one column per group (raidColumns): all of them on the same line. Not the
+-- player's own group, already in the row, nor the empty ones. The block is as big
+-- as its cells.
+local function placeRaid(cellWidth, height)
+    local ownGroup = ownRaidGroup()
+    local groups = {} -- by number: its members' buttons
+    for i, button in ipairs(raidButtons) do
+        local group = UnitExists(button.unit) and read(raidGroup, i)
+        if group and group ~= ownGroup then
+            groups[group] = groups[group] or {}
+            table.insert(groups[group], button)
+            RegisterUnitWatch(button)
+        else
+            UnregisterUnitWatch(button)
+            button:Hide()
+        end
+    end
+    local inColumns = ns.db.raidColumns
+    local left, top = GROUP_WIDTH, 0 -- the numbers' room
+    if inColumns then left, top = 0, GROUP_HEIGHT end
+    local count = 0 -- of groups placed
+    for group = 1, MAX_RAID_GROUPS do
+        for i, button in ipairs(groups[group] or {}) do
+            local x, y = i - 1, count -- in cells
+            if inColumns then x, y = y, x end
+            button:SetPoint("TOPLEFT", left + x * (cellWidth + CELL_SPACING), -top - y * (height + CELL_SPACING))
+            local number = button.cell.groupText
+            number:SetText(i == 1 and group or "")
+            number:ClearAllPoints()
+            if inColumns then
+                number:SetPoint("BOTTOM", button.cell, "TOP", 0, GROUP_GAP)
+            else
+                number:SetPoint("RIGHT", button.cell, "LEFT", -GROUP_GAP, 0)
+            end
+        end
+        if groups[group] then count = count + 1 end
+    end
+    local across, down = #UNITS, math.max(count, 1) -- its place while unlocked, out of a raid too
+    if inColumns then across, down = down, across end
+    raid:SetSize(left + across * (cellWidth + CELL_SPACING) - CELL_SPACING,
+        top + down * (height + CELL_SPACING) - CELL_SPACING)
+    if ns.db.raidPosition then
+        ns.bars.moveTo(raid, ns.db.raidPosition)
+    else -- grows upward, clear of the action bars
+        raid:ClearAllPoints()
+        raid:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", RAID_GAP, 0)
+    end
+end
+
+-- The spells known, the places, the sizes, on or off. Out of combat only: done
+-- again when combat ends. But for the veils, not secure: hidden at once, as they
+-- cover the cells.
 local function setUp()
     local unlocked = ns.bars.isUnlocked()
-    if row and not unlocked then row.veil:Hide() end
+    if row and not unlocked then
+        row.veil:Hide()
+        raid.veil:Hide()
+    end
     if InCombatLockdown() then return end
     if not row then create() end
+    if IsInRaid() and not raidButtons[1] then
+        for i = 1, MAX_RAID_MEMBERS do raidButtons[i] = createButton("raid" .. i, raid) end
+    end
 
     local dispelTypes = {}
     rangeSpell = nil
@@ -271,16 +399,23 @@ local function setUp()
     ns.bars.moveTo(row, ns.db.curesPosition)
     local width, height = ns.db.curesWidth, ns.db.curesHeight -- the width of the five cells together
     local cellWidth = (width - (#UNITS - 1) * CELL_SPACING) / #UNITS
+    local iconSize = math.min(cellWidth, height)
+    -- In the raid's cells, between the role and the name.
+    local raidMarkSize = math.max(math.min(cellWidth - ROLE_SIZE, height - RAID_NAME_HEIGHT), ROLE_SIZE)
     row:SetSize(width, height)
     for i, button in ipairs(buttons) do
         button:SetSize(cellWidth, height)
-        button:SetPoint("LEFT", (i - 1) * (cellWidth + CELL_SPACING), 0)
-        local iconSize = math.min(cellWidth, height)
         button.cell.iconPlace:SetSize(iconSize, iconSize)
-        button.mark:SetSize(iconSize, iconSize)
-        button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
         button.container:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
+        button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
+        if i <= #UNITS then -- the row's
+            button:SetPoint("LEFT", (i - 1) * (cellWidth + CELL_SPACING), 0)
+            button.mark:SetSize(iconSize, iconSize)
+        else
+            button.mark:SetSize(raidMarkSize, raidMarkSize)
+        end
     end
+    placeRaid(cellWidth, height)
 
     -- Unlocked, it shows without a group too.
     local on = ns.db.partyCures and rangeSpell ~= nil
@@ -290,23 +425,25 @@ local function setUp()
         UnregisterStateDriver(row, "visibility")
         row:SetShown(on)
     end
+    raid:SetShown(on and ns.db.raidCures) -- out of a raid, its cells are all hidden
     row.veil:SetShown(unlocked)
-    updateMembers()
-    updateMarks()
+    raid.veil:SetShown(unlocked)
+    updateAuras()
+    update()
 end
 
 -- PLAYER_REGEN_ENABLED: what waited for the end of combat, the row itself after
 -- a login in combat. SPELLS_CHANGED: a spell learned. PLAYER_REGEN_DISABLED:
 -- just before combat, the last time the marks can hide. GROUP_ROSTER_UPDATE,
--- UNIT_NAME_UPDATE, PLAYER_ENTERING_WORLD: who is in the group.
+-- PLAYER_ENTERING_WORLD: who is in the group, in combat too.
 local function onEvent(_, event)
-    if event == "PLAYER_REGEN_ENABLED" or event == "SPELLS_CHANGED" then
-        setUp()
-    elseif event == "PLAYER_REGEN_DISABLED" then
+    if event == "PLAYER_REGEN_DISABLED" then
         for _, button in ipairs(buttons) do button.mark:Hide() end
-    else
-        updateMembers()
+    elseif InCombatLockdown() then
+        updateAuras()
         update()
+    else
+        setUp()
     end
 end
 
@@ -316,8 +453,8 @@ end
 
 partyCures.POISON_SPELLS = CURES[1].spells -- the options' choices
 
--- The options changed: the row on or off, its size, the poisons' spell, the
--- marks. Or /inst reset forgot its place.
+-- The options changed: the blocks on or off, their size, the poisons' spell, the
+-- marks. Or /inst reset forgot their places.
 partyCures.applySettings = setUp
 
 -- /inst diag: the spell each click casts, whether the marks and the row are on.
@@ -331,6 +468,9 @@ function partyCures.diagnose()
     end
     ns.print(("Party cures, missing buff: %s, %s"):format(tostring(markNames[1]),
         not ns.db.missingMark and "OFF in the options" or knowsMark() and "known" or "NOT KNOWN"))
+    ns.print("Party cures, raid: " .. (not ns.db.raidCures and "OFF in the options"
+        or not IsInRaid() and "not in one"
+        or "own group " .. tostring(ownRaidGroup())))
     ns.print("Party cures: " .. (not ns.db.partyCures and "OFF in the options"
         or not row and "waiting for the end of combat"
         or row:IsShown() and "shown" or "hidden (no group, or no spell known)"))
@@ -347,5 +487,4 @@ function partyCures.init()
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("SPELLS_CHANGED")
     events:RegisterEvent("GROUP_ROSTER_UPDATE")
-    events:RegisterUnitEvent("UNIT_NAME_UPDATE", "party1", "party2", "party3", "party4")
 end

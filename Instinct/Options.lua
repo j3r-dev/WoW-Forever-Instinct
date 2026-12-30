@@ -119,6 +119,8 @@ function options.init()
                 poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP),
             addSlider("curesWidth", L.OPTION_CURES_WIDTH, 120, 400, 10, nil, applyCures),
             addSlider("curesHeight", L.OPTION_CURES_HEIGHT, 16, 48, 2, nil, applyCures),
+            addCheckbox("raidCures", L.OPTION_RAID_CURES, applyCures, L.OPTION_RAID_CURES_TOOLTIP),
+            addCheckbox("raidColumns", L.OPTION_RAID_COLUMNS, applyCures, L.OPTION_RAID_COLUMNS_TOOLTIP),
             addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyCures, L.OPTION_MISSING_MARK_TOOLTIP),
         }) do
             option:SetParentInitializer(cures, function() return ns.db.partyCures end) -- greyed out when off

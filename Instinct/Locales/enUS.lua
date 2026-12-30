@@ -78,10 +78,19 @@ ns.L = {
     OPTION_POISON_SPELL_TOOLTIP = "The one a left click on a cell casts. Until you know it, the other one is cast.",
     OPTION_CURES_WIDTH = "Width of the party's cells",
     OPTION_CURES_HEIGHT = "Height of the party's cells",
+    OPTION_RAID_CURES = "Show the raid's other groups",
+    OPTION_RAID_CURES_TOOLTIP = "In a raid, the same cells for the other groups, one line per group with its number, "
+        .. "right of yours. They move on their own with /inst unlock or in Edit Mode. Someone who joins or changes "
+        .. "group during a fight shows at its end.",
+    OPTION_RAID_COLUMNS = "The raid's groups side by side",
+    OPTION_RAID_COLUMNS_TOOLTIP = "The raid's other groups all on the same line, each one in a column under its "
+        .. "number, instead of one group per line.",
     OPTION_MISSING_MARK = "Show who lacks Mark of the Wild",
-    OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows under the cell of each member without it, and "
+    OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows under the cell of each member without it (in the "
+        .. "corner of the cell for the raid's other groups), and "
         .. "for you alone too: a left click casts it. In combat, the game hides the party's buffs from addons.",
     CURES_PLACE = "Party", -- the party's cells, while unlocked
+    RAID_PLACE = "Raid", -- the raid's other groups, while unlocked
     TARGET_PLACE = "Target", -- the target's bar without a target, while unlocked
     SECTION_WARRIOR = "Warrior",
     OPTION_BATTLE_SHOUT = "Battle Shout's icon",

@@ -134,6 +134,7 @@ function M.newWorld(opts)
     W.target = nil
     -- The other members, 1 to 4: { name, outOfRange, far (the game doesn't know its buffs), dead, buffs }
     W.party = {}
+    W.raid = {} -- all its members, W.player too, in the raid's order, each with its `group`
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
     -- Spells: known or not, cost (Clearcasting's probe), cooldown.
     W.spells = {
@@ -218,6 +219,23 @@ function M.newWorld(opts)
         if name == "targettarget" then return W.target and W.target.target end
         local member = name:match("^party([1-4])$")
         if member then return W.party[tonumber(member)] end
+        member = name:match("^raid(%d+)$")
+        if member then return W.raid[tonumber(member)] end
+    end
+    -- The role set for a member (`role`), or by the raid's leader (`mainTank`).
+    env.UnitGroupRolesAssigned = function(name) return hide(unit(name) and unit(name).role or "NONE") end
+    env.GetPartyAssignment = function(assignment, name)
+        assert(assignment == "MAINTANK")
+        return hide(unit(name) ~= nil and unit(name).mainTank == true)
+    end
+    env.IsInRaid = function() return W.raid[1] ~= nil end
+    env.UnitInRaid = function(name)
+        for i, member in ipairs(W.raid) do if member == unit(name) then return hide(i) end end
+    end
+    -- Without this member, no name but a group all the same.
+    env.GetRaidRosterInfo = function(index)
+        local member = W.raid[index] or {}
+        return hide(member.name), 0, hide(member.group or 1)
     end
     env.UnitClass = function(name)
         assert(name == "player")
@@ -958,7 +976,7 @@ function M.newWorld(opts)
     -- only: the game shows and hides the frame itself, in combat too.
     local function refreshStateDrivers()
         for _, frame in ipairs(W.frames) do
-            if frame.stateDriver then frame.shown = next(W.party) ~= nil end
+            if frame.stateDriver then frame.shown = next(W.party) ~= nil or W.raid[1] ~= nil end
         end
     end
     env.RegisterStateDriver = function(frame, state, values)
@@ -1133,7 +1151,16 @@ function M.newWorld(opts)
     end
     -- The other members of the group (none: out of it).
     function W.setParty(...)
-        W.party = { ... }
+        W.party, W.raid = { ... }, {}
+        W.fire("GROUP_ROSTER_UPDATE")
+    end
+    -- A raid: its members with their `group`, W.player too. "party1" to "party4"
+    -- are then the others of the player's own group.
+    function W.setRaid(...)
+        W.party, W.raid = {}, { ... }
+        for _, member in ipairs(W.raid) do
+            if member ~= W.player and member.group == W.player.group then W.party[#W.party + 1] = member end
+        end
         W.fire("GROUP_ROSTER_UPDATE")
     end
     -- A raid target marker set on a unit, 1 (star) to 8 (skull), or taken away (nil).

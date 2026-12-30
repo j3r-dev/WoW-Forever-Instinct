@@ -14,7 +14,8 @@
 --   SpellButtons.lua  a click on the health or mana bar casts Barkskin or
 --                     Innervate on oneself (druids)
 --   PartyCures.lua    a row of cells, to cure the party's poisons and curses
---                     with a click, and who lacks Mark of the Wild (druids)
+--                     with a click, those of the raid's other groups, and who
+--                     lacks Mark of the Wild (druids)
 --   BattleShout.lua   Battle Shout's icon left of the bars while it is up
 --                     (warriors)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
@@ -56,7 +57,9 @@ ns.DEFAULTS = {
     poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
     curesWidth = 260, -- the five cells together
     curesHeight = 28,
-    missingMark = true, -- under the cells, Mark of the Wild's icon for each member without it
+    raidCures = true, -- the raid's other groups too
+    raidColumns = false, -- these groups side by side, each in a column, instead of one per line
+    missingMark = true, -- Mark of the Wild's icon for each member without it
     innervateMana = 15, -- % of mana under which Innervate's border shows, while it is ready
     -- Warriors
     battleShout = true, -- its icon while it is up
@@ -141,6 +144,7 @@ function ns.resetPlaces()
     ns.db.position = CopyTable(DEFAULT_POSITION)
     ns.db.targetPosition = defaultTargetPosition()
     ns.db.curesPosition = nil -- under the bars again (PartyCures.lua)
+    ns.db.raidPosition = nil -- right of the party's cells again
     ns.bars.place()
     if ns.isDruid then ns.partyCures.applySettings() end
     ns.print(L.RESET)
