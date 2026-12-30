@@ -60,7 +60,7 @@ local CELL_GAP = 8 -- from a cell to what shows beside it
 local GROUP_WIDTH, GROUP_HEIGHT = 16, 16 -- of the groups' numbers, left of their line or above their column
 local GROUP_GAP = 4 -- between a number and its cells
 local INNER_GAP = 2 -- between a cell and its class's icon, its square or its pet's cell, borders included
-local RAID_CLASS_SIZE = 16 -- the class's icon in the raid's cells; as high as the cell in one's own group's
+local CLASS_SIZE = 16 -- the class's icon
 local PET_HEIGHT = 16
 local PET_CLASSES = { HUNTER = true, WARLOCK = true } -- they can call their pet in combat
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -447,10 +447,11 @@ local function createContent(button, cell)
 end
 
 -- The class's icon, at the start of the button: the cell's child, to be dimmed with
--- it. sizeMember sizes it, updateMember gives its picture.
+-- it. updateMember gives its picture.
 local function createClassIcon(button, cell)
     local icon = CreateFrame("Frame", nil, cell)
     icon:SetPoint("LEFT", button)
+    icon:SetSize(CLASS_SIZE, CLASS_SIZE)
     ns.bars.addBorder(icon)
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
     icon.texture:SetAllPoints()
@@ -566,7 +567,7 @@ local function create()
         groupCells[i] = createCell(unit, group)
         if unit ~= "player" then RegisterUnitWatch(groupCells[i]) end
     end
-    allAuras = ns.targetAuras.createGrid("InstinctGroupAuras", UIParent, "HARMFUL", ALL_BUFF_LINES)
+    allAuras = ns.targetAuras.createGrid("InstinctGroupAuras", UIParent, ALL_BUFF_LINES, "")
     allAuras:SetFrameStrata("TOOLTIP")
     allAuras:SetClampedToScreen(true)
     allAuras:Hide()
@@ -593,22 +594,19 @@ local function watch(button, on)
     end
 end
 
--- The widths of a member's button, of its class's icon and of its cell. The square
--- that cures is taken from the options' width, the icon and the squares that heal
--- are added to it.
+-- The widths of a member's button and of its cell. The square that cures is taken
+-- from the options' width, the class's icon and the squares that heal are added to it.
 local function widthsOf(own)
     local width = own and ns.db.ownGroupWidth or ns.db.raidWidth
-    local icon = own and ns.db.memberHeight or RAID_CLASS_SIZE
     local cures, heals = 0, 0
     if ns.isDruid then cures, heals = ns.partyCures.rooms(own, INNER_GAP) end
-    return icon + INNER_GAP + width + heals, icon, width - cures
+    return CLASS_SIZE + INNER_GAP + width + heals, width - cures
 end
 
 -- A member's button, its class's icon, its cell and its pet's, under it.
-local function sizeMember(button, height, width, iconSize, cellWidth)
-    local left = iconSize + INNER_GAP
+local function sizeMember(button, height, width, cellWidth)
+    local left = CLASS_SIZE + INNER_GAP
     button:SetSize(width, height)
-    button.classIcon:SetSize(iconSize, iconSize)
     sizeCell(button, left, cellWidth)
     local x = left + cellWidth + INNER_GAP
     for _, square in ipairs(button.squares or {}) do

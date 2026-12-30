@@ -5,7 +5,7 @@
 An addon for **World of Warcraft: Forever** that helps in combat, with features by class (druids and warriors for now):
 
 - **health and power bars** under your character, in place of Blizzard's personal resource display, with a **mana bar** in cat and bear forms;
-- the **target's health** in the upper part of the screen (or wherever you move it), on a wider bar, colored by its reaction, with its **level** (colored by difficulty) and **name**, its **target**, its portrait (in Blizzard's dragon for an **elite**, a boss or a **rare**), its **debuffs and buffs**, and your **combo points**;
+- the **target's health** in the upper part of the screen (or wherever you move it), on a wider bar, colored by its reaction, with its **level** (colored by difficulty) and **name**, its **target**, its portrait (in Blizzard's dragon for an **elite**, a boss or a **rare**), its **debuffs and buffs**, yours apart from the others', and your **combo points**;
 - **you, the group and the raid** in cells of its own, in place of Blizzard's frames, with the same information;
 - bars that **hide at rest** out of combat;
 - a **spell or an item** of your choice with a click on your health or mana bar (for druids, **Barkskin** and **Innervate** by default);
@@ -37,13 +37,15 @@ In cat form:
 
 ```
                                                         +--+
-                                                        |Bu|            its buffs, above the debuffs
+                                                        |Bu|            the others' buffs, above their debuffs
 +------+ 12 Wolf                                        +--+            level by difficulty, then name
 |      | +--------------------------------------------+ +--++--++--+
-| face | | 25%               target               300 | |De||De||De|    its debuffs, 7 in a line at most
+| face | | 25%               target               300 | |De||De||De|    the others' debuffs, 7 in a line at most
 |      | | ======= =======                            | +--++--++--+    combo points (cat form), gold at 5
 +------+ +--------------------------------------------+
-                                                        » [o] | Tank ==== |    its target and its health
+                         +--++--++--+                   » [o] | Tank ==== |    its target and its health
+                         |De||De||Bu|                                          your own debuffs and buffs
+                         +--++--++--+
      +----+   +----------------------------------+
      |    |   | 80%          health          800 |  click: a spell or an item (red border: health < 30%)
      | CC |   +----------------------------------+
@@ -56,13 +58,13 @@ In cat form:
 On the left of the screen, you, then your group, for a druid:
 
 ```
-+------+---------------------------+------+------+------+
-|      | (T) Bob                   | (Po) |      |      |  +----+
-|  Cl  | [De][Bu]              75% | 12 s |  Re  |  HT  |  | MW |
-|      | ======== mana =========   |      |      |      |  +----+
-+------+---------------------------+------+------+------+
+     +---------------------------+
++--+ | (T) Bob                   | +----+ +----+ +----+  +----+
+|Cl| | [De][Bu]              75% | | Po | | Re | | HT |  | MW |
++--+ | ======== mana =========   | +----+ +----+ +----+  +----+
+     +---------------------------+
   Cl: the class
-  Po: green for a poison, purple for a curse; left click: cures the poison, right click: removes the curse
+  Po: green for a poison, purple for a curse, with its time left; left click: cures the poison, right click: removes the curse
   Re: while health is missing; left click: Rejuvenation, right click: Regrowth
   HT: while health is missing; left click: Healing Touch, right click: Nature's Swiftness (a talent), then Healing Touch
   MW: out of combat, who lacks Mark of the Wild; a click casts it
@@ -79,9 +81,11 @@ The power bar follows your form: mana (blue), energy (dark gold, darker than Bli
 
 At the bottom of the screen's first quarter by default, centered, a bar shows the target's health while you have one: wider than the others (150% of their width, a setting) and 6 px higher, to tell it apart at a glance. It can be moved elsewhere, on its own (see [Settings](#settings)). Just above it on the left, next to the portrait, in line with its percentage: the target's level, in bigger type, then its name, cut short in line with its value. The level takes the color Blizzard's target frame gives it, by how hard the target is for you: grey (trivial), green (easy), yellow (fair), orange (difficult), red (impossible), gold for a target you can't attack, and "??" when it is too high to tell. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Left of the portrait, clear of the dragon: its **raid target marker** (skull, cross...), when it has one. Right of the bar and under it (or above it, see below): the **target's target**, an arrow, its square portrait, 1.5 times as high as the bar, and its **health bar** with its name inside, half as wide as your bars and colored like the target's, while the target has one (not while you target yourself), to see who it attacks; its own raid target marker follows its bar; a left click on it targets it, its portrait lights up under the mouse; the settings can turn it off. Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). A **right click** on the target (its bar, portrait, level or name) opens the game's menu for it, as on Blizzard's target frame. The other clicks still reach the world, except while the bars are unlocked, to move them. This bar doesn't hide out of combat.
 
-Right of it, going up in a grid of 7 icons in a line and 5 lines at most, each icon as high as the bar: the target's debuffs first, yours before the others' (or yours only, in the settings), on 3 lines at most, then its buffs on lines of their own, 2 at most. Each icon shows the stacks, and the time left under it in small type ("57 m", "8 s"): white, yellow in its last 10 seconds, red in its last 5. A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
+Just under it, centered: **your own debuffs and buffs** on the target (your pet's too), on one line as wide as the bar at most, then on a new one.
 
-The first line is beside the bar and the next ones above it, with the target's target on the other side: under the bar, clear of the time left of the first line. Untick **Debuffs and buffs upwards** in the settings to have the lines go **down**, and the target's target above the bar.
+Right of it, going up in a grid of 7 icons in a line and 5 lines at most: **the others'** debuffs first (the settings can hide them), on 3 lines at most, then the others' buffs on lines of their own, 2 at most. All these icons are as high as the bar. Each one shows the stacks, and the time left under it in small type ("57 m", "8 s"): white, yellow in its last 10 seconds, red in its last 5. A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
+
+The first line of this grid is beside the bar and the next ones above it, with the target's target on the other side: under the grid, clear of the time left of its first line. Untick **Debuffs and buffs upwards** in the settings to have the lines go **down**, and the target's target above the bar.
 
 ### Combo points
 
@@ -140,7 +144,7 @@ These clicks are off while the bars are hidden at rest, so that nothing invisibl
 
 On the left of the screen, Instinct shows a **cell for you**, always, in a group or not, then one per member of your group, from top to bottom. Blizzard's frames, yours included, hide. Each cell shows what Blizzard's do, and the class:
 
-- the **icon of the class**, left of the health, as high as the cell (small in the raid's other groups);
+- the **icon of the class**, small, left of the health;
 - the **health**, in the color of the class, and its percentage; over it, the **heals on their way** (green), the **shields** (light blue) and what **absorbs the heals** (dark red); "Dead", "Ghost" or "Offline" in place of the percentage; and the **power** under it (mana, energy or rage);
 - the **name**, with your **level** before yours, after the icon of a **tank**, a **healer** or the raid's main assist, and the **leader**'s crown; on the right, the **PvP** icon while it is on, and in your cell the **resting** one;
 - its **debuffs**, then the **buffs you cast** on it, as many as fit;
@@ -311,7 +315,7 @@ WoW Forever runs on the Midnight client. The game hides some values from addons 
 - **Who needs a heal** is as secret as the health: the game itself turns it into the opacity of Rejuvenation's and Healing Touch's icons, through a curve, as it does to hide a full bar. The addon doesn't know the result, so these squares can't turn their clicks off at full health.
 - **Whether Nature's Swiftness is ready** isn't secret. Two spells in a click go through a macro on the secure button, which works as this talent has no global cooldown. The macro can't ask whether it is ready: hence Healing Touch alone while it isn't.
 - **Who lacks Mark of the Wild**: Blizzard's aura container shows the buffs that are there, not those that aren't. So the addon reads the members' buffs itself, by the spells' names, the same for all their ranks, while the game lets it (`C_Secrets.ShouldAurasBeSecret`): out of combat, as the game says that their buffs changed (`UNIT_AURA`), and every 3 s for who comes closer or back to life.
-- **The target's debuffs and buffs** are secret in combat: the addon can't read them. Blizzard's aura container, made for addons (`CustomAuraContainerTemplate`), reads them itself. The addon only builds each icon's parts (its border, the icon, the countdown's shade, the stacks, the time left) when the game creates it, and the game fills them. The time left's color comes from a curve that the game reads with the seconds left. Afterwards, the game forbids the addon to touch them while auras are secret, so the icons follow the height of the target's bar through the container's scale. The container places them itself, on a new line once the maximum size of a line is reached.
+- **The target's debuffs and buffs** are secret in combat: the addon can't read them. Blizzard's aura container, made for addons (`CustomAuraContainerTemplate`), reads them itself. The addon only builds each icon's parts (its border, the icon, the countdown's shade, the stacks, the time left) when the game creates it, and the game fills them. The time left's color comes from a curve that the game reads with the seconds left. Afterwards, the game forbids the addon to touch them while auras are secret, so the icons follow the height of the target's bar through the container's scale. The container places them itself, on a new line once the maximum size of a line is reached, and takes the size of its icons: this is what centers yours under the bar. The game tells yours from the others' too (the `PLAYER` and `!PLAYER` filters).
 - **Clearcasting**: in combat, the game hides auras from addons. But spell costs stay visible, and Clearcasting makes the next spell free: the buff is up while Healing Touch costs nothing (Rejuvenation or Moonfire if Healing Touch isn't known). Costs change without an event of their own, so they are checked every 0.1 s. The time left starts from 15 s at the proc.
 - **Eclipse**: likewise, cast times stay visible. A charge is up while Starfire is at least 0.1 s quicker than usual, compared with Wrath: haste (Nature's Grace gives 10% on WoW Forever) and what slows casts change both by the same percentage, so the ratio between them stays the same. The usual ratio is the one that stays the same for 16 s out of combat, longer than the charges last, so it follows talents and ranks. Being out of combat isn't enough: the Wrath that opens a fight gives its charges just before it. After a `/reload`, until such a quiet moment, it is the highest one seen. After a talent change that lowers it, the alert can show without a charge until the new one is measured, 16 s later. The number of charges and their time left are secret in combat: Blizzard's aura container reads the buff itself, by its spell ID (408255, per the Warcraft Wiki), and fills them in on the icon.
 
@@ -376,7 +380,7 @@ WoW-Forever-Instinct/
     └── test_instinct.lua
 ```
 
-The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command, the function of the minimap's addons menu (`Instinct_OnAddonCompartmentClick`, declared in `Instinct.toc`) and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctClearcasting`, `InstinctEclipse`, `InstinctEclipseCharges`, `InstinctHealthClick`, `InstinctManaClick`, `InstinctInnervateReady`, `InstinctBarkskinActive`, `InstinctInnervateActive`, `InstinctBattleShout`, `InstinctTargetOfTarget`, `InstinctTargetMenu`, `InstinctGroup`, `InstinctRaid`, `InstinctGroupAuras`, and for each member, from `player` and `party1` to `raid40`, `InstinctGroup_<unit>`, `InstinctCure_<unit>`, `InstinctHeal_<unit>`, `InstinctTouch_<unit>` (your group only) and `InstinctMark_<unit>`, and for its pet, from `pet` to `raidpet40`, `InstinctGroup_<unit>`).
+The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command, the function of the minimap's addons menu (`Instinct_OnAddonCompartmentClick`, declared in `Instinct.toc`) and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctTargetOwnAuras`, `InstinctClearcasting`, `InstinctEclipse`, `InstinctEclipseCharges`, `InstinctHealthClick`, `InstinctManaClick`, `InstinctInnervateReady`, `InstinctBarkskinActive`, `InstinctInnervateActive`, `InstinctBattleShout`, `InstinctTargetOfTarget`, `InstinctTargetMenu`, `InstinctGroup`, `InstinctRaid`, `InstinctGroupAuras`, and for each member, from `player` and `party1` to `raid40`, `InstinctGroup_<unit>`, `InstinctCure_<unit>`, `InstinctHeal_<unit>`, `InstinctTouch_<unit>` (your group only) and `InstinctMark_<unit>`, and for its pet, from `pet` to `raidpet40`, `InstinctGroup_<unit>`).
 
 **A feature for another class**: a file of its own, like `Clearcasting.lua`, added to `Instinct.toc` and started in `Core.lua` for that class only (`ns.isDruid` for the druid's, `ns.isWarrior` for the warrior's, like `BattleShout.lua`). It may add its information on the bars through `ns.bars` (see the end of `Bars.lua`).
 
@@ -440,6 +444,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] Eclipse: the alert shows from the first Wrath of a fight opened from range, and for the whole fight; never after a critical strike alone (Nature's Grace).
 - [ ] The target's debuffs and buffs going up, or down (setting): the first line beside the bar; the target's target on the other side, not over the time left, and a click on it targets it.
 - [ ] The target's target's portrait and health bar: readable, its health follows in combat, its color tells its reaction. In a battleground too, without a Lua error.
+- [ ] Your own debuffs and buffs on the target: under its bar, centered, on an enemy and on a friend, in and out of combat; none of them in the grid, where only the others' show, in a group too.
 - [ ] The target's debuffs and buffs in a grid: 7 in a line, the buffs on their own lines after the debuffs, the time left readable under each icon between two lines.
 
 ---

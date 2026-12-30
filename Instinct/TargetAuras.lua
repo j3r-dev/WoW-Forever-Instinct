@@ -1,11 +1,12 @@
--- The target's debuffs and buffs, in a grid right of its bar (Bars.lua), its
--- first line beside the bar, the next ones going up, or down (the options), 7
--- icons in a line at most: debuffs first, yours before the others'
--- (or yours only, in the options), on 3 lines at most, then buffs on lines of
--- their own, 2 at most. Each icon shows the stacks, and the time left under it,
--- yellow in its last 10 seconds, red in its last 5. A debuff's border takes the
--- color the game gives its dispel type (magic, curse, disease, poison, bleed),
--- like Blizzard's target frame. The mouse over an icon shows its tooltip.
+-- The target's debuffs and buffs. The player's own (their pet's too), centered
+-- just under its bar (Bars.lua). The others', in a grid right of the bar, its
+-- first line beside it, the next ones going up, or down (the options), 7 icons
+-- in a line at most: debuffs first (none, in the options), on 3 lines at most,
+-- then buffs on lines of their own, 2 at most. Each icon shows the stacks, and
+-- the time left under it, yellow in its last 10 seconds, red in its last 5. A
+-- debuff's border takes the color the game gives its dispel type (magic, curse,
+-- disease, poison, bleed), like Blizzard's target frame. The mouse over an icon
+-- shows its tooltip.
 --
 -- Auras are secret in combat: the addon can't read them. Blizzard's aura
 -- container (CustomAuraContainerTemplate, made for addons) reads them itself:
@@ -19,6 +20,7 @@ local DEBUFF_LINES = 3 -- at most
 local BUFF_LINES = 2 -- at most
 local ICON_SIZE = 24 -- before scaling: as high as the target's bar over 18 px bars
 local ICON_GAP = 8 -- from the target's bar
+local OWN_GAP = 4 -- the player's own, under the bar
 local ICON_SPACING = 4 -- 2 px between the borders, outside each icon
 local LINE_SPACING = 15 -- room for the time left under each icon (AURAS_TIME_LEFT_ROOM in Bars.lua)
 local GROUP_SPACING = 20 -- between the debuffs' lines and the buffs': wider
@@ -35,11 +37,7 @@ TIME_LEFT_COLOR:AddPoint(10, CreateColor(1, 1, 1)) -- white
 local targetAuras = {}
 ns.targetAuras = targetAuras
 
-local container
-
-local function debuffFilter()
-    return ns.db.onlyMyDebuffs and "HARMFUL|PLAYER" or "HARMFUL"
-end
+local own, others -- the player's auras on the target, and all the others
 
 -- The parts of an icon that the addon draws, and that the game fills: icon,
 -- dispel type's color, shade of the time left, stacks. Returns the frame of its
@@ -73,9 +71,9 @@ function targetAuras.setUpIcon(button, size, countSize)
     return texts
 end
 
--- Called by the game for each icon of a grid that it creates: with the time left
--- written under it.
-local function setUpGridIcon(button)
+-- Called by the game for each icon that it creates: with the time left written
+-- under it.
+local function setUpTimedIcon(button)
     local texts = targetAuras.setUpIcon(button, ICON_SIZE, COUNT_SIZE)
     local duration = texts:CreateFontString(nil, "OVERLAY")
     duration:SetPoint("TOP", button, "BOTTOM", 0, -1)
@@ -86,56 +84,80 @@ local function setUpGridIcon(button)
 end
 
 -- A grid of a unit's debuffs, then its buffs on lines of their own, buffLines at
--- most. For a member of the group too (GroupFrames.lua).
-function targetAuras.createGrid(name, parent, filter, buffLines)
+-- most. whose: a filter to add, "" for all. For a member of the group too
+-- (GroupFrames.lua).
+function targetAuras.createGrid(name, parent, buffLines, whose)
     local grid = CreateFrame("AuraContainer", name, parent, "CustomAuraContainerTemplate")
     grid:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
-    grid:AddAuraGroup("debuffs", filter, {
+    grid:AddAuraGroup("debuffs", "HARMFUL" .. whose, {
         maxFrameCount = DEBUFF_LINES * COLUMNS,
-        initializeFrame = setUpGridIcon,
+        initializeFrame = setUpTimedIcon,
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
     })
-    grid:AddAuraGroup("buffs", "HELPFUL", {
+    grid:AddAuraGroup("buffs", "HELPFUL" .. whose, {
         maxFrameCount = buffLines * COLUMNS,
-        initializeFrame = setUpGridIcon,
+        initializeFrame = setUpTimedIcon,
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
                    forceNewLine = true, groupLineSpacing = GROUP_SPACING },
     })
     return grid
 end
 
--- Icons as high as the target's bar, ICON_GAP away from it, the first line beside
--- it. The offset is in the container's scale.
+-- The player's debuffs, then their buffs, on the same line.
+local function createOwn()
+    local container = CreateFrame("AuraContainer", "InstinctTargetOwnAuras", ns.bars.target,
+        "CustomAuraContainerTemplate")
+    for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
+        container:AddAuraGroup(filter, filter .. "|PLAYER", {
+            initializeFrame = setUpTimedIcon,
+            layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
+        })
+    end
+    return container
+end
+
+-- Icons as high as the target's bar. The offsets are in the containers' scale.
 local function place()
     local bar, up = ns.bars.target, ns.db.aurasUp
     local side = up and "BOTTOM" or "TOP" -- where the first line is
     local direction = AnchorUtil.FlowDirection
     local scale = bar:GetHeight() / ICON_SIZE
-    container:SetScale(scale)
-    container:SetFlowLayoutAnchorPoint(side .. "LEFT")
-    container:SetFlowLayoutGrowthDirection(direction.Right, up and direction.Up or direction.Down)
-    container:ClearAllPoints()
-    container:SetPoint(side .. "LEFT", bar, side .. "RIGHT", ICON_GAP / scale, 0)
+    others:SetScale(scale)
+    others:SetFlowLayoutAnchorPoint(side .. "LEFT")
+    others:SetFlowLayoutGrowthDirection(direction.Right, up and direction.Up or direction.Down)
+    others:ClearAllPoints()
+    others:SetPoint(side .. "LEFT", bar, side .. "RIGHT", ICON_GAP / scale, 0)
+    -- Centered: the game sizes the container to its icons. No wider than the bar,
+    -- clear of the target's target.
+    own:SetScale(scale)
+    own:SetFlowLayoutMaximumLineSize(bar:GetWidth() / scale)
+    own:SetPoint("TOP", bar, "BOTTOM", 0, -OWN_GAP / scale)
 end
 
 ---------------------------------------------------------------------------
 -- Called by Core.lua and Options.lua
 ---------------------------------------------------------------------------
 
--- The options changed: the player's debuffs only, or all of them.
+-- The options changed: the others' debuffs, or none of them.
 function targetAuras.applySettings()
-    container:SetAuraGroupFilterString("debuffs", debuffFilter())
+    others:SetAuraGroupEnabled("debuffs", not ns.db.onlyMyDebuffs)
 end
 
 function targetAuras.init()
-    container = targetAuras.createGrid("InstinctTargetAuras", ns.bars.target, debuffFilter(), BUFF_LINES)
-    container:SetUnit("target")
+    own = createOwn()
+    others = targetAuras.createGrid("InstinctTargetAuras", ns.bars.target, BUFF_LINES, "|!PLAYER")
+    own:SetUnit("target")
+    others:SetUnit("target")
+    targetAuras.applySettings()
     place()
     ns.bars.onSettingsApplied = place -- with the bar's size, out of combat
 
-    -- The container follows its unit's auras, but not a new target: it shows
+    -- The containers follow their unit's auras, but not a new target: they show
     -- the new one's when told.
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_TARGET_CHANGED")
-    events:SetScript("OnEvent", function() container:UpdateAllAuras() end)
+    events:SetScript("OnEvent", function()
+        own:UpdateAllAuras()
+        others:UpdateAllAuras()
+    end)
 end

@@ -1088,7 +1088,7 @@ function M.newWorld(opts)
         local function newLine(gap) x, y, lineHeight = 0, y + lineHeight + (gap or 0), 0 end
         for _, group in ipairs(container.groups) do
             local layout, list = group.options.layout or {}, {}
-            local count = math.min(counts[group.key], group.options.maxFrameCount or math.huge)
+            local count = group.disabled and 0 or math.min(counts[group.key], group.options.maxFrameCount or math.huge)
             local gap = layout.groupSpacing or 0
             if x > 0 and count > 0 then -- after another group
                 if layout.forceNewLine or gap > 0 and x + gap > maximum then
@@ -1140,6 +1140,10 @@ function M.newWorld(opts)
             group.filter = filterString
             self:UpdateAllAuras()
         end
+    end
+    function AuraContainer:SetAuraGroupEnabled(key, enabled)
+        assert(type(enabled) == "boolean", "enabled must be a boolean")
+        assert(self.groupsByKey[key], "SetAuraGroupEnabled: unknown group").disabled = not enabled
     end
     FRAME_TYPES.AuraButton, FRAME_TYPES.AuraContainer = AuraButton, AuraContainer
 

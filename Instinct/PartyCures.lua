@@ -61,9 +61,9 @@ local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local IDLE_ICON_ALPHA = 0.35
 local RAID_SQUARE_WIDTH = 2 / 3 -- of its height: the raid's cells are narrow
-local MARK_GAP = 4 -- right of the cell
+local MARK_GAP = 4 -- right of the cell, and above and under it
 local RAID_MARK_SIZE = 14
-local SWIFT_ICON_SIZE = 18 -- in the corner of Healing Touch's icon
+local SWIFT_ICON_SIZE = 14 -- in the corner of Healing Touch's icon
 local TIME_LEFT_SIZE = 12
 local RANGE_INTERVAL = 0.3 -- seconds between two checks of the spells' range, which has no event
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -295,15 +295,19 @@ function partyCures.addSquares(cellButton)
     end)
 end
 
--- own: in the player's own group, else in the raid's others.
-local function squareWidth(own)
-    return own and ns.db.memberHeight or ns.db.memberHeight * RAID_SQUARE_WIDTH
+-- A square's width and height. own: in the player's own group, as big as Mark of
+-- the Wild's icon, else in the raid's others, as high as the cell.
+local function squareSize(own)
+    local height = ns.db.memberHeight
+    if not own then return height * RAID_SQUARE_WIDTH, height end
+    local side = height - 2 * MARK_GAP
+    return side, side
 end
 
 -- The room of the squares on, with a gap before each: the cures', which the cell
 -- leaves it, then the heals', added to it.
 function partyCures.rooms(own, gap)
-    local room = gap + squareWidth(own)
+    local room = gap + squareSize(own)
     return curing and room or 0, (healing and room or 0) + (touchOn and own and room or 0)
 end
 
@@ -350,9 +354,8 @@ function partyCures.setUp()
     curing = ns.db.partyCures and firstCure ~= nil
     local cureIcon = firstCure and read(C_Spell.GetSpellTexture, firstCure)
     healing = ns.db.partyHeals and knowsHeal
-    local height = ns.db.memberHeight
     for _, button in ipairs(members) do
-        local width = squareWidth(button.own)
+        local width, height = squareSize(button.own)
         setUpSquare(button.square, curing, width, height)
         button.square.idleIcon:SetTexture(cureIcon)
         button.square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
@@ -364,7 +367,7 @@ function partyCures.setUp()
                 swiftOn and SWIFT_MACRO:format(swiftness, button.unit, touch) or nil)
         end
         button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
-        if button.own then button.mark:SetSize(height - 2 * MARK_GAP, height - 2 * MARK_GAP) end
+        if button.own then button.mark:SetSize(width, height) end
     end
 end
 
