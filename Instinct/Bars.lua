@@ -18,7 +18,7 @@
 -- rage) below it. While the power is energy (cat form), the combo points on the
 -- target are thin segments along the bottom of its bar, only those it has:
 -- red, all gold at 5, when a finishing move is due.
--- Out of combat for a while (30 seconds by default), each bar hides while it is
+-- Out of combat for a while (20 seconds by default), each bar hides while it is
 -- at rest, unless the options turn that off. The target's bar stays.
 -- Their size, texts and opacity come from the options (Options.lua);
 -- Blizzard's Edit Mode unlocks them to be moved: the player's bars and the

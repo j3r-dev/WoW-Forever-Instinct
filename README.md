@@ -79,13 +79,13 @@ In cat form, your combo points on the target show along the bottom of its bar: b
 
 ### Hiding at rest
 
-Out of combat for 30 seconds, each bar hides while it is at rest: health, mana and energy full, rage empty. A bar comes back as soon as it moves (damage, a spell cast), and all of them come back in combat, while Clearcasting or Eclipse is up and while they are unlocked (Edit Mode or `/inst unlock`). The delay can be changed, and the hiding turned off, in the settings.
+Out of combat for 20 seconds, each bar hides while it is at rest: health, mana and energy full, rage empty. A bar comes back as soon as it moves (damage, a spell cast), and all of them come back in combat, while Clearcasting or Eclipse is up and while they are unlocked (Edit Mode or `/inst unlock`). The delay can be changed, and the hiding turned off, in the settings.
 
 Each bar hides on its own: the game doesn't let addons compare these values, even out of combat (see [Secret values](#secret-values)), so it can't hide them all together. Barkskin's and Innervate's icons, while their buff is up, hide with their bar.
 
 ### Opacity
 
-Each bar has its own opacity in the settings, from 10 to 100% (opaque, the default): health, mana, energy or rage, and the target's bar. The mana's applies in every form, in caster form as in cat and bear forms. It covers the whole bar, texts included, and for the target's its portrait, level, name, auras and target. What warns you stays bright: the low health border, Innervate's border and the icons on or next to your bars. While the bars are unlocked, they are all opaque.
+Each bar has its own opacity in the settings, from 10 to 100% (opaque), 90% by default: health, mana, energy or rage, and the target's bar. The mana's applies in every form, in caster form as in cat and bear forms. It covers the whole bar, texts included, and for the target's its portrait, level, name, auras and target. What warns you stays bright: the low health border, Innervate's border and the icons on or next to your bars. While the bars are unlocked, they are all opaque.
 
 ### Clearcasting (druids)
 
@@ -191,12 +191,12 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Show the percentage | on | left of each bar |
 | Show the value | on | right of each bar |
 | Low health border under | 30% | 10 to 50% of your health |
-| Opacity: health bar | 100% | 10 to 100%, see [Opacity](#opacity) |
-| Opacity: mana bar | 100% | druids, in every form |
-| Opacity: energy or rage bar | 100% | "Power bar" for the other classes, whatever their power |
-| Opacity: target's bar | 100% | with its portrait, its name, its auras and its target |
+| Opacity: health bar | 90% | 10 to 100%, see [Opacity](#opacity) |
+| Opacity: mana bar | 90% | druids, in every form |
+| Opacity: energy or rage bar | 90% | "Power bar" for the other classes, whatever their power |
+| Opacity: target's bar | 90% | with its portrait, its name, its auras and its target |
 | Hide the full bars out of combat | on | see [Hiding at rest](#hiding-at-rest) |
-| Delay after combat | 30 s | 5 to 120 s |
+| Delay after combat | 20 s | 5 to 120 s |
 | Width of the target's bar | 150% | 100 to 200% of the other bars' width |
 | Show only my debuffs | off | on the target, hides the debuffs you didn't put on it; its buffs all show |
 | Debuffs and buffs upwards | on | on the target: from its bar up, its target under it; off, from its bar down, its target above it |
