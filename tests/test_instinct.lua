@@ -883,7 +883,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
-    .. "Enemies, enemyBars, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
+    .. "Enemies, enemyBars, enemyTargets, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -920,7 +920,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
     "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
-                            enemyBars = true, groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, partyHeals = true,
+                            enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, partyHeals = true,
                             partyTouch = true, missingMark = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
@@ -4374,6 +4374,56 @@ check(not bar(2).marker:IsVisible(), "enemies: no marker")
 FW.setMarker("nameplate2", 8)
 eq(tostring(bar(2).marker:IsVisible()) .. " " .. bar(2).marker.cell .. " " .. size(bar(2).marker), "true 8 of 4x4 20x20", "enemies: marker")
 
+-- Who each enemy targets, right of its bar.
+local function targeted(enemyBar)
+    if enemyBar.targetText.text == "" then return "nobody" end
+    return ("%s %g %g %g"):format(enemyBar.targetText.text, unpack(enemyBar.targetText.textColor))
+end
+eq(("%s %g %d %s"):format(anchor(bar(1).targetText, "LEFT", { [bar(1)] = "bar" }), bar(1).targetText.width, bar(1).targetText.font[2],
+    tostring(bar(1).targetText.wordWrap)), "LEFT bar RIGHT 6 0 120 12 false", "enemies' targets: right of the bar, clear of the outline, on one line")
+eq(targeted(bar(1)), "nobody", "enemies' targets: none")
+bear.target = FW.player
+FW.fire("UNIT_TARGET", "nameplate1")
+eq(targeted(bar(1)) .. ", " .. targeted(bar(2)), "» Me 0.78 0.61 0.43, nobody", "enemies' targets: the player, in the color of their class, for this enemy only")
+FW.party[1] = { name = "Bob", class = "MAGE" }
+bear.target = FW.party[1]
+FW.fire("UNIT_TARGET", "nameplate1")
+eq(targeted(bar(1)), "» Bob 0.25 0.78 0.92", "enemies' targets: another one, in combat")
+bear.target = { name = "Rex", class = "WARRIOR" }
+FW.fire("UNIT_TARGET", "nameplate1")
+eq(targeted(bar(1)), "» Rex 1 1 1", "enemies' targets: a pet, in white")
+FW.party[1].class = nil
+bear.target = FW.party[1]
+FW.fire("UNIT_TARGET", "nameplate1")
+eq(targeted(bar(1)), "» Bob 1 1 1", "enemies' targets: a player whose class isn't known, in white")
+local unitName = FW.env.UnitName
+FW.env.UnitName = function() end
+FW.fire("UNIT_TARGET", "nameplate1")
+FW.env.UnitName = unitName
+eq(targeted(bar(1)), "»  1 1 1", "enemies' targets: a name not known yet")
+FW.settings.enemyTargets:SetValue(false)
+eq(targeted(bar(1)), "nobody", "enemies' targets: turned off, in combat too")
+FW.fire("UNIT_TARGET", "nameplate1")
+eq(targeted(bar(1)), "nobody", "enemies' targets: still off")
+FW.settings.enemyTargets:SetValue(true)
+eq(targeted(bar(1)), "» Bob 1 1 1", "enemies' targets: on again")
+bear.target = nil
+FW.fire("UNIT_TARGET", "nameplate1")
+eq(targeted(bar(1)), "nobody", "enemies' targets: none any more")
+FW.party[1] = nil
+local targetsOption = FW.settings.enemyTargets
+check(targetsOption.initializer.parent == FW.settings.enemyBars.initializer and targetsOption.initializer.modifier() == true, "enemies' targets: its option under the bars'")
+eq(targetsOption.name .. ", " .. F.settings.enemyTargets.name, "Show who each enemy targets, Montrer qui chaque ennemi cible", "enemies' targets: its option's name")
+-- As the bars show, with a secret name and a secret class.
+local ST = M.newWorld({ secret = true })
+ST.login()
+ST.enterCombat()
+ST.setNameplate(1, { name = "Bear", health = 1, healthMax = 2, reaction = 2, fighting = true, target = ST.player })
+ST.setNameplate(2, { name = "Wolf", health = 1, healthMax = 2, reaction = 2, fighting = true })
+local secretBars = ST.env.InstinctEnemies.children
+eq(targeted(secretBars[2]) .. ", " .. targeted(secretBars[3]), "» Me 1 0.49 0.04, nobody", "enemies' targets, secret: shown all the same")
+clean(ST, "enemies' targets, secret")
+
 -- The threat on the target's bar too: the same, on its left edge, clear of its percentage.
 local function testTargetThreat()
     local TT = M.newWorld()
@@ -4413,6 +4463,7 @@ testTargetThreat()
 -- The option, at once, in combat too: nothing is kept up to date while it is off.
 FW.settings.enemyBars:SetValue(false)
 eq(rows(FW), "", "enemies: turned off")
+eq(targetsOption.initializer.modifier(), false, "enemies' targets: greyed out with the bars off")
 bear.health = 4
 FW.fire("UNIT_HEALTH", "nameplate1")
 FW.setNameplate(5, { name = "Boar", health = 1, healthMax = 1, reaction = 2, fighting = true })

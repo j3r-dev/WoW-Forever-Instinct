@@ -6,11 +6,12 @@
 -- that someone else's group fights are left out.
 -- A bar shows the enemy's health, name and raid target marker, a white outline
 -- around the player's target, and the threat on its left edge: yellow as the enemy
--- is about to turn to the player, red once it attacks them.
+-- is about to turn to the player, red once it attacks them. Right of the bar, the name
+-- of who the enemy targets, unless the options turn it off.
 -- The bars can't be clicked: the game refuses to target a nameplate's unit for an
 -- addon (seen in game).
 local _, ns = ...
-local L = ns.L
+local L, read = ns.L, ns.read
 
 local MIN_ENEMIES = 2
 local WIDTH, HEIGHT = 200, 20
@@ -19,6 +20,8 @@ local PLACE_ROWS = 5 -- the height of the block while unlocked, in bars
 local NAME_SIZE = 12
 local INSET = 5 -- from the bar's sides to its texts
 local MARKER_GAP = 4
+local TARGET_WIDTH = 120 -- the target's name, right of the bar
+local TARGET_GAP = 6 -- clear of the outline
 local WHITE = { r = 1, g = 1, b = 1 }
 local OFFSCREEN_CVAR = "nameplateShowOffscreen" -- Blizzard's option, off by default
 local SMOOTH = Enum.StatusBarInterpolation.ExponentialEaseOut
@@ -63,6 +66,20 @@ local function updateSelection(bar)
     ns.showIf(bar.selection, UnitIsUnit(bar.unit, "target"))
 end
 
+-- The name and the class can be secret: the text and the game's color accept them.
+local function updateTarget(bar)
+    local target = bar.unit .. "target"
+    if not (ns.db.enemyTargets and UnitExists(target)) then
+        bar.targetText:SetText("")
+        return
+    end
+    local name = UnitName(target)
+    if not ns.isSecret(name) then name = name or "" end
+    bar.targetText:SetText(("» %s"):format(name))
+    local color = UnitIsPlayer(target) and read(C_ClassColor.GetClassColor, (select(2, UnitClass(target)))) or WHITE
+    bar.targetText:SetTextColor(color.r, color.g, color.b)
+end
+
 local function updateBar(bar)
     updateHealth(bar)
     updateColor(bar)
@@ -70,6 +87,7 @@ local function updateBar(bar)
     updateName(bar)
     updateMarker(bar)
     updateSelection(bar)
+    updateTarget(bar)
 end
 
 -- The block shows during the player's fights, and to be moved.
@@ -102,6 +120,7 @@ local UNIT_EVENTS = {
     UNIT_FLAGS = updateColor, -- dead
     UNIT_THREAT_LIST_UPDATE = updateThreat,
     UNIT_NAME_UPDATE = updateName,
+    UNIT_TARGET = updateTarget,
 }
 -- For all the bars shown.
 local EVENTS = {
@@ -129,6 +148,12 @@ local function createBar(unit)
     bar.nameText:SetJustifyH("LEFT")
     bar.nameText:SetWordWrap(false) -- one line, cut short
     ns.bars.setFont(bar.nameText, NAME_SIZE)
+    bar.targetText = bar.texts:CreateFontString(nil, "OVERLAY")
+    bar.targetText:SetPoint("LEFT", bar, "RIGHT", TARGET_GAP, 0)
+    bar.targetText:SetWidth(TARGET_WIDTH)
+    bar.targetText:SetJustifyH("LEFT")
+    bar.targetText:SetWordWrap(false)
+    ns.bars.setFont(bar.targetText, NAME_SIZE)
     bar.marker = ns.bars.createMarker(bar)
     bar.marker:SetSize(HEIGHT, HEIGHT)
     bar.marker:SetPoint("RIGHT", bar, "LEFT", -MARKER_GAP, 0)
@@ -161,14 +186,17 @@ local function keepOffscreenNameplates()
     ns.print(L.OFFSCREEN_ON:format(UNIT_NAMEPLATES_SHOW_OFFSCREEN or "Show Offscreen Nameplates"))
 end
 
--- The option, and the block's place. Nothing in it is secure: all this applies in
+-- The options, and the block's place. Nothing in it is secure: all this applies in
 -- combat too.
 local function setUp()
     local unlocked = ns.bars.isUnlocked()
     ns.bars.moveTo(block, ns.db.enemiesPosition)
     updateBlock()
     block.veil:SetShown(unlocked and ns.db.enemyBars)
-    for unit, bar in pairs(enemyBars) do setShown(bar, isFighting(unit)) end
+    for unit, bar in pairs(enemyBars) do
+        setShown(bar, isFighting(unit))
+        updateTarget(bar)
+    end
     keepOffscreenNameplates()
 end
 
@@ -190,7 +218,7 @@ end
 -- Called by Core.lua and Options.lua
 ---------------------------------------------------------------------------
 
--- The option changed, or /inst reset moved the block.
+-- An option changed, or /inst reset moved the block.
 enemies.applySettings = setUp
 
 function enemies.init()

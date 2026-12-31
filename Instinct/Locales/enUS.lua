@@ -70,6 +70,8 @@ ns.L = {
     OPTION_ENEMY_BARS_TOOLTIP = "During your fights, from two enemies, a bar for each one that fights: its health, name and marker, a "
         .. "white outline for your target, and on its left edge, yellow if it is about to turn to you, red if it attacks "
         .. "you. Only for the enemies whose nameplate shows. The bars move on their own with /inst unlock or in Edit Mode.",
+    OPTION_ENEMY_TARGETS = "Show who each enemy targets",
+    OPTION_ENEMY_TARGETS_TOOLTIP = "Its name, right of the enemy's bar, in the color of the class for a player.",
     SECTION_GROUP = "Group and raid",
     OPTION_GROUP_FRAMES = "Instinct's character, group and raid frames",
     OPTION_GROUP_FRAMES_TOOLTIP = "A cell for you, always shown, and one per member of your group and of the raid's "

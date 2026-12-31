@@ -116,8 +116,11 @@ function options.init()
         L.OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_ENEMIES))
-    addCheckbox("enemyBars", L.OPTION_ENEMY_BARS, function() ns.enemies.applySettings() end,
-        L.OPTION_ENEMY_BARS_TOOLTIP)
+    local function applyEnemies() ns.enemies.applySettings() end
+    local enemyBars = addCheckbox("enemyBars", L.OPTION_ENEMY_BARS, applyEnemies, L.OPTION_ENEMY_BARS_TOOLTIP)
+    local enemyTargets = addCheckbox("enemyTargets", L.OPTION_ENEMY_TARGETS, applyEnemies,
+        L.OPTION_ENEMY_TARGETS_TOOLTIP)
+    enemyTargets:SetParentInitializer(enemyBars, function() return ns.db.enemyBars end) -- greyed out when off
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_GROUP))
     local function applyGroup() ns.groupFrames.applySettings() end

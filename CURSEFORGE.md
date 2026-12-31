@@ -8,7 +8,7 @@ Most of it works for **every class**. **Druids** also get click-healing, click-c
 
 - **Your health and power**, under your character. A red border warns you when your health is low, and the bars hide out of combat once they are full.
 - **Your target**: health, name, level colored by difficulty, elite and rare dragon, raid marker, combo points. Its debuffs and buffs show in a grid, with yours apart from everyone else's. You also see its own target, and a click selects it.
-- **The enemies in combat**: from two enemies, one bar for each, with its health, name and raid marker.
+- **The enemies in combat**: from two enemies, one bar for each, with its health, name, raid marker and who it is targeting.
 - **Threat**, on the bars of your target and of these enemies: yellow when one is about to turn to you, red while it attacks you.
 - **You, your group and your raid** in compact cells: class, level, health, incoming heals, shields, power, role, debuffs, your own buffs, pets, range, ready checks, summons. Left click to target, right click for the game's menu.
 - **A spell or an item on your bars**: choose what a left click on your health bar and on your power bar uses, such as a potion, a bandage or a defensive spell.

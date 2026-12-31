@@ -270,6 +270,8 @@ function M.newWorld(opts)
         if member then return W.party[tonumber(member)] end
         member = name:match("^nameplate(%d+)$")
         if member then return W.nameplates[tonumber(member)] end
+        member = name:match("^(nameplate%d+)target$")
+        if member then return (unit(member) or {}).target end
         member = name:match("^raid(%d+)$")
         if member then return W.raid[tonumber(member)] end
     end
@@ -289,6 +291,13 @@ function M.newWorld(opts)
         return hide(member.name), 0, hide(member.group or 1)
     end
     env.GetNumGroupMembers = function() return W.raid[1] and #W.raid or W.party[1] and #W.party + 1 or 0 end
+    env.UnitIsPlayer = function(name)
+        local u = unit(name)
+        for _, list in ipairs({ { W.player }, W.party, W.raid }) do
+            for _, member in ipairs(list) do if member == u then return true end end
+        end
+        return false
+    end
     env.UnitClass = function(name)
         if name == "player" then return W.player.className, W.player.class, W.player.class == "DRUID" and 11 or 1 end
         local class = unit(name) and unit(name).class
@@ -298,6 +307,13 @@ function M.newWorld(opts)
         DRUID = { r = 1, g = 0.49, b = 0.04 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 },
         HUNTER = { r = 0.67, g = 0.83, b = 0.45 },
     }
+    -- Takes a secret class too, for a secret color.
+    env.C_ClassColor = { GetClassColor = function(className)
+        assert(className ~= nil, "GetClassColor: no class")
+        local color, hidden = env.RAID_CLASS_COLORS[M.reveal(className)], env.issecretvalue(className)
+        if color and hidden then return { r = M.secret(color.r), g = M.secret(color.g), b = M.secret(color.b) } end
+        return color
+    end }
     -- What the group's frames show, per member (W.party).
     local function memberField(name, key) return unit(name) and unit(name)[key] end
     env.PLAYER_OFFLINE, env.DEAD = "Offline", "Dead"
@@ -815,7 +831,7 @@ function M.newWorld(opts)
     end
     function FontString:SetWordWrap(wrap) self.wordWrap = wrap end
     function FontString:SetJustifyH(justify) self.justifyH = justify end
-    function FontString:SetTextColor(r, g, b) self.textColor = { r, g, b } end
+    function FontString:SetTextColor(r, g, b) self.textColor = { M.reveal(r), M.reveal(g), M.reveal(b) } end
 
     local Frame = setmetatable({}, { __index = Region })
     Frame.__index = Frame
