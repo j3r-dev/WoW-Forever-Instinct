@@ -112,6 +112,8 @@ function options.init()
         L.OPTION_ONLY_MY_DEBUFFS_TOOLTIP)
     addCheckbox("aurasUp", L.OPTION_AURAS_UP, nil, L.OPTION_AURAS_UP_TOOLTIP)
     addCheckbox("showTargetOfTarget", L.OPTION_TARGET_OF_TARGET, nil, L.OPTION_TARGET_OF_TARGET_TOOLTIP)
+    addCheckbox("targetCast", L.OPTION_TARGET_CAST, function() ns.targetCast.applySettings() end,
+        L.OPTION_TARGET_CAST_TOOLTIP)
     addCheckbox("hideBlizzardTarget", L.OPTION_HIDE_BLIZZARD_TARGET, function() ns.updateBlizzardFrames() end,
         L.OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP)
 

@@ -143,6 +143,12 @@ local function place()
     own:SetPoint("TOP", bar, "BOTTOM", 0, -OWN_GAP / scale)
 end
 
+-- From the target's bar down to under the first line of the player's own, with their
+-- time left. For what the target casts (TargetCast.lua).
+function targetAuras.ownHeight()
+    return OWN_GAP + ns.bars.target:GetHeight() * (1 + LINE_SPACING / ICON_SIZE)
+end
+
 ---------------------------------------------------------------------------
 -- Called by Core.lua and Options.lua
 ---------------------------------------------------------------------------
@@ -159,7 +165,7 @@ function targetAuras.init()
     others:SetUnit("target")
     targetAuras.applySettings()
     place()
-    ns.bars.onSettingsApplied = place -- with the bar's size, out of combat
+    ns.bars.onSettingsApplied(place) -- with the bar's size, out of combat
 
     -- The containers follow their unit's auras, but not a new target: they show
     -- the new one's when told.

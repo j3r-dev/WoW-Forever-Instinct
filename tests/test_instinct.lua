@@ -882,7 +882,7 @@ for _, initializer in ipairs(O.category.initializers) do
 end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
-    .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
+    .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, targetCast, hideBlizzardTarget, "
     .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
@@ -4613,6 +4613,105 @@ eq(second.threat.value .. " " .. second.threat.attacked.alpha .. " " .. second.s
 clean(ES, "enemies, secret")
 end
 testEnemies()
+
+-- What the target casts, under the first line of the player's auras on it.
+local function testTargetCast()
+    local TC = M.newWorld({ secret = true })
+    TC.login()
+    local cast, target = TC.env.InstinctTargetCast, TC.bars().target
+    local function color(part) return ("%g %g %g"):format(part.vertexColor:GetRGB()) end
+    -- "name icon from-to value, the color of the fill, of the rest", as the game draws them.
+    local function drawn()
+        if not cast:IsVisible() then return "none" end
+        TC.call(cast.scripts.OnUpdate, cast, 0.01)
+        local bar = cast.bar
+        return ("%s %s %g-%g %g, %s, %s"):format(M.reveal(cast.nameText.text), cast.icon.texture, bar.min, bar.max, bar.value,
+            color(bar:GetStatusBarTexture()), color(bar.background))
+    end
+    local orange, grey, dark = "0.85 0.5 0.1", "0.5 0.5 0.5", "0.1 0.1 0.1"
+    local mage = { name = "Mage", health = 5, healthMax = 10, reaction = 2 }
+    TC.setTarget(mage)
+    eq(drawn(), "none", "target's cast: nothing cast")
+    local now = TC.now
+    mage.cast = { name = "Fireball", icon = 135812, from = now, to = now + 3 }
+    TC.fire("UNIT_SPELLCAST_START", "target")
+    eq(drawn(), ("Fireball 135812 %g-%g %g, %s, %s"):format(now * 1000, now * 1000 + 3000, now * 1000, orange, dark), "target's cast: its start")
+    TC.advance(2)
+    eq(drawn(), ("Fireball 135812 %g-%g %g, %s, %s"):format(now * 1000, now * 1000 + 3000, now * 1000 + 2000, orange, dark), "target's cast: fills with the time")
+    mage.cast.to = now + 4
+    TC.fire("UNIT_SPELLCAST_DELAYED", "target")
+    eq(cast.bar.max, now * 1000 + 4000, "target's cast: delayed")
+    mage.cast.locked = true
+    TC.fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+    check(drawn():find(grey .. ", " .. dark, 1, true), "target's cast: grey while it can't be interrupted")
+    mage.cast.locked = false
+    TC.fire("UNIT_SPELLCAST_INTERRUPTIBLE", "target")
+    check(drawn():find(orange .. ", " .. dark, 1, true), "target's cast: it can be again")
+    for _, event in ipairs({ "STOP", "FAILED", "INTERRUPTED" }) do
+        local spell = mage.cast
+        mage.cast = nil
+        TC.fire("UNIT_SPELLCAST_" .. event, "target")
+        eq(drawn(), "none", "target's cast: over, " .. event)
+        mage.cast = spell
+        TC.fire("UNIT_SPELLCAST_START", "target")
+        check(cast:IsVisible(), "target's cast: another one after " .. event)
+    end
+    -- A channel: the rest is lit, and shrinks.
+    mage.cast = { name = "Blizzard", icon = 135857, from = now, to = now + 8, channel = true }
+    TC.fire("UNIT_SPELLCAST_CHANNEL_START", "target")
+    eq(drawn(), ("Blizzard 135857 %g-%g %g, %s, %s"):format(now * 1000, now * 1000 + 8000, now * 1000 + 2000, dark, orange), "target's channel: empties")
+    mage.cast.to = now + 6
+    TC.fire("UNIT_SPELLCAST_CHANNEL_UPDATE", "target")
+    eq(cast.bar.max, now * 1000 + 6000, "target's channel: shortened")
+    mage.cast.locked = true
+    TC.fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+    check(drawn():find(dark .. ", " .. grey, 1, true), "target's channel: can't be interrupted")
+    -- With the target.
+    TC.setTarget({ name = "Wolf", health = 5, healthMax = 10, reaction = 2 })
+    eq(drawn(), "none", "target's cast: not the new target's")
+    TC.setTarget(mage)
+    check(drawn():find("Blizzard", 1, true), "target's cast: a target already casting")
+    TC.setTarget(nil)
+    eq(drawn(), "none", "target's cast: no target")
+    TC.setTarget(mage)
+    mage.cast = nil
+    TC.fire("UNIT_SPELLCAST_CHANNEL_STOP", "target")
+    eq(drawn(), "none", "target's channel: over")
+    -- The player's own aren't secret.
+    TC.player.cast = { name = "Slam", icon = 1, from = now, to = now + 1 }
+    TC.setTarget(TC.player)
+    check(drawn():find("Slam 1 ", 1, true), "target's cast: oneself")
+    -- Its place and its size, from the options.
+    local frames = { [target] = "target", [cast.iconFrame] = "icon" }
+    eq(anchor(cast, "TOPLEFT", frames) .. ", " .. anchor(cast, "TOPRIGHT", frames), "TOPLEFT target BOTTOMLEFT 0 -46.25, TOPRIGHT target BOTTOMRIGHT 0 -46.25",
+        "target's cast: under the first line of the player's auras, as wide as the bar")
+    eq(("%d %s, %s, %d"):format(cast.height, size(cast.iconFrame), anchor(cast.bar, "TOPLEFT", frames), cast.nameText.font[2]),
+        "20 20x20, TOPLEFT icon TOPRIGHT 4 0, 14", "target's cast: as high as the player's bars")
+    check(cast.nameText.wordWrap == false and cast.nameText:anchor("RIGHT"), "target's cast: a long name is cut short")
+    eq(table.concat(cast.bar.background.color, " "), "1 1 1 1", "target's cast: its empty part takes the color given")
+    TC.settings.barHeight:SetValue(28)
+    TC.settings.fontSize:SetValue(16)
+    eq(("%g %d %s %d"):format(cast:anchor("TOPLEFT")[5], cast.height, size(cast.iconFrame), cast.nameText.font[2]), "-59.25 28 28x28 16",
+        "target's cast: follows the options' sizes")
+    -- The option, in combat too.
+    local option = TC.settings.targetCast
+    TC.enterCombat()
+    option:SetValue(false)
+    eq(drawn(), "none", "target's cast: turned off")
+    TC.fire("UNIT_SPELLCAST_START", "target")
+    eq(drawn(), "none", "target's cast: still off")
+    option:SetValue(true)
+    check(drawn():find("Slam", 1, true), "target's cast: on again")
+    eq(option.name .. ", " .. F.settings.targetCast.name, "Show what the target casts, Afficher le sort que lance la cible", "target's cast: its option's name")
+    clean(TC, "target's cast")
+    -- After a /reload, the target may be casting already.
+    TC = M.newWorld()
+    TC.target = { name = "Mage", health = 5, healthMax = 10, reaction = 2, cast = { name = "Frostbolt", icon = 2, from = 0, to = 9 } }
+    TC.login()
+    check(TC.env.InstinctTargetCast:IsVisible(), "target's cast: at login")
+    clean(TC, "target's cast, at login")
+end
+testTargetCast()
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

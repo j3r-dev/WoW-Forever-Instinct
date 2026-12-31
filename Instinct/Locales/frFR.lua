@@ -54,6 +54,8 @@ for key, text in pairs({
     OPTION_AURAS_UP_TOOLTIP = "Les lignes d'altérations et d'améliorations de la cible montent à partir de sa barre, et la cible de la cible s'affiche en dessous. Décochée, les lignes descendent, et la cible de la cible s'affiche au-dessus de la barre.",
     OPTION_TARGET_OF_TARGET = "Afficher la cible de la cible",
     OPTION_TARGET_OF_TARGET_TOOLTIP = "Son portrait, sa vie et son nom à droite de la barre de la cible, au-dessus ou en dessous : qui la cible attaque.",
+    OPTION_TARGET_CAST = "Afficher le sort que lance la cible",
+    OPTION_TARGET_CAST_TOOLTIP = "Sous la barre de la cible et vos altérations : l'icône du sort, son nom, et une barre qui se remplit jusqu'au lancement, ou se vide pendant une canalisation. Grise si le sort ne peut pas être interrompu. Les sorts instantanés ne s'affichent pas.",
     OPTION_HIDE_BLIZZARD_TARGET = "Cacher le cadre de cible de Blizzard",
     OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP = "La barre de la cible montre sa vie, son niveau et son nom : le cadre de Blizzard se cache, avec sa barre d'incantation et la cible de la cible.",
     SECTION_ENEMIES = "Ennemis",

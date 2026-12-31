@@ -25,6 +25,9 @@ local KNOWN_EVENTS = {
     UNIT_OTHER_PARTY_CHANGED = true, UNIT_IN_RANGE_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true,
     UNIT_PET = true, UNIT_HAPPINESS = true, PLAYER_UPDATE_RESTING = true, UNIT_AURA = true,
     NAME_PLATE_UNIT_ADDED = true, NAME_PLATE_UNIT_REMOVED = true, UNIT_THREAT_LIST_UPDATE = true,
+    UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_DELAYED = true, UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true,
+    UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_CHANNEL_UPDATE = true,
+    UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_INTERRUPTIBLE = true, UNIT_SPELLCAST_NOT_INTERRUPTIBLE = true,
 }
 
 ---------------------------------------------------------------------------
@@ -297,6 +300,26 @@ function M.newWorld(opts)
             for _, member in ipairs(list) do if member == u then return true end end
         end
         return false
+    end
+    -- A unit's cast: { name, icon, from, to (seconds), channel, locked }. Always secret, but for the player's.
+    local function castInfo(name, channel)
+        local u = unit(name)
+        local cast = u and u.cast
+        if not cast or (cast.channel == true) ~= channel then return end
+        local function give(value)
+            if u == W.player or value == nil then return value end
+            return M.secret(value)
+        end
+        return give(cast.name .. " (internal)"), give(cast.name), give(cast.icon), give(cast.from * 1000), give(cast.to * 1000), false,
+            give(cast.locked), give
+    end
+    env.UnitCastingInfo = function(name)
+        local title, text, icon, from, to, tradeskill, locked, give = castInfo(name, false)
+        if give then return title, text, icon, from, to, tradeskill, give("Cast-1"), locked, give(1), 1, 0 end
+    end
+    env.UnitChannelInfo = function(name)
+        local title, text, icon, from, to, tradeskill, locked, give = castInfo(name, true)
+        if give then return title, text, icon, from, to, tradeskill, locked, give(1), false, 0, 1 end
     end
     env.UnitClass = function(name)
         if name == "player" then return W.player.className, W.player.class, W.player.class == "DRUID" and 11 or 1 end
@@ -802,7 +825,12 @@ function M.newWorld(opts)
 
     local Texture = setmetatable({}, { __index = Region })
     Texture.__index = Texture
-    function Texture:SetTexture(path) self.texture = path end
+    function Texture:SetTexture(path) self.texture = M.reveal(path) end
+    function Texture:SetVertexColor(r, g, b) self.vertexColor = env.CreateColor(r, g, b) end
+    function Texture:SetVertexColorFromBoolean(boolean, ifTrue, ifFalse)
+        assert(type(M.reveal(boolean)) == "boolean" and ifTrue.GetRGB and ifFalse.GetRGB, "a boolean and two colors")
+        self.vertexColor = M.reveal(boolean) and ifTrue or ifFalse
+    end
     function Texture:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
     function Texture:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function Texture:SetTexCoord(...) self.texCoord = { ... } end

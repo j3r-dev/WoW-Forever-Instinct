@@ -62,6 +62,8 @@ ns.L = {
     OPTION_TARGET_OF_TARGET = "Show the target's target",
     OPTION_TARGET_OF_TARGET_TOOLTIP = "Its portrait, health and name right of the target's bar, above or under it: "
         .. "who the target is attacking.",
+    OPTION_TARGET_CAST = "Show what the target casts",
+    OPTION_TARGET_CAST_TOOLTIP = "Under the target's bar and your own debuffs: the spell's icon, its name, and a bar that fills until it goes off, or empties while the target channels it. Grey if it can't be interrupted. Spells without any cast time don't show.",
     OPTION_HIDE_BLIZZARD_TARGET = "Hide Blizzard's target frame",
     OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP = "The target's bar shows its health, level and name: Blizzard's frame "
         .. "hides, with its cast bar and its target's target.",

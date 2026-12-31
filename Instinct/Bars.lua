@@ -119,6 +119,7 @@ local idleTimer
 local wasAllShown -- as updateVisibility last ran
 local unlocked = false
 local unlockedCallbacks = {} -- called when that changes (bars.onUnlockedChanged)
+local settingsCallbacks = {} -- called with the bars' new sizes (bars.onSettingsApplied)
 local targetHovered = false
 local rowFollowers = {} -- frame -> its row, "TOP" or "BOTTOM": hidden at rest with it (bars.fadeWithRow)
 local lowHealthShown -- the low health outline's opacity: a curve from the options' threshold
@@ -219,6 +220,7 @@ local function createFlatBar(parent)
     background:SetPoint("TOPLEFT", bar:GetStatusBarTexture(), "TOPRIGHT")
     background:SetPoint("BOTTOMRIGHT")
     background:SetColorTexture(BACKGROUND_COLOR.r, BACKGROUND_COLOR.g, BACKGROUND_COLOR.b, 1)
+    bar.background = background
 
     local shade = bar:CreateTexture(nil, "ARTWORK", nil, 1) -- over the fill
     shade:SetAllPoints()
@@ -890,7 +892,7 @@ end
 -- which reaches bars.OUTLINE_WIDTH out of the bar it outlines. Returns its four
 -- edges.
 -- bars.createFlatBar(parent): a bar like these ones, its texts to be put on its
--- `texts` frame. bars.percentText(percent): how they write a percentage.
+-- `texts` frame; its `background` is its empty part. bars.percentText(percent): how they write a percentage.
 -- bars.powerTypeColor(UnitPowerType(unit)): the color of a unit's power.
 -- bars.healthColor(unit): the color of a unit's health, by its reaction.
 -- bars.createThreat(bar), bars.updateThreat(threat, unit): the player's threat on a
@@ -903,6 +905,8 @@ end
 -- bars.isUnlocked(): whether the bars can be dragged.
 -- bars.onVisibilityChanged: called when either of them may have changed.
 -- bars.onUnlockedChanged(callback): called when the bars are unlocked or locked.
+-- bars.onSettingsApplied(callback): called when their sizes may have changed, out of
+-- combat.
 -- bars.makeMovable(frame, key, handle), bars.moveTo(frame, position),
 -- bars.createVeil(frame): for another block that moves with them unlocked.
 -- bars.fadeWithRow(frame, side): the frame, shown on a row of bars.frame
@@ -931,6 +935,7 @@ bars.moveTo = moveTo
 bars.createVeil = createVeil
 function bars.isUnlocked() return unlocked end
 function bars.onUnlockedChanged(callback) table.insert(unlockedCallbacks, callback) end
+function bars.onSettingsApplied(callback) table.insert(settingsCallbacks, callback) end
 function bars.fadeWithRow(follower, side) rowFollowers[follower] = side end -- shown at login
 
 -- The player's bars and the target's, each at its saved place.
@@ -967,7 +972,7 @@ function bars.applySettings()
     updateHealth() -- the low health threshold
     updateTarget() -- the dragon's scale
     updateVisibility()
-    if bars.onSettingsApplied then bars.onSettingsApplied() end -- TargetAuras.lua
+    for _, callback in ipairs(settingsCallbacks) do callback() end
 end
 
 -- Shows the bars again for the options' delay out of combat, as after a fight.

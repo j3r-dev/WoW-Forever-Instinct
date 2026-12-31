@@ -8,6 +8,7 @@
 --                     Blizzard's personal resource display; the target's health,
 --                     level, name and target
 --   TargetAuras.lua   the target's debuffs and buffs, right of its bar
+--   TargetCast.lua    what the target casts, under its bar
 --   Procs.lua         proc alerts on the bars: icon, power bar's color, sound
 --   Clearcasting.lua  Clearcasting proc alert on the bars (druids)
 --   Eclipse.lua       Eclipse proc alert: time for Starfire (druids)
@@ -52,6 +53,7 @@ ns.DEFAULTS = {
     onlyMyDebuffs = false, -- on the target, the player's debuffs only
     aurasUp = true, -- the target's debuffs and buffs go up from its bar, its target under it
     showTargetOfTarget = true, -- right of the target's bar
+    targetCast = true, -- what the target casts, under its bar
     hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
     enemyBars = true, -- the monsters that fight, from two of them, during the player's fights
     enemyTargets = true, -- who each one targets, right of its bar
@@ -343,6 +345,7 @@ loader:SetScript("OnEvent", function()
         ns.druidSpells.init()
     end
     if ns.isWarrior then ns.battleShout.init() end
+    ns.targetCast.init()
     ns.options.init()
     -- Last: Blizzard's aura container is the newest API the addon uses, an
     -- error there spares the rest.

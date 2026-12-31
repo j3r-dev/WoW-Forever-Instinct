@@ -14,6 +14,7 @@ Locales\frFR.lua
 Core.lua
 Bars.lua
 TargetAuras.lua
+TargetCast.lua
 Procs.lua
 Clearcasting.lua
 Eclipse.lua
