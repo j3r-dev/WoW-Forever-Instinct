@@ -1,9 +1,9 @@
 -- The addon's page in the game's options (Options > AddOns > Instinct, /inst,
 -- or the minimap's addons menu): the bars' size, texts and low health border,
 -- their opacity, their hiding out of combat, what a click on them uses, the
--- target's bar, debuffs and target, Blizzard's target frame, the group's and the
--- raid's cells (for druids, their cures and the missing marks), for druids the
--- procs' sound and alerts and Innervate's border, and for warriors Battle
+-- target's bar, debuffs and target, Blizzard's target frame, the enemies' bars, the
+-- group's and the raid's cells (for druids, their cures and the missing marks), for
+-- druids the procs' sound and alerts and Innervate's border, and for warriors Battle
 -- Shout's icon. The game saves each value in InstinctDB (ns.db, see ns.DEFAULTS
 -- in Core.lua), and it applies at once (the bars' and the cells', once out of
 -- combat).
@@ -114,6 +114,10 @@ function options.init()
     addCheckbox("showTargetOfTarget", L.OPTION_TARGET_OF_TARGET, nil, L.OPTION_TARGET_OF_TARGET_TOOLTIP)
     addCheckbox("hideBlizzardTarget", L.OPTION_HIDE_BLIZZARD_TARGET, function() ns.updateBlizzardFrames() end,
         L.OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP)
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_ENEMIES))
+    addCheckbox("enemyBars", L.OPTION_ENEMY_BARS, function() ns.enemies.applySettings() end,
+        L.OPTION_ENEMY_BARS_TOOLTIP)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_GROUP))
     local function applyGroup() ns.groupFrames.applySettings() end

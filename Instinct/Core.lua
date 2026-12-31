@@ -20,6 +20,7 @@
 --   PartyCures.lua    squares at the end of these cells, to cure the poisons and
 --                     the curses and to heal with a click, and who lacks Mark of
 --                     the Wild (druids)
+--   Enemies.lua       the monsters that fight, a bar per enemy
 --   BattleShout.lua   Battle Shout's icon left of the bars while it is up
 --                     (warriors)
 --   Options.lua       the addon's page in the game's options (Options > AddOns)
@@ -30,6 +31,8 @@ local L = ns.L
 local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -98 }
 -- The group's cells, where Blizzard's are, beside its raid tools' tab.
 local DEFAULT_GROUP_POSITION = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -147 }
+-- The enemies' bars, right of the character.
+local DEFAULT_ENEMIES_POSITION = { point = "TOPRIGHT", relativePoint = "RIGHT", x = -260, y = 120 }
 
 -- Saved settings and their default values (the options' Defaults button too).
 ns.DEFAULTS = {
@@ -50,6 +53,7 @@ ns.DEFAULTS = {
     aurasUp = true, -- the target's debuffs and buffs go up from its bar, its target under it
     showTargetOfTarget = true, -- right of the target's bar
     hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
+    enemyBars = true, -- the monsters that fight, from two of them, during the player's fights
     -- What a click uses: "spell:<ID>", "item:<ID>" or "none" (BarClicks.lua).
     healthClick = "none", -- druids: Barkskin (at login, below)
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
@@ -90,6 +94,12 @@ function ns.read(fn, ...)
     local ok, value = pcall(fn, ...)
     if ok and not ns.isSecret(value) then return value end
     return nil
+end
+
+-- Shown or not through its opacity, by a boolean that can be secret, or nil.
+function ns.showIf(region, value)
+    if not ns.isSecret(value) then value = value == true end
+    region:SetAlphaFromBoolean(value, 1, 0)
 end
 
 function ns.print(text)
@@ -162,8 +172,10 @@ function ns.resetPlaces()
     ns.db.targetPlace = nil -- with room for its auras again
     ns.db.groupPosition = CopyTable(DEFAULT_GROUP_POSITION)
     ns.db.raidPosition = nil -- right of the group's cells again
+    ns.db.enemiesPosition = CopyTable(DEFAULT_ENEMIES_POSITION)
     ns.bars.place()
     ns.groupFrames.applySettings()
+    ns.enemies.applySettings()
     ns.print(L.RESET)
 end
 
@@ -315,6 +327,7 @@ loader:SetScript("OnEvent", function()
     db.position = db.position or CopyTable(DEFAULT_POSITION)
     db.targetPosition = nil -- 1.0.0's: its default place, saved too, has no room for the auras
     db.groupPosition = db.groupPosition or CopyTable(DEFAULT_GROUP_POSITION)
+    db.enemiesPosition = db.enemiesPosition or CopyTable(DEFAULT_ENEMIES_POSITION)
     ns.db = db
 
     turnOffBlizzardBars()
@@ -334,4 +347,5 @@ loader:SetScript("OnEvent", function()
     ns.groupFrames.init()
     if ns.isDruid then ns.partyCures.init() end
     ns.updateBlizzardFrames() -- once the addon's are there
+    ns.enemies.init()
 end)

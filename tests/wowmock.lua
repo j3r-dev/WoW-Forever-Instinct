@@ -24,6 +24,7 @@ local KNOWN_EVENTS = {
     UNIT_POWER_UPDATE = true, UNIT_FLAGS = true, UNIT_CONNECTION = true, UNIT_PHASE = true,
     UNIT_OTHER_PARTY_CHANGED = true, UNIT_IN_RANGE_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true,
     UNIT_PET = true, UNIT_HAPPINESS = true, PLAYER_UPDATE_RESTING = true, UNIT_AURA = true,
+    NAME_PLATE_UNIT_ADDED = true, NAME_PLATE_UNIT_REMOVED = true, UNIT_THREAT_LIST_UPDATE = true,
 }
 
 ---------------------------------------------------------------------------
@@ -145,6 +146,9 @@ function M.newWorld(opts)
     -- W.player's too) }
     W.party = {}
     W.raid = {} -- all its members, W.player too, in the raid's order, each with its `group`
+    -- The units whose nameplate shows, by its number, as W.target; fighting, attacksPlayer, threatStatus (0 to 3, nil
+    -- without any threat from the player).
+    W.nameplates = {}
     W.buffs = {} -- the player's: { name, spellId, applications }, hidden in combat like the game's
     -- Spells: known or not, cost (Clearcasting's probe), cooldown; harmful, and in the
     -- spellbook passive, lowRank (a higher one is known) or hidden (in a hidden page).
@@ -216,6 +220,9 @@ function M.newWorld(opts)
     env.GetLocale = function() return opts.locale or "enUS" end
     env.GetTime = function() return W.now end
     env.CopyTable = deepcopy
+    env.tDeleteItem = function(list, item)
+        for i = #list, 1, -1 do if list[i] == item then table.remove(list, i) end end
+    end
     env.InCombatLockdown = function() return W.inCombat end
 
     local function addTimer(delay, fn, interval)
@@ -261,6 +268,8 @@ function M.newWorld(opts)
         if name == "targettarget" then return W.target and W.target.target end
         local member = name:match("^party([1-4])$")
         if member then return W.party[tonumber(member)] end
+        member = name:match("^nameplate(%d+)$")
+        if member then return W.nameplates[tonumber(member)] end
         member = name:match("^raid(%d+)$")
         if member then return W.raid[tonumber(member)] end
     end
@@ -330,6 +339,12 @@ function M.newWorld(opts)
     env.UnitIsDeadOrGhost = function(name) return env.UnitIsDead(name) or env.UnitIsGhost(name) end
     env.UnitIsVisible = function(name) return unit(name) ~= nil and not unit(name).far end
     env.UnitIsTapDenied = function(name) return unit(name) and unit(name).tapDenied or false end
+    env.UnitAffectingCombat = function(name) return unit(name) ~= nil and unit(name).fighting == true end
+    env.UnitDetailedThreatSituation = function(name, mob)
+        assert(name == "player")
+        local u = unit(mob)
+        if u and u.threatStatus then return hide(u.attacksPlayer == true), hide(u.threatStatus) end
+    end
     env.UnitClassification = function(name) return unit(name) and unit(name).classification or "normal" end
     env.UnitIsBossMob = function(name) return unit(name) and unit(name).boss or false end
     -- Always secret for addons, but nil without a marker; anything without the unit.
@@ -345,7 +360,7 @@ function M.newWorld(opts)
     env.UnitName = function(name) return hide(unit(name) and (unit(name).name or "Wolf")) end
     env.UnitEffectiveLevel = function(name) return unit(name) and (unit(name).level or 10) or 0 end
     env.UnitCanAttack = function(name, other)
-        assert(name == "player" and other == "target")
+        assert(name == "player")
         local u = unit(other)
         if not u then return false end
         if u.canAttack ~= nil then return u.canAttack end
@@ -1316,6 +1331,12 @@ function M.newWorld(opts)
         return M.newWorld({ db = env.InstinctDB, cvars = W.cvars, editMode = W.editMode,
                             locale = opts.locale, class = opts.class, secret = opts.secret })
     end
+    -- A nameplate showing for a unit, or hiding (nil): the unit is still there during the event.
+    function W.setNameplate(index, shownUnit)
+        if shownUnit then W.nameplates[index] = shownUnit end
+        W.fire(shownUnit and "NAME_PLATE_UNIT_ADDED" or "NAME_PLATE_UNIT_REMOVED", "nameplate" .. index)
+        W.nameplates[index] = shownUnit
+    end
     -- Entering combat: PLAYER_REGEN_DISABLED comes just before the restrictions,
     -- PLAYER_REGEN_ENABLED just after them.
     function W.enterCombat()
@@ -1403,7 +1424,7 @@ function M.newWorld(opts)
 
     -- The addon's frames: the bars' frame holds the target's, health, power and
     -- mana bars (in that order), then the highlight. The portrait, the target's
-    -- target and the combo points' row are on the target's bar, after its texts.
+    -- target and the combo points' row are on the target's bar, after its texts and its threat.
     function W.bars()
         local frame = env.InstinctResourceBars
         local c = frame.children -- each bar in a frame of its own; c[3]: the low health outline
@@ -1411,7 +1432,7 @@ function M.newWorld(opts)
         local t = target.children
         return { frame = frame, target = target, health = c[2].children[1], power = c[4].children[1],
                  mana = c[5].children[1], highlight = c[6],
-                 portrait = t[2], targetOfTarget = t[3], combo = t[4], targetHighlight = t[5] }
+                 threat = t[2], portrait = t[3], targetOfTarget = t[4], combo = t[5], targetHighlight = t[6] }
     end
 
     return W

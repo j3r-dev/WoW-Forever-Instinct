@@ -41,6 +41,9 @@ local NAME_GAP = 5 -- between the target's bar and its level and name, above it
 local LEVEL_EXTRA_SIZE = 4 -- the target's level is bigger than the texts: read at a glance
 local LEVEL_SPACING = 4 -- between the target's level and its name
 local TEXT_INSET = 6 -- from a bar's sides to its texts; the target's name too, in line with its percentage
+local THREAT_WIDTH = 5
+local THREAT_COLOR = { r = 1, g = 0.9, b = 0.1 } -- yellow: about to attack the player
+local ATTACKED_COLOR = { r = 1, g = 0, b = 0 }
 local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- a level that can't be attacked, gold as Blizzard's
 local TARGET_OF_TARGET_ARROW = "»" -- before the target's target: whose target it is
 local TARGET_OF_TARGET_SCALE = 1.5 -- the target's target's portrait, in heights of the target's bar
@@ -115,6 +118,7 @@ local idle = false -- out of combat for the options' delay (ns.db.idleDelay)
 local idleTimer
 local wasAllShown -- as updateVisibility last ran
 local unlocked = false
+local unlockedCallbacks = {} -- called when that changes (bars.onUnlockedChanged)
 local targetHovered = false
 local rowFollowers = {} -- frame -> its row, "TOP" or "BOTTOM": hidden at rest with it (bars.fadeWithRow)
 local lowHealthShown -- the low health outline's opacity: a curve from the options' threshold
@@ -226,6 +230,21 @@ local function createFlatBar(parent)
     bar.texts:SetAllPoints()
     bar.texts:SetFrameLevel(bar:GetFrameLevel() + TEXT_LEVEL)
     return bar
+end
+
+-- The threat on an enemy, on the left edge of its bar: nothing, yellow, or red over it.
+local function createThreat(bar)
+    local threat = CreateFrame("StatusBar", nil, bar) -- all yellow from 1: updateThreat
+    threat:SetPoint("TOPLEFT")
+    threat:SetPoint("BOTTOMLEFT")
+    threat:SetWidth(THREAT_WIDTH)
+    threat:SetStatusBarTexture(TEXTURE)
+    threat:SetStatusBarColor(THREAT_COLOR.r, THREAT_COLOR.g, THREAT_COLOR.b)
+    threat:SetMinMaxValues(0, 1)
+    threat.attacked = threat:CreateTexture(nil, "OVERLAY")
+    threat.attacked:SetAllPoints()
+    threat.attacked:SetColorTexture(ATTACKED_COLOR.r, ATTACKED_COLOR.g, ATTACKED_COLOR.b, 1)
+    return threat
 end
 
 -- One of the player's bars or the target's: a text on each side, their font from
@@ -623,6 +642,15 @@ local function updateTargetOfTarget()
     updateTargetOfTargetHealth()
 end
 
+-- The status, from 0 to 3, is at least 1 when the player has more threat than who
+-- is attacked. Nothing without any threat, on a friend for instance. Both can be secret.
+local function updateThreat(threat, unit)
+    local attacked, status = UnitDetailedThreatSituation("player", unit)
+    if not isSecret(status) then status = status or 0 end
+    threat:SetValue(status)
+    ns.showIf(threat.attacked, attacked)
+end
+
 -- What changes with the target's health, often in combat: its values and its
 -- color.
 local function updateTargetHealth()
@@ -634,6 +662,7 @@ end
 
 -- All of the target's bar.
 local function updateTarget()
+    updateThreat(target.threat, "target")
     if not UnitExists("target") then
         -- Unlocked: its place, to be moved, empty but for its name.
         target:SetShown(unlocked)
@@ -807,6 +836,9 @@ end
 local function onEvent(_, event, unit)
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         if unit == "target" then updateTargetHealth() else updateHealth() end
+    elseif event == "UNIT_THREAT_LIST_UPDATE" then
+        updateThreat(target.threat, "target")
+        return -- often in combat, and no bar hides for it
     -- The target's: UNIT_FACTION, UNIT_PORTRAIT_UPDATE, UNIT_CLASSIFICATION_CHANGED,
     -- UNIT_NAME_UPDATE, UNIT_LEVEL, UNIT_TARGET (its target); the player's level
     -- too, for the target's difficulty. RAID_TARGET_UPDATE: a marker changed.
@@ -860,12 +892,17 @@ end
 -- bars.createFlatBar(parent): a bar like these ones, its texts to be put on its
 -- `texts` frame. bars.percentText(percent): how they write a percentage.
 -- bars.powerTypeColor(UnitPowerType(unit)): the color of a unit's power.
+-- bars.healthColor(unit): the color of a unit's health, by its reaction.
+-- bars.createThreat(bar), bars.updateThreat(threat, unit): the player's threat on a
+-- unit, bars.THREAT_WIDTH px on the left edge of its bar.
+-- bars.createMarker(parent), bars.updateMarker(marker, unit): a unit's raid
+-- target marker.
 -- bars.HIDE_WHEN_FULL: a curve, the opacity of what hides at 100%.
 -- bars.allShown(): whether every bar shows, whatever its value: not hidden at
 -- rest. Always true in combat.
 -- bars.isUnlocked(): whether the bars can be dragged.
 -- bars.onVisibilityChanged: called when either of them may have changed.
--- bars.onUnlockedChanged: called when the bars are unlocked or locked.
+-- bars.onUnlockedChanged(callback): called when the bars are unlocked or locked.
 -- bars.makeMovable(frame, key, handle), bars.moveTo(frame, position),
 -- bars.createVeil(frame): for another block that moves with them unlocked.
 -- bars.fadeWithRow(frame, side): the frame, shown on a row of bars.frame
@@ -880,6 +917,12 @@ bars.addOutline = addOutline
 bars.createFlatBar = createFlatBar
 bars.percentText = percentText
 bars.powerTypeColor = powerTypeColor
+bars.healthColor = healthColor
+bars.THREAT_WIDTH = THREAT_WIDTH
+bars.createThreat = createThreat
+bars.updateThreat = updateThreat
+bars.createMarker = createMarker
+bars.updateMarker = updateMarker
 bars.HIDE_WHEN_FULL = HIDE_WHEN_FULL
 bars.OUTLINE_WIDTH = OUTLINE_GAP + OUTLINE_SIZE
 bars.allShown = allShown
@@ -887,6 +930,7 @@ bars.makeMovable = makeMovable
 bars.moveTo = moveTo
 bars.createVeil = createVeil
 function bars.isUnlocked() return unlocked end
+function bars.onUnlockedChanged(callback) table.insert(unlockedCallbacks, callback) end
 function bars.fadeWithRow(follower, side) rowFollowers[follower] = side end -- shown at login
 
 -- The player's bars and the target's, each at its saved place.
@@ -908,7 +952,7 @@ function bars.setUnlocked(value)
     updateOpacity()
     updateTarget()
     updateVisibility()
-    if bars.onUnlockedChanged then bars.onUnlockedChanged() end -- GroupFrames.lua
+    for _, callback in ipairs(unlockedCallbacks) do callback() end
 end
 
 -- The options changed: new sizes, texts, threshold, opacity or hiding. A new
@@ -978,13 +1022,15 @@ function bars.init()
 
     target = createBar()
     target:Hide()
+    target.threat = createThreat(target)
+    target.leftText:SetPoint("LEFT", THREAT_WIDTH + TEXT_INSET, 0) -- clear of it
     target.totalText = createText(target.rightText:GetParent(), "RIGHT", -TEXT_INSET)
     target.totalText:Hide()
     -- Just above it, on the portrait's side, in line with its percentage: its
     -- level, bigger, then its name, cut short in line with its value.
     local texts = target.leftText:GetParent()
     target.levelText = texts:CreateFontString(nil, "OVERLAY")
-    target.levelText:SetPoint("BOTTOMLEFT", target, "TOPLEFT", TEXT_INSET, NAME_GAP)
+    target.levelText:SetPoint("BOTTOMLEFT", target, "TOPLEFT", THREAT_WIDTH + TEXT_INSET, NAME_GAP)
     target.nameText = texts:CreateFontString(nil, "OVERLAY")
     target.nameText:SetPoint("BOTTOMLEFT", target.levelText, "BOTTOMRIGHT", LEVEL_SPACING, 0)
     target.nameText:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", -TEXT_INSET, NAME_GAP)
@@ -1043,6 +1089,7 @@ function bars.init()
     frame:RegisterUnitEvent("UNIT_NAME_UPDATE", "target")
     frame:RegisterUnitEvent("UNIT_LEVEL", "player", "target") -- the target's difficulty
     frame:RegisterUnitEvent("UNIT_TARGET", "target") -- the target's target
+    frame:RegisterUnitEvent("UNIT_THREAT_LIST_UPDATE", "target")
     for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
         frame:RegisterUnitEvent(event, "player")
     end

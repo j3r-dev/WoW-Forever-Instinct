@@ -22,7 +22,8 @@ files["Instinct/"] = {
         "UnitInOtherParty", "UnitHasIncomingResurrection", "C_IncomingSummon", "UnitIsPVP", "UnitIsPVPFreeForAll",
         "UnitFactionGroup", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
         "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitName", "UnitEffectiveLevel", "UnitCanAttack", "UnitIsUnit",
-        "RegisterUnitWatch", "UnregisterUnitWatch", "HasPetUI", "C_PetInfo", "IsResting", "hooksecurefunc",
+        "RegisterUnitWatch", "UnregisterUnitWatch", "UnitAffectingCombat", "UnitDetailedThreatSituation", "tDeleteItem",
+        "HasPetUI", "C_PetInfo", "IsResting", "hooksecurefunc",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
         "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
         "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo", "C_Item", "C_Container", "GetInventoryItemID",
@@ -31,7 +32,7 @@ files["Instinct/"] = {
         -- Interface
         "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound", "AnchorUtil",
         "GetDifficultyColor", "PlayerFrame", "PlayerCastingBarFrame", "PlayerBottomManagedFrameContainer", "UnitFrame_OnEnter", "UnitFrame_OnLeave", "RAID_CLASS_COLORS", "PLAYER_OFFLINE", "DEAD",
-        "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE",
+        "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE", "UNIT_NAMEPLATES_SHOW_OFFSCREEN",
         "Settings", "CreateSettingsListSectionHeaderInitializer", "MinimalSliderWithSteppersMixin",
     },
 }

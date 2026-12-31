@@ -14,6 +14,8 @@ ns.L = {
     -- %s: the name of Blizzard's option, as the game writes it
     BLIZZARD_BARS_OFF = "Instinct's bars replace Blizzard's: \"%s\" was turned off (Options > Combat).",
     BLIZZARD_EDIT_MODE_OFF = "Edit Mode now shows Instinct's bars only, not Blizzard's (/reload if they are still there).",
+    OFFSCREEN_ON = "to keep the enemies behind you in Instinct's bars, Blizzard's option \"%s\" was turned on "
+        .. "(Options > Nameplates).",
     UNLOCKED  = "bars unlocked: drag each blue block with the left button, then /inst lock.",
     LOCKED    = "bars locked.",
     RESET     = "bars back to their default place.",
@@ -63,6 +65,11 @@ ns.L = {
     OPTION_HIDE_BLIZZARD_TARGET = "Hide Blizzard's target frame",
     OPTION_HIDE_BLIZZARD_TARGET_TOOLTIP = "The target's bar shows its health, level and name: Blizzard's frame "
         .. "hides, with its cast bar and its target's target.",
+    SECTION_ENEMIES = "Enemies",
+    OPTION_ENEMY_BARS = "Bars of the enemies in combat",
+    OPTION_ENEMY_BARS_TOOLTIP = "During your fights, from two enemies, a bar for each one that fights: its health, name and marker, a "
+        .. "white outline for your target, and on its left edge, yellow if it is about to turn to you, red if it attacks "
+        .. "you. Only for the enemies whose nameplate shows. The bars move on their own with /inst unlock or in Edit Mode.",
     SECTION_GROUP = "Group and raid",
     OPTION_GROUP_FRAMES = "Instinct's character, group and raid frames",
     OPTION_GROUP_FRAMES_TOOLTIP = "A cell for you, always shown, and one per member of your group and of the raid's "
@@ -92,6 +99,7 @@ ns.L = {
         .. "In combat, the game hides the group's buffs from addons.",
     GHOST = "Ghost", -- a member who left their body
     GROUP_PLACE = "Group", -- the group's cells, while unlocked
+    ENEMIES_PLACE = "Enemies", -- the enemies' bars, while unlocked
     RAID_PLACE = "Raid", -- the raid's other groups, while unlocked
     SECTION_DRUID = "Druid",
     OPTION_SOUND = "Sound of the procs",

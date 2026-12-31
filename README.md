@@ -6,6 +6,8 @@ An addon for **World of Warcraft: Forever** that helps in combat, with features 
 
 - **health and power bars** under your character, in place of Blizzard's personal resource display, with a **mana bar** in cat and bear forms;
 - the **target's health** in the upper part of the screen (or wherever you move it), on a wider bar, colored by its reaction, with its **level** (colored by difficulty) and **name**, its **target**, its portrait (in Blizzard's dragon for an **elite**, a boss or a **rare**), its **debuffs and buffs**, yours apart from the others', and your **combo points**;
+- the **enemies in combat**, a bar for each, from two of them;
+- the **threat**, on the bars of the target and of these enemies: who attacks you, and who is about to;
 - **you, the group and the raid** in cells of its own, in place of Blizzard's frames, with the same information;
 - bars that **hide at rest** out of combat;
 - a **spell or an item** of your choice with a click on your health or mana bar (for druids, **Barkskin** and **Innervate** by default);
@@ -81,11 +83,28 @@ The power bar follows your form: mana (blue), energy (dark gold, darker than Bli
 
 In the upper part of the screen by default, centered, a bar shows the target's health while you have one: wider than the others (150% of their width, a setting) and 6 px higher, to tell it apart at a glance. It can be moved elsewhere, on its own (see [Settings](#settings)). Just above it on the left, next to the portrait, in line with its percentage: the target's level, in bigger type, then its name, cut short in line with its value. The level takes the color Blizzard's target frame gives it, by how hard the target is for you: grey (trivial), green (easy), yellow (fair), orange (difficult), red (impossible), gold for a target you can't attack, and "??" when it is too high to tell. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Left of the portrait, clear of the dragon: its **raid target marker** (skull, cross...), when it has one. Right of the bar and under it (or above it, see below): the **target's target**, an arrow, its square portrait, 1.5 times as high as the bar, and its **health bar** with its name inside, half as wide as your bars and colored like the target's, while the target has one (not while you target yourself), to see who it attacks; its own raid target marker follows its bar; a left click on it targets it, its portrait lights up under the mouse; the settings can turn it off. Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). A **right click** on the target (its bar, portrait, level or name) opens the game's menu for it, as on Blizzard's target frame. The other clicks still reach the world, except while the bars are unlocked, to move them. This bar doesn't hide out of combat.
 
+On the left edge of the bar, the **threat**: **yellow** when you have more than who the target attacks, so it is about to turn to you, **red** while it attacks you. Nothing on a friend, or while it isn't fighting you.
+
 Just under it, centered: **your own debuffs and buffs** on the target (your pet's too), on one line as wide as the bar at most, then on a new one.
 
 Right of it, going up in a grid of 7 icons in a line and 5 lines at most: **the others'** debuffs first (the settings can hide them), on 3 lines at most, then the others' buffs on lines of their own, 2 at most. All these icons are as high as the bar. Each one shows the stacks, and the time left under it in small type ("57 m", "8 s"): white, yellow in its last 10 seconds, red in its last 5. A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
 
 The first line of this grid is beside the bar and the next ones above it, with the target's target on the other side: under the grid, clear of the time left of its first line. Untick **Debuffs and buffs upwards** in the settings to have the lines go **down**, and the target's target above the bar. The bar's default place leaves the exact room for the 5 lines going up: the highest one touches the top of the screen, whatever the height of the bars.
+
+### The enemies in combat
+
+During your fights, **from two enemies**, a column of bars right of your character shows those that fight (for one alone, the target's bar is enough), in the order in which they joined: when one dies or leaves, the next ones move up. Each bar shows:
+
+- its **health**, in the color of its reaction as on the target's bar, its percentage and its **name**;
+- its **raid target marker** (skull, cross...), left of the bar;
+- a **white outline** around your target;
+- the **threat**, on its left edge, yellow or red, as on the target's bar.
+
+The enemies that someone out of your group fights (grey, no loot) are left out, and so are those that don't fight.
+
+The game only tells addons about the enemies **whose nameplate shows**: turn on the enemies' nameplates (V by default). To keep the enemies behind you too, Instinct turns on Blizzard's option for the nameplates off screen (**Show Offscreen Nameplates**, in Options > Nameplates), once per character, out of combat, and says so in the chat: if you turn it off afterwards, it stays off. The bars can't be clicked: the game refuses to target an enemy by its nameplate for an addon. The clicks go through them, to the world.
+
+They move on their own (see [Settings](#settings)), and the settings can turn them off.
 
 ### Combo points
 
@@ -99,7 +118,7 @@ Each bar hides on its own: the game doesn't let addons compare these values, eve
 
 ### Opacity
 
-Each bar has its own opacity in the settings, from 10 to 100% (opaque), 90% by default: health, mana, energy or rage, and the target's bar. The mana's applies in every form, in caster form as in cat and bear forms. It covers the whole bar, texts included, and for the target's its portrait, level, name, auras and target. What warns you stays bright: the low health border, Innervate's border and the icons on or next to your bars. While the bars are unlocked, they are all opaque. The cells of the group and the raid always are, but out of range.
+Each bar has its own opacity in the settings, from 10 to 100% (opaque), 90% by default: health, mana, energy or rage, and the target's bar. The mana's applies in every form, in caster form as in cat and bear forms. It covers the whole bar, texts included, and for the target's its portrait, level, name, auras and target. What warns you stays bright: the low health border, Innervate's border and the icons on or next to your bars. While the bars are unlocked, they are all opaque. The enemies' bars and the cells of the group and the raid always are, but for the cells out of range.
 
 ### Clearcasting (druids)
 
@@ -223,9 +242,9 @@ While **Battle Shout** is up on you, yours or another warrior's, its icon shows 
 |---|---|
 | `/inst` | Opens the settings (out of combat) |
 | `/inst help` | Lists the commands |
-| `/inst unlock` | Lets you drag your bars, the target's, your group's cells and the raid's, each on its own, with the left button (out of combat) |
+| `/inst unlock` | Lets you drag your bars, the target's, the enemies', your group's cells and the raid's, each on its own, with the left button (out of combat) |
 | `/inst lock` | Locks the bars in place (out of combat) |
-| `/inst reset` | Puts your bars, the target's, your group's cells and the raid's back in their default place (out of combat), as the settings' Defaults button does |
+| `/inst reset` | Puts your bars, the target's, the enemies', your group's cells and the raid's back in their default place (out of combat), as the settings' Defaults button does |
 | `/inst test` | Shows fake Clearcasting and Eclipse procs for 15 s (druids) |
 | `/inst sound` | Turns the sound of the procs on or off (druids), like its setting |
 | `/inst diag` | Diagnostics: the addon's version, what the game hides from it, the target's classification and its dragon, why the bars stay shown, what a click on the health and mana bars uses, whether it is on, and whether it acts on the press or the release, whether the group's cells show, and your group in the raid; for druids, Omen of Clarity, Starfire's and Wrath's cast times for Eclipse and its buff (out of combat), Innervate's border with its cooldown, the spells that cure the group, and whether Mark of the Wild is known; for warriors, Battle Shout's highest rank known, its buff (out of combat) and whether its icon is on. Then logs the procs and the cast times in the chat, until `/inst diag` again |
@@ -259,6 +278,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Debuffs and buffs upwards | on | on the target: from its bar up, its target under it; off, from its bar down, its target above it |
 | Show the target's target | on | right of the target's bar, above or under it; a click targets it |
 | Hide Blizzard's target frame | on | see [Blizzard's target frame](#blizzards-target-frame) |
+| Bars of the enemies in combat | on | see [The enemies in combat](#the-enemies-in-combat) |
 | Instinct's character, group and raid frames | on | off, Blizzard's come back; see [The group and the raid](#the-group-and-the-raid) |
 | Width of your group's cells | 220 | yours too; 120 to 300, the druids' square that cures included; the class's icon and the squares that heal add to it |
 | Height of the cells | 46 | 44 to 56; the raid's too |
@@ -277,7 +297,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 
 They apply at once, but for the bars' (size, texts, opacity, hiding, clicks) and the group's and raid's cells' changed as a fight goes on with the settings still open: they wait for its end. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
 
-To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered in the upper part of the screen, with room above for its debuffs and buffs, yours under the character, your group's cells on the left where Blizzard's frames are, the raid's other groups right of these.
+To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid, and the enemies' bars, named "Enemies", also out of combat. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered in the upper part of the screen, with room above for its debuffs and buffs, yours under the character, the enemies' right of it, your group's cells on the left where Blizzard's frames are, the raid's other groups right of these.
 
 ---
 
@@ -311,6 +331,7 @@ WoW Forever runs on the Midnight client. The game hides some values from addons 
 - **Battle Shout's buff on you** is secret in combat too: Blizzard's aura container reads it itself, by the spell IDs of its seven ranks on WoW Forever (6673, 5242, 6192, 11549, 11550, 11551, 25289), and shows its icon and its time left. The game sizes an aura container to its groups of icons, 1 px without any: this icon, like Barkskin's and Innervate's, fills a frame of its own, which keeps its size.
 - **Barkskin's and Innervate's buffs on you** are secret in combat too: Blizzard's aura container reads them itself, by their spell ID, shows their icon and plays its blinking, which the addon only built, and writes their time left.
 - **The group's and the raid's health and power**, the heals on their way, the shields and what absorbs the heals are always secret: they go as they are to their bars. Each of these three starts where another bar's fill ends, and what goes beyond the full health is cut off, without the addon computing anything. Whether a member is in range is secret too: the game itself turns it into the cell's opacity (`C_CurveUtil.EvaluateColorValueFromBoolean`), as it does for the outline of your target. The auras in the cells come from Blizzard's aura container, like the target's.
+- **The enemies' health and names** go as they are to their bars, like the target's. The threat can be secret too: the game itself fills the yellow edge from the threat's level (0 to 3), without the addon reading it, and turns whether the enemy attacks you into the opacity of the red one. The exact threat isn't shown. Whether an enemy fights isn't secret: the addon can choose which bars show, in combat too, as they aren't secure. The bars only follow the game's events, without any timer, and only whether the enemies fight is read while the bars are hidden.
 - **The poisons and curses** are secret in combat too: Blizzard's aura container finds them itself, by their dispel type, then shows the debuff's icon, its time left and its type's color. The addon never knows that there is one, so it can neither choose the spell for the click, nor play a sound, nor show the square only when it is needed. A member's name may be secret: it goes as it is to its text. So may a role: the last one known stays.
 - **Who needs a heal** is as secret as the health: the game itself turns it into the opacity of Rejuvenation's and Healing Touch's icons, through a curve, as it does to hide a full bar. The addon doesn't know the result, so these squares can't turn their clicks off at full health.
 - **Whether Nature's Swiftness is ready** isn't secret. Two spells in a click go through a macro on the secure button, which works as this talent has no global cooldown. The macro can't ask whether it is ready: hence Healing Touch alone while it isn't.
@@ -331,7 +352,7 @@ The buttons of the bars hang on them, so in combat the game refuses to move and 
 
 ### Saved data
 
-`InstinctDB`, per character (`WTF\Account\<account>\<server>\<character>\SavedVariables\Instinct.lua`): the settings above, the sound of the procs, the place of your bars, the target's, your group's cells and the raid's (once moved). A setting missing from it (from an older version) takes its default value.
+`InstinctDB`, per character (`WTF\Account\<account>\<server>\<character>\SavedVariables\Instinct.lua`): the settings above, the sound of the procs, the place of your bars, the target's, the enemies', your group's cells and the raid's (once moved). A setting missing from it (from an older version) takes its default value.
 
 ---
 
@@ -373,6 +394,7 @@ WoW-Forever-Instinct/
 │   ├── DruidSpells.lua       ← Barkskin's and Innervate's icons while they are up, Innervate's border (druids)
 │   ├── GroupFrames.lua       ← the player's, the group's and the raid's cells, in place of Blizzard's frames
 │   ├── PartyCures.lua        ← the cells' squares: poisons and curses cured and heals cast with a click, and who lacks Mark of the Wild (druids)
+│   ├── Enemies.lua           ← the enemies in combat, a bar for each, with the threat
 │   ├── BattleShout.lua       ← Battle Shout's icon while it is up (warriors)
 │   └── Options.lua           ← settings panel
 └── tests/                    ← tests outside the game (simulated WoW API)
@@ -380,7 +402,7 @@ WoW-Forever-Instinct/
     └── test_instinct.lua
 ```
 
-The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command, the function of the minimap's addons menu (`Instinct_OnAddonCompartmentClick`, declared in `Instinct.toc`) and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctTargetOwnAuras`, `InstinctClearcasting`, `InstinctEclipse`, `InstinctEclipseCharges`, `InstinctHealthClick`, `InstinctManaClick`, `InstinctInnervateReady`, `InstinctBarkskinActive`, `InstinctInnervateActive`, `InstinctBattleShout`, `InstinctTargetOfTarget`, `InstinctTargetMenu`, `InstinctGroup`, `InstinctRaid`, `InstinctGroupAuras`, and for each member, from `player` and `party1` to `raid40`, `InstinctGroup_<unit>`, `InstinctCure_<unit>`, `InstinctHeal_<unit>`, `InstinctTouch_<unit>` (your group only) and `InstinctMark_<unit>`, and for its pet, from `pet` to `raidpet40`, `InstinctGroup_<unit>`).
+The files share the addon table (`local ADDON_NAME, ns = ...`) and only create the globals WoW requires: the saved variables, the `/inst` command, the function of the minimap's addons menu (`Instinct_OnAddonCompartmentClick`, declared in `Instinct.toc`) and the named frames (`InstinctResourceBars`, `InstinctTargetAuras`, `InstinctTargetOwnAuras`, `InstinctClearcasting`, `InstinctEclipse`, `InstinctEclipseCharges`, `InstinctHealthClick`, `InstinctManaClick`, `InstinctInnervateReady`, `InstinctBarkskinActive`, `InstinctInnervateActive`, `InstinctBattleShout`, `InstinctTargetOfTarget`, `InstinctTargetMenu`, `InstinctEnemies`, `InstinctGroup`, `InstinctRaid`, `InstinctGroupAuras`, and for each member, from `player` and `party1` to `raid40`, `InstinctGroup_<unit>`, `InstinctCure_<unit>`, `InstinctHeal_<unit>`, `InstinctTouch_<unit>` (your group only) and `InstinctMark_<unit>`, and for its pet, from `pet` to `raidpet40`, `InstinctGroup_<unit>`).
 
 **A feature for another class**: a file of its own, like `Clearcasting.lua`, added to `Instinct.toc` and started in `Core.lua` for that class only (`ns.isDruid` for the druid's, `ns.isWarrior` for the warrior's, like `BattleShout.lua`). It may add its information on the bars through `ns.bars` (see the end of `Bars.lua`).
 
@@ -442,6 +464,10 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] An item's icon under the mouse: grey with its time left on cooldown, grey without any left.
 - [ ] Barkskin's and Innervate's icons still blink while their buff is up.
 - [ ] Eclipse: the alert shows from the first Wrath of a fight opened from range, and for the whole fight; never after a critical strike alone (Nature's Grace).
+- [ ] The enemies' bars: during your fights, from two enemies, those that fight, only them, in a group too; each one goes as its enemy dies, without a hole. Their health and names follow, the white outline is around your target.
+- [ ] Blizzard's "Show Offscreen Nameplates" turned on at the first login, with a message; an enemy behind you keeps its bar. Turned off, it stays off after a `/reload`.
+- [ ] The threat on the target's bar and on the enemies': red while one attacks you, yellow just before it turns to you, in a group. On the target's bar, it doesn't get in the way of the percentage nor of the combo points.
+- [ ] The enemies' bars moved on their own, with `/inst unlock` and in Edit Mode; still there after a `/reload`. "Bars of the enemies in combat" unticked, they go at once.
 - [ ] The target's debuffs and buffs going up, or down (setting): the first line beside the bar; the target's target on the other side, not over the time left, and a click on it targets it.
 - [ ] The target's target's portrait and health bar: readable, its health follows in combat, its color tells its reaction. In a battleground too, without a Lua error.
 - [ ] Your own debuffs and buffs on the target: under its bar, centered, on an enemy and on a friend, in and out of combat; none of them in the grid, where only the others' show, in a group too.

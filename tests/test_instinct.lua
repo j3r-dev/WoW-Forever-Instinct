@@ -187,7 +187,7 @@ eq(table.concat(b.health.leftText.shadowColor, " "), "0 0 0 1", "font: black sha
 eq(W.cvars.nameplateShowSelf, "0", "login: Blizzard's display turned off")
 eq(W.editMode[W.PRD_SETTING], 0, "login: Blizzard's display out of Edit Mode")
 eq(W.editMode[3], 1, "login: other Edit Mode settings untouched")
-eq(#W.printed, 2, "login: two messages")
+eq(#W.printed, 3, "login: three messages, the nameplates off screen included")
 contains(W.printed, "|cffff7d0aInstinct|r: Instinct's bars replace Blizzard's: \"Personal Resource Display\" was turned off",
     "login: says Blizzard's option was turned off")
 contains(W.printed, "Edit Mode now shows Instinct's bars only", "login: says Edit Mode changed")
@@ -276,7 +276,7 @@ tnames[levelText] = "level"
 local function level() return levelText.text .. " " .. table.concat(levelText.textColor or {}, " ") end
 eq(level(), "10 1 0.82 0", "target level: a fair fight, yellow")
 eq(nameText.text, "Wolf", "target name: after its level")
-eq(anchor(levelText, "BOTTOMLEFT", tnames), "BOTTOMLEFT target TOPLEFT 6 5",
+eq(anchor(levelText, "BOTTOMLEFT", tnames), "BOTTOMLEFT target TOPLEFT 11 5",
     "target level: just above the bar, portrait side, in line with its percentage")
 eq(levelText.font[2], tb.target.rightText.font[2] + 4, "target level: bigger than the bar's texts")
 eq(anchor(nameText, "BOTTOMLEFT", tnames), "BOTTOMLEFT level BOTTOMRIGHT 4 0", "target name: right after its level")
@@ -882,7 +882,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
-    .. "Group and raid, groupFrames, ownGroupWidth, cellHeight, raidWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
+    .. "Enemies, enemyBars, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -919,7 +919,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
     "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
-                            groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, partyHeals = true,
+                            enemyBars = true, groupFrames = true, raidLines = false, partyCures = true, poisonSpell = 2893, partyHeals = true,
                             partyTouch = true, missingMark = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
@@ -4132,6 +4132,251 @@ end
 testPets()
 end
 testGroup()
+
+-- 20. The enemies' bars, during a fight ----------------------------------------------------------------------
+local function testEnemies()
+local FW = M.newWorld({ class = "WARRIOR" })
+FW.login()
+local block = FW.env.InstinctEnemies
+-- The bars seen, from top to bottom: "name at its height".
+local function rows(world)
+    local list = {}
+    for i = 2, #world.env.InstinctEnemies.children do -- after the veil
+        local bar = world.env.InstinctEnemies.children[i]
+        if bar:IsVisible() then
+            local point = bar:anchor("TOPLEFT")
+            check(point[2] == bar.parent and point[3] == "TOPLEFT" and point[4] == 0, "enemies: on the block's left side")
+            list[#list + 1] = { bar.nameText.text, point[5] }
+        end
+    end
+    table.sort(list, function(upper, lower) return upper[2] > lower[2] end)
+    for i, row in ipairs(list) do list[i] = ("%s at %g"):format(row[1], row[2]) end
+    return table.concat(list, ", ")
+end
+-- The bar of a nameplate that came the n-th.
+local function bar(n) return block.children[n + 1] end
+eq(anchor(block, "TOPRIGHT", { [FW.UIParent] = "UIParent" }) .. " " .. size(block), "TOPRIGHT UIParent RIGHT -260 120 200x140",
+    "enemies: right of the character")
+local wolf = { name = "Wolf", health = 50, healthMax = 100, reaction = 2, fighting = true }
+local boar = { name = "Boar", health = 30, healthMax = 30, reaction = 4 }
+local guard = { name = "Guard", health = 1, healthMax = 1, reaction = 5, fighting = true }
+local tapped = { name = "Tapped", health = 1, healthMax = 1, reaction = 2, fighting = true, tapDenied = true }
+FW.setNameplate(1, boar)
+FW.setNameplate(2, wolf)
+FW.setNameplate(3, guard)
+FW.setNameplate(4, tapped)
+eq(rows(FW), "", "enemies: hidden out of combat")
+FW.enterCombat()
+eq(rows(FW), "", "enemies: one alone fighting, neither a friend nor someone else's: no bar")
+FW.fire("UNIT_HEALTH", "nameplate2")
+FW.fire("PLAYER_TARGET_CHANGED")
+eq(tostring(bar(2).value) .. " " .. tostring(bar(2).selection.alpha), "nil 1", "enemies: nothing read for it")
+check(not (bar(2).mouse or bar(2).mouseClick), "enemies: the clicks go through")
+boar.fighting = true
+FW.fire("UNIT_FLAGS", "nameplate1")
+eq(rows(FW), "Wolf at 0, Boar at -28", "enemies: from two of them, who joins the fight under the others")
+eq(size(bar(2)) .. " " .. bar(2).min .. "-" .. bar(2).max .. " " .. bar(2).value .. " " .. bar(2).percentText.text, "200x20 0-100 50 50%",
+    "enemies: health")
+rgb(bar(2).color, 0.8, 0.3, 0.22, "enemies: hostile")
+rgb(bar(1).color, 0.9, 0.7, 0, "enemies: neutral")
+tapped.tapDenied = false
+FW.fire("UNIT_FACTION", "nameplate4")
+eq(rows(FW), "Wolf at 0, Boar at -28, Tapped at -56", "enemies: no longer someone else's")
+wolf.fighting = false
+FW.fire("UNIT_THREAT_LIST_UPDATE", "nameplate2")
+eq(rows(FW), "Boar at 0, Tapped at -28", "enemies: leaving it, the others move up")
+boar.fighting = false
+FW.fire("UNIT_FLAGS", "nameplate1")
+eq(rows(FW), "", "enemies: only one left")
+tapped.name = "Untapped"
+FW.fire("UNIT_NAME_UPDATE", "nameplate4")
+eq(bar(4).nameText.text, "Tapped", "enemies: alone, its bar isn't kept up to date either")
+boar.fighting = true
+FW.fire("UNIT_FLAGS", "nameplate1")
+eq(rows(FW), "Untapped at 0, Boar at -28", "enemies: two again, up to date")
+tapped.name = "Tapped"
+FW.fire("UNIT_NAME_UPDATE", "nameplate4")
+wolf.health = 40
+FW.fire("UNIT_HEALTH", "nameplate2")
+eq(bar(2).value, 50, "enemies: a hidden bar isn't kept up to date")
+wolf.fighting = true
+FW.fire("UNIT_HEALTH", "nameplate2")
+eq(rows(FW) .. " " .. bar(2).value, "Tapped at 0, Boar at -28, Wolf at -56 40", "enemies: back, up to date")
+wolf.health = 20
+FW.fire("UNIT_HEALTH", "nameplate2")
+eq(bar(2).value .. " " .. bar(2).percentText.text, "20 20%", "enemies: health followed")
+wolf.healthMax = 200
+FW.fire("UNIT_MAXHEALTH", "nameplate2")
+eq(bar(2).max .. " " .. bar(2).percentText.text, "200 10%", "enemies: maximum health followed")
+wolf.dead = true
+FW.fire("UNIT_FLAGS", "nameplate2")
+rgb(bar(2).color, 0.5, 0.5, 0.5, "enemies: dead")
+wolf.name = "Old Wolf"
+FW.fire("UNIT_NAME_UPDATE", "nameplate2")
+eq(bar(2).nameText.text, "Old Wolf", "enemies: name followed")
+-- The nameplates come and go.
+FW.setNameplate(1, nil)
+eq(rows(FW), "Tapped at 0, Old Wolf at -28", "enemies: a nameplate gone")
+local bear = { name = "Bear", health = 5, healthMax = 10, reaction = 1, fighting = true, marker = 7 }
+FW.setNameplate(1, bear)
+eq(rows(FW) .. " " .. bar(1).marker.cell, "Tapped at 0, Old Wolf at -28, Bear at -56 7 of 4x4", "enemies: another one in its place")
+FW.setNameplate(9, { name = "Rat", reaction = 4 })
+FW.setNameplate(9, nil)
+FW.fire("NAME_PLATE_UNIT_REMOVED", "nameplate10") -- shown before the addon loaded
+eq(rows(FW) .. " " .. #block.children, "Tapped at 0, Old Wolf at -28, Bear at -56 6", "enemies: not fighting")
+
+-- The threat: yellow from 1, red over it for who attacks the player.
+local function threat()
+    local strip = bar(1).threat
+    return ("%s %g"):format(strip.value >= strip.max and "yellow" or strip.value <= strip.min and "none" or "?", strip.attacked.alpha)
+end
+rgb(bar(1).threat.color, 1, 0.9, 0.1, "enemies: the threat's color")
+rgb(bar(1).threat.attacked.color, 1, 0, 0, "enemies: the color of who attacks the player")
+eq(threat(), "none 0", "enemies: no threat")
+for status, expected in pairs({ [0] = "none 0", "yellow 0", "yellow 1", "yellow 1" }) do
+    bear.threatStatus, bear.attacksPlayer = status, status >= 2
+    FW.fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+    eq(threat(), expected, "enemies: threat " .. status)
+end
+
+-- The target's white outline, the raid target marker.
+eq(bar(1).selection.alpha .. " " .. bar(2).selection.alpha, "0 0", "enemies: no target")
+FW.setTarget(bear)
+eq(bar(1).selection.alpha .. " " .. bar(2).selection.alpha, "1 0", "enemies: the target")
+check(not bar(2).marker:IsVisible(), "enemies: no marker")
+FW.setMarker("nameplate2", 8)
+eq(tostring(bar(2).marker:IsVisible()) .. " " .. bar(2).marker.cell .. " " .. size(bar(2).marker), "true 8 of 4x4 20x20", "enemies: marker")
+
+-- The threat on the target's bar too: the same, on its left edge, clear of its percentage.
+local function testTargetThreat()
+    local TT = M.newWorld()
+    TT.login()
+    local tt = TT.bars()
+    local function threatSeen()
+        return ("%s %g"):format(tt.threat.value >= tt.threat.max and "yellow" or "none", tt.threat.attacked.alpha)
+    end
+    eq(tt.threat.width .. " " .. tt.target.leftText:anchor("LEFT")[4], "5 11", "target's threat: its place")
+    local ogre = { name = "Ogre", health = 5, healthMax = 10, reaction = 2, threatStatus = 3, attacksPlayer = true }
+    TT.setTarget(ogre)
+    eq(threatSeen(), "yellow 1", "target's threat: it attacks the player")
+    local drawn = tt.portrait.texture.draws
+    ogre.threatStatus, ogre.attacksPlayer = 1, false
+    TT.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    eq(threatSeen(), "yellow 0", "target's threat: about to")
+    eq(tt.portrait.texture.draws, drawn, "target's threat: nothing else drawn again for it")
+    ogre.threatStatus = 0
+    local inCombatLockdown, asked = TT.env.InCombatLockdown, 0
+    TT.env.InCombatLockdown = function() asked = asked + 1; return inCombatLockdown() end
+    TT.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    TT.env.InCombatLockdown = inCombatLockdown
+    eq(asked, 0, "target's threat: the bars' hiding isn't checked for it")
+    eq(threatSeen(), "none 0", "target's threat: none")
+    ogre.threatStatus, ogre.attacksPlayer = 2, true
+    TT.fire("UNIT_THREAT_LIST_UPDATE", "target")
+    TT.setTarget({ name = "Friend", health = 5, healthMax = 10, reaction = 5 })
+    eq(threatSeen(), "none 0", "target's threat: not on a friend")
+    TT.setTarget(ogre)
+    TT.setTarget(nil)
+    TT.slash("/inst unlock")
+    eq(tostring(tt.target.shown) .. " " .. threatSeen(), "true none 0", "target's threat: none on its empty place")
+    clean(TT, "target's threat")
+end
+testTargetThreat()
+
+-- The option, at once, in combat too: nothing is kept up to date while it is off.
+FW.settings.enemyBars:SetValue(false)
+eq(rows(FW), "", "enemies: turned off")
+bear.health = 4
+FW.fire("UNIT_HEALTH", "nameplate1")
+FW.setNameplate(5, { name = "Boar", health = 1, healthMax = 1, reaction = 2, fighting = true })
+eq(rows(FW) .. " " .. bar(1).value, " 5", "enemies: off, nothing shows nor changes")
+FW.slash("/inst lock") -- refused in combat
+FW.leaveCombat()
+FW.slash("/inst unlock")
+check(not block.veil:IsVisible(), "enemies: off, no place to move")
+FW.slash("/inst lock")
+FW.settings.enemyBars:SetValue(true)
+FW.enterCombat()
+FW.setNameplate(2, nil)
+FW.setNameplate(4, nil)
+FW.setNameplate(5, nil)
+FW.setNameplate(6, { name = "Rat", health = 1, healthMax = 1, reaction = 2, fighting = true })
+eq(rows(FW) .. " " .. bar(1).value, "Bear at 0, Rat at -28 4", "enemies: turned on again, up to date")
+
+-- Unlocked, the block shows its place, out of combat too, and can be moved.
+FW.leaveCombat()
+eq(rows(FW), "", "enemies: hidden after the fight")
+FW.slash("/inst unlock")
+check(block:IsVisible() and block.veil:IsVisible(), "enemies: shown to be moved")
+FW.enterCombat()
+FW.leaveCombat()
+check(block:IsVisible(), "enemies: still shown after a fight")
+FW.enterCombat()
+FW.trigger("EditMode.Exit")
+check(block:IsVisible() and not block.veil:IsVisible(), "enemies: locked in combat, its bars stay")
+FW.leaveCombat()
+check(not block:IsVisible(), "enemies: then hidden after the fight")
+FW.slash("/inst unlock")
+FW.drag(block.veil, "TOPLEFT", 10, -20)
+FW.slash("/inst lock")
+eq(anchor(block, "TOPLEFT", { [FW.UIParent] = "UIParent" }), "TOPLEFT UIParent BOTTOMLEFT 10 748", "enemies: moved")
+FW.trigger("EditMode.Enter")
+check(block.veil:IsVisible(), "enemies: shown in Edit Mode")
+FW.drag(block.veil, "TOPLEFT", 30, -40)
+FW.trigger("EditMode.Exit")
+eq(anchor(block, "TOPLEFT", { [FW.UIParent] = "UIParent" }) .. " " .. tostring(block.veil:IsVisible()), "TOPLEFT UIParent BOTTOMLEFT 30 728 false",
+    "enemies: moved in Edit Mode")
+eq(FW.env.InstinctGroup:anchor("TOPLEFT")[4], 26, "enemies: the other blocks stay")
+clean(FW, "enemies")
+local later = FW.reload()
+later.login()
+eq(anchor(later.env.InstinctEnemies, "TOPLEFT", { [later.UIParent] = "UIParent" }), "TOPLEFT UIParent BOTTOMLEFT 30 728",
+    "enemies: at the same place next session")
+later.slash("/inst reset")
+eq(anchor(later.env.InstinctEnemies, "TOPRIGHT", { [later.UIParent] = "UIParent" }), "TOPRIGHT UIParent RIGHT -260 120",
+    "enemies: back in place")
+clean(later, "enemies, next session")
+
+-- Blizzard's option for the nameplates off screen, turned on once.
+local function offscreen(world) return tostring(world.cvars.nameplateShowOffscreen) end
+local OFF = M.newWorld()
+OFF.login()
+eq(offscreen(OFF), "1", "off screen: turned on")
+contains(OFF.printed, "Blizzard's option \"Show Offscreen Nameplates\" was turned on", "off screen: says so")
+OFF.cvars.nameplateShowOffscreen = "0"
+OFF = OFF.reload()
+OFF.login()
+eq(offscreen(OFF), "0", "off screen: turned off by the player, it stays off")
+lacks(OFF.printed, "Show Offscreen", "off screen: nothing more to say")
+OFF = M.newWorld({ cvars = { nameplateShowOffscreen = "1" } })
+OFF.login()
+lacks(OFF.printed, "Show Offscreen", "off screen: already on, nothing to say")
+OFF = M.newWorld({ db = { enemyBars = false } })
+OFF.login()
+eq(offscreen(OFF), "nil", "off screen: left alone without the bars")
+OFF.settings.enemyBars:SetValue(true)
+eq(offscreen(OFF), "1", "off screen: turned on with them")
+OFF = M.newWorld({ inCombat = true })
+OFF.login()
+eq(offscreen(OFF), "nil", "off screen: not in combat")
+OFF.leaveCombat()
+eq(offscreen(OFF), "1", "off screen: then at its end")
+clean(OFF, "off screen")
+
+-- What the game keeps secret goes to the bars all the same. Logged in in combat.
+local ES = M.newWorld({ secret = true, inCombat = true })
+ES.login()
+ES.setNameplate(1, { name = "Bear", health = 5, healthMax = 10, reaction = 1, fighting = true, threatStatus = 3, attacksPlayer = true })
+ES.setNameplate(2, { name = "Wolf", health = 5, healthMax = 10, reaction = 1, fighting = true, threatStatus = 1 })
+ES.setTarget(ES.nameplates[1])
+eq(rows(ES), "Bear at 0, Wolf at -28", "enemies, secret: shown at once in combat")
+local first, second = ES.env.InstinctEnemies.children[2], ES.env.InstinctEnemies.children[3]
+eq(first.value .. " " .. first.percentText.text .. " " .. first.threat.value .. " " .. first.threat.attacked.alpha .. " " .. first.selection.alpha,
+    "5 50% 3 1 1", "enemies, secret: all shown")
+eq(second.threat.value .. " " .. second.threat.attacked.alpha .. " " .. second.selection.alpha, "1 0 0", "enemies, secret: the other one")
+clean(ES, "enemies, secret")
+end
+testEnemies()
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

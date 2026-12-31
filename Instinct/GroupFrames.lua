@@ -559,8 +559,8 @@ local function createCell(unit, block, owner)
 end
 
 -- A block of cells. While unlocked, a veil over them takes the mouse, to drag the
--- block, and names it.
-local function createBlock(name, positionKey, title)
+-- block, and names it. The enemies' block too (Enemies.lua).
+function groupFrames.createBlock(name, positionKey, title)
     local block = CreateFrame("Frame", name, UIParent)
     block:Hide()
     block.veil = ns.bars.createVeil(block)
@@ -574,8 +574,8 @@ local function createBlock(name, positionKey, title)
 end
 
 local function create()
-    group = createBlock("InstinctGroup", "groupPosition", L.GROUP_PLACE)
-    raid = createBlock("InstinctRaid", "raidPosition", L.RAID_PLACE)
+    group = groupFrames.createBlock("InstinctGroup", "groupPosition", L.GROUP_PLACE)
+    raid = groupFrames.createBlock("InstinctRaid", "raidPosition", L.RAID_PLACE)
     for i, unit in ipairs(UNITS) do
         groupCells[i] = createCell(unit, group)
         if unit ~= "player" then RegisterUnitWatch(groupCells[i]) end
@@ -795,7 +795,7 @@ function groupFrames.diagnose()
 end
 
 function groupFrames.init()
-    ns.bars.onUnlockedChanged = setUp
+    ns.bars.onUnlockedChanged(setUp)
     setUp()
     C_Timer.NewTicker(UPDATE_INTERVAL, function() forShown(checkCell) end)
     local events = CreateFrame("Frame")
