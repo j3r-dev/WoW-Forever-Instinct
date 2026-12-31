@@ -31,7 +31,7 @@ files["Instinct/"] = {
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
         "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound", "AnchorUtil",
-        "GetDifficultyColor", "PlayerFrame", "PlayerCastingBarFrame", "PlayerBottomManagedFrameContainer", "UnitFrame_OnEnter", "UnitFrame_OnLeave", "RAID_CLASS_COLORS", "PLAYER_OFFLINE", "DEAD",
+        "GetDifficultyColor", "PlayerFrame", "PlayerCastingBarFrame", "PlayerBottomManagedFrameContainer", "UnitFrame_OnEnter", "UnitFrame_OnLeave", "GameTooltip", "RAID_CLASS_COLORS", "PLAYER_OFFLINE", "DEAD",
         "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE", "UNIT_NAMEPLATES_SHOW_OFFSCREEN",
         "Settings", "CreateSettingsListSectionHeaderInitializer", "MinimalSliderWithSteppersMixin",
     },

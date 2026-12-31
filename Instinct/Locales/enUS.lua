@@ -97,6 +97,7 @@ ns.L = {
     OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows right of the cell of each member without it "
         .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. "
         .. "In combat, the game hides the group's buffs from addons.",
+    SQUARES_TOGGLE = "Show or hide the squares that cure and heal",
     GHOST = "Ghost", -- a member who left their body
     GROUP_PLACE = "Group", -- the group's cells, while unlocked
     ENEMIES_PLACE = "Enemies", -- the enemies' bars, while unlocked

@@ -120,6 +120,7 @@ local W = M.newWorld()
 W.login()
 clean(W, "login")
 local b = W.bars()
+eq(("%g/%g"):format(b.power.value, b.power.max), ("%g/%g"):format(W.env.UnitPower("player", 0), W.env.UnitPowerMax("player", 0)), "login: the mana on its bar")
 local names = { [W.UIParent] = "UIParent", [b.frame] = "bars", [b.health] = "health", [b.power] = "power",
                 [b.mana] = "mana", [b.target] = "target" }
 eq(W.env.InstinctDB.width, 260, "login: default width saved")
@@ -2512,6 +2513,9 @@ G.settings.battleShout:SetValue(false)
 check(not shout.shown, "Battle Shout: off in the options")
 G.settings.battleShout:SetValue(true)
 check(shout.shown, "Battle Shout: on again")
+local NoShout = M.newWorld({ class = "WARRIOR", db = { battleShout = false } })
+NoShout.login()
+check(not NoShout.env.InstinctBattleShout.shown, "Battle Shout: off at login too")
 -- /inst diag: the rank known, the buff out of combat.
 G.printed = {}
 G.slash("/inst diag")
@@ -3070,8 +3074,8 @@ for _, name in ipairs(MEMBERS) do
     local square, button, msg = cure(PC, name), memberCell(PC, name), "cures, " .. name
     eq(tostring(square.template) .. " " .. tostring(square.attributes.unit), "SecureActionButtonTemplate " .. name,
         msg .. ": a secure button on this member")
-    check(square.parent == button and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
-    eq(size(square) .. " " .. anchor(square, "LEFT", { [button] = "button" }), "34x34 LEFT button LEFT 210 0", msg .. ": a square at its end")
+    check(square.parent == button.squaresFrame and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
+    eq(size(square) .. " " .. anchor(square, "LEFT", { [button.squaresFrame] = "button" }), "34x34 LEFT button LEFT 210 0", msg .. ": a square at its end")
     eq(cellWidth(button) .. " " .. button.heals.width .. " " .. button.aurasClip.width, "184 184 144",
         msg .. ": the cell leaves it its room")
     eq(table.concat(square.clicks or {}, " "), "LeftButtonDown LeftButtonUp RightButtonDown RightButtonUp",
@@ -3252,8 +3256,8 @@ for _, name in ipairs(MEMBERS) do
     local square, button, msg = heal(HW, name), memberCell(HW, name), "heals, " .. name
     eq(tostring(square.template) .. " " .. tostring(square.attributes.unit), "SecureActionButtonTemplate " .. name,
         msg .. ": a secure button on this member")
-    check(square.parent == button and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
-    eq(size(square) .. " " .. anchor(square, "LEFT", { [button] = "button" }), "34x34 LEFT button LEFT 246 0", msg .. ": a square at its end")
+    check(square.parent == button.squaresFrame and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
+    eq(size(square) .. " " .. anchor(square, "LEFT", { [button.squaresFrame] = "button" }), "34x34 LEFT button LEFT 246 0", msg .. ": a square at its end")
     eq(cellWidths(HW, name), "184 of 280", msg .. ": added to the cell and the cures' square, as wide as before")
     eq(table.concat(square.clicks or {}, " "), "LeftButtonDown LeftButtonUp RightButtonDown RightButtonUp",
         msg .. ": left and right clicks, press and release")
@@ -3393,9 +3397,9 @@ TW.login()
 TW.setParty({ name = "Bob", health = 50, healthMax = 100 }, { name = "Lea", health = 100, healthMax = 100 })
 for _, name in ipairs(MEMBERS) do
     local square, button, msg = touch(TW, name), memberCell(TW, name), "touch, " .. name
-    eq(tostring(square.template) .. " " .. size(square) .. " " .. anchor(square, "LEFT", { [button] = "button" }),
+    eq(tostring(square.template) .. " " .. size(square) .. " " .. anchor(square, "LEFT", { [button.squaresFrame] = "button" }),
         "SecureActionButtonTemplate 34x34 LEFT button LEFT 282 0", msg .. ": a secure button, right of the heals' square")
-    check(square.parent == button and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
+    check(square.parent == button.squaresFrame and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
     eq(button.width .. " " .. cellWidth(button), "316 184", msg .. ": added to the cell")
     eq(idleIcon(square), "touch.blp 0.35 grey in its place", msg .. ": Healing Touch's icon, grey and faint")
     eq((texture(square.iconPlace, "ARTWORK") or {}).texture, "touch.blp", msg .. ": then bright")
@@ -3449,7 +3453,7 @@ contains(TW.printed, "Nature's Swiftness, right click: ready", "touch: diag, rea
 TW.slash("/inst diag")
 -- The option, and the other squares off.
 TW.settings.partyHeals:SetValue(false)
-eq(anchor(touch(TW, "party1"), "LEFT", { [memberCell(TW, "party1")] = "button" }) .. " " .. memberCell(TW, "party1").width,
+eq(anchor(touch(TW, "party1"), "LEFT", { [memberCell(TW, "party1").squaresFrame] = "button" }) .. " " .. memberCell(TW, "party1").width,
     "LEFT button LEFT 246 0 280", "touch: without the heals' square, in its place")
 TW.party[1].health = 100
 TW.fire("UNIT_HEALTH", "party1")
@@ -3502,6 +3506,111 @@ eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. clicks(), "true Healing T
 clean(TT, "touch, talent")
 end
 testTouch()
+
+-- 17d. The button that hides and shows these squares (druids) -------------------------------------------
+local function testToggle()
+local function toggleOf(world) return world.env.InstinctSquaresToggle or NO_BUTTON end
+-- The squares seen of some members, and what the heals' ones show.
+local function squaresSeen(world, units)
+    local list = {}
+    for i, name in ipairs(units) do
+        local button, states = memberCell(world, name), {}
+        for _, square in ipairs(button.squares) do
+            states[#states + 1] = (square:IsVisible() and "1" or "0") .. (square.iconPlace:IsVisible() and "1" or "0")
+        end
+        list[i] = table.concat(states, " ")
+    end
+    return table.concat(list, ", ")
+end
+local TG = M.newWorld()
+TG.login()
+TG.player.group = 1
+TG.setRaid(TG.player, { name = "Bob", group = 1, health = 1, healthMax = 2 }, { name = "Ann", group = 2 })
+local all = { "player", "party1", "raid3" }
+local toggle = toggleOf(TG)
+eq(tostring(toggle.template) .. " " .. tostring(toggle.parent and toggle.parent.name) .. " " .. size(toggle) .. " "
+    .. anchor(toggle, "BOTTOMRIGHT", { [TG.env.InstinctGroup] = "group" }),
+    "SecureHandlerClickTemplate InstinctGroup 18x18 BOTTOMRIGHT group TOPRIGHT 0 4", "toggle: a small secure button, over the last squares")
+local back = toggle.regions[5]
+eq(shownEdges({ unpack(toggle.regions, 1, 4) }) .. " " .. back.layer .. " " .. back.points[1][1] .. " " .. table.concat(back.color or {}, " ") .. " " .. table.concat((texture(toggle, "HIGHLIGHT") or {}).color or {}, " "),
+    "4 BACKGROUND ALL 0 0 0 1 1 1 1 0.25", "toggle: a black square, in a thin black border, lit under the mouse")
+-- Its sign: the lines that show in its middle.
+local function sign(world)
+    local lines = {}
+    for _, region in ipairs(toggleOf(world).regions) do
+        if region.layer == "ARTWORK" and region:IsVisible() then
+            lines[#lines + 1] = region.points[1][1] .. " " .. size(region) .. " " .. table.concat(region.color, "")
+        end
+    end
+    local text = table.concat(lines, ", ")
+    return ({ ["CENTER 10x2 1111"] = "-", ["CENTER 10x2 1111, CENTER 2x10 1111"] = "+" })[text] or text
+end
+local cell = memberCell(TG, "party1")
+eq(cell.squaresFrame.points[1][1] .. " " .. tostring(cell.squaresFrame.parent == cell) .. " " .. tostring(cell.squaresFrame.template),
+    "ALL true SecureFrameTemplate", "toggle: the squares' frame, as big as the cell, secure for the snippet to reach it in combat")
+eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 -", "toggle: all shown at first, a minus sign")
+local widths = cell.width .. " " .. cellWidth(cell) .. " " .. size(TG.env.InstinctRaid)
+toggle:click()
+eq(squaresSeen(TG, all) .. " " .. sign(TG), "00 00 00, 00 00 00, 00 00 +", "toggle: all hidden with a click, the raid's too, then a plus sign")
+eq(cell.width .. " " .. cellWidth(cell) .. " " .. size(TG.env.InstinctRaid), widths, "toggle: they keep their room")
+eq(castsOf(TG, "party1"), "", "toggle: hidden, no click on them")
+check(TG.env.InstinctMark_party1:IsVisible(), "toggle: Mark of the Wild's icon stays")
+toggle:click()
+eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 -", "toggle: shown again with another one")
+-- In combat.
+TG.enterCombat()
+toggle:click()
+eq(squaresSeen(TG, all) .. " " .. sign(TG) .. " " .. tostring(TG.env.InstinctDB.squaresShown), "00 00 00, 00 00 00, 00 00 + false", "toggle: in combat too")
+TG.fire("GROUP_ROSTER_UPDATE")
+TG.leaveCombat()
+eq(squaresSeen(TG, all), "00 00 00, 00 00 00, 00 00", "toggle: still hidden after it")
+TG.setRaid(TG.player, { name = "Bob", group = 1 }, { name = "Ann", group = 2 }, { name = "Eve", group = 2 })
+eq(squaresSeen(TG, { "raid3", "raid4" }), "00 00, 00 00", "toggle: a new member's too")
+TG.enterCombat()
+toggle:click()
+eq(squaresSeen(TG, { "player", "raid4" }) .. ", " .. castsOf(TG, "raid4"), "11 11 11, 11 11, 2893 raid4, 2782 raid4", "toggle: shown in combat, they cast")
+TG.leaveCombat()
+eq(squaresSeen(TG, { "player", "raid4" }), "11 11 11, 11 11", "toggle: still shown after it")
+-- Its tooltip, and the diagnosis.
+TG.hover(toggle, true)
+eq(tostring(TG.tooltip) .. " " .. tostring(TG.tooltipOwner == toggle), "Show or hide the squares that cure and heal true", "toggle: its tooltip")
+TG.hover(toggle, false)
+eq(TG.tooltip, nil, "toggle: gone with the mouse")
+TG.slash("/inst diag")
+contains(TG.printed, "Cure and heal squares: shown", "toggle: diag, shown")
+TG.slash("/inst diag")
+toggle:click()
+TG.printed = {}
+TG.slash("/inst diag")
+contains(TG.printed, "Cure and heal squares: HIDDEN by the button over them", "toggle: diag, hidden")
+TG.slash("/inst diag")
+-- With the squares turned off one by one in the options.
+TG.settings.partyHeals:SetValue(false)
+toggle:click()
+eq(squaresSeen(TG, all), "11 00 11, 11 00 11, 11 00", "toggle: only those that the options turn on")
+for _, key in ipairs({ "partyCures", "partyHeals", "partyTouch" }) do
+    for _, other in ipairs({ "partyCures", "partyHeals", "partyTouch" }) do TG.settings[other]:SetValue(other == key) end
+    check(toggle:IsVisible(), "toggle: there with " .. key .. " alone")
+end
+TG.settings.partyTouch:SetValue(false)
+check(not toggle:IsVisible(), "toggle: not without any square")
+clean(TG, "toggle")
+-- Saved: hidden as the player logs in. In French, and for the other classes.
+local TH = M.newWorld({ locale = "frFR" })
+TH.env.InstinctDB = { squaresShown = false }
+TH.login()
+eq(squaresSeen(TH, { "player" }) .. " " .. sign(TH), "00 00 00 +", "toggle: hidden at login too")
+toggleOf(TH):click()
+eq(squaresSeen(TH, { "player" }), "11 11 11", "toggle: shown with one click")
+TH.hover(toggleOf(TH), true)
+eq(TH.tooltip, "Afficher ou cacher les carrés de soin", "toggle: its tooltip in French")
+clean(TH, "toggle, login")
+local TF = M.newWorld({ class = "WARRIOR" })
+TF.login()
+eq(TF.env.InstinctSquaresToggle, nil, "toggle: druids only")
+clean(TF, "toggle, warrior")
+end
+testToggle()
 
 -- 18. Who lacks Mark of the Wild (druids) -------------------------------------------------------------
 -- Out of combat, its icon beside the cell of each member without it.

@@ -332,6 +332,11 @@ function M.newWorld(opts)
     -- Blizzard's tooltip of a unit's frame.
     env.UnitFrame_OnEnter = function(frame) W.tooltip = frame.unit end
     env.UnitFrame_OnLeave = function() W.tooltip = nil end
+    env.GameTooltip = {
+        SetOwner = function(_, frame) W.tooltipOwner = frame end,
+        SetText = function(_, text) W.tooltip = text end,
+        Hide = function() W.tooltip = nil end,
+    }
     env.UnitExists = function(name) return unit(name) ~= nil end
     -- Secret while the game restricts comparing units: here, with the other secrets.
     env.UnitIsUnit = function(a, b) return hide(unit(a) ~= nil and unit(a) == unit(b)) end
@@ -951,6 +956,35 @@ function M.newWorld(opts)
         end
     end
 
+    -- Blizzard's SecureHandlerClickTemplate: a click runs the "_onclick" snippet, in
+    -- combat too. The snippet sees no global, and of the frames only handles, with
+    -- these methods, and in combat for secure frames only (RestrictedFrames.lua).
+    local function handleOf(frame)
+        assert(not W.inCombat or W.isProtected(frame), "Invalid frame handle")
+        return {
+            GetAttribute = function(_, name) return frame.attributes[name] end,
+            SetAttribute = function(_, name, value)
+                assert(not name:match("^_"), "Invalid attribute name")
+                frame.attributes[name] = value
+            end,
+            GetFrameRef = function(_, label)
+                local ref = frame.attributes["frameref-" .. label]
+                return ref and handleOf(ref)
+            end,
+            Show = function() frame.shown = true end,
+            Hide = function() frame.shown = false end,
+        }
+    end
+    local SecureHandler = setmetatable({}, { __index = Button })
+    SecureHandler.__index = SecureHandler
+    function SecureHandler:SetFrameRef(label, frame) self:SetAttribute("frameref-" .. label, frame) end
+    -- Test helper: a left click, which such a button takes on its release.
+    function SecureHandler:click()
+        if not self:IsVisible() then return end
+        W.call(setfenv(assert(loadstring("local self = ...\n" .. self.attributes._onclick)), {}), handleOf(self))
+        runScript(self, "PostClick", "LeftButton", false)
+    end
+
     local Cooldown = setmetatable({}, { __index = Frame })
     Cooldown.__index = Cooldown
     function Cooldown:SetCooldown(start, duration) self.cooldown = { start, duration } end
@@ -961,6 +995,7 @@ function M.newWorld(opts)
     local FRAME_TYPES = { Frame = Frame, StatusBar = StatusBar, Button = Button, Cooldown = Cooldown }
     local function newFrame(frameType, name, parent, template)
         local class = assert(FRAME_TYPES[frameType], "unknown frame type " .. frameType)
+        if template == "SecureHandlerClickTemplate" then class = SecureHandler end
         local frame = newRegion(class, frameType, parent, "children")
         frame.name, frame.template = name, template
         frame.scripts, frame.hooks, frame.events, frame.attributes = {}, {}, {}, {}
@@ -1165,7 +1200,7 @@ function M.newWorld(opts)
 
     env.CreateFrame = function(frameType, name, parent, template)
         assert(frameType ~= "AuraButton", "aura buttons are created by their container")
-        local isSecure = template == "SecureActionButtonTemplate" or template == "SecureUnitButtonTemplate"
+        local isSecure = template and template:match("^Secure")
         if isSecure and W.inCombat then
             W.blocked[#W.blocked + 1] = "CreateFrame " .. tostring(name)
         end

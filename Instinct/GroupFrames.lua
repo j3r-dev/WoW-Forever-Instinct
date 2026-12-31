@@ -579,6 +579,7 @@ end
 local function create()
     group = groupFrames.createBlock("InstinctGroup", "groupPosition", L.GROUP_PLACE)
     raid = groupFrames.createBlock("InstinctRaid", "raidPosition", L.RAID_PLACE)
+    if ns.isDruid then ns.partyCures.createToggle(group) end
     for i, unit in ipairs(UNITS) do
         groupCells[i] = createCell(unit, group)
         if unit ~= "player" then RegisterUnitWatch(groupCells[i]) end

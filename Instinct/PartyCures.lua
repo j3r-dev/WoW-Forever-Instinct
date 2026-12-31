@@ -18,6 +18,8 @@
 -- it is ready. While it isn't, a right click casts Healing Touch alone.
 -- With nothing to do, each square shows its spell's icon, grey and faint, to tell
 -- one from the other.
+-- A button over the squares of one's own group, a minus sign, hides them all, the
+-- raid's too; then a plus sign, it shows them again, in combat too. They keep their room: nothing else moves.
 -- Out of combat, the icon of Mark of the Wild shows beside the cell of each member
 -- without it (in the cell's corner for the raid's other groups): a left click
 -- casts it.
@@ -32,9 +34,10 @@
 --
 -- A button that casts a spell is a secure button: the addon creates, sizes and
 -- sets them up out of combat only (GroupFrames.lua's setUp). The squares show and
--- hide with their cell; the marks hide just before combat.
+-- hide with their cell; the marks hide just before combat. The button that hides the
+-- squares is a secure one: the game itself runs what its click does.
 local _, ns = ...
-local read = ns.read
+local L, read = ns.L, ns.read
 
 -- click: the mouse button's number, in the secure buttons' attributes.
 local CURES = {
@@ -64,17 +67,31 @@ local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrow
 local MARK_GAP = 4 -- right of the cell
 local MARGIN = 6 -- above and under Mark of the Wild's icon, and the squares in one's own group
 local RAID_MARK_SIZE = 14
+local TOGGLE_SIZE = 18
+local TOGGLE_GAP = 4 -- over the first cell
+local SIGN_LENGTH, SIGN_THICKNESS = 10, 2 -- its plus or its minus
 local SWIFT_ICON_SIZE = 14 -- in the corner of Healing Touch's icon
 local TIME_LEFT_SIZE = 12
 local RANGE_INTERVAL = 0.3 -- seconds between two checks of the spells' range, which has no event
 local OUT_OF_RANGE_ALPHA = 0.4
+-- What a click on the toggle does, run by the game: allowed in combat.
+local TOGGLE_SNIPPET = [[
+    local shown = not self:GetAttribute("shown")
+    self:SetAttribute("shown", shown)
+    for i = 1, self:GetAttribute("count") do
+        local squares = self:GetFrameRef("squares" .. i)
+        if shown then squares:Show() else squares:Hide() end
+    end
+]]
 
 local partyCures = {}
 ns.partyCures = partyCures
 
 -- Every cell's button, with its `square` (the cures'), its `heal`, its `touch`
--- (Healing Touch's, in one's own group only), all in its `squares`, and its `mark`.
+-- (Healing Touch's, in one's own group only), all in its `squares`, their parent
+-- `squaresFrame`, and its `mark`.
 local members = {}
+local toggle -- the button that hides and shows the squares
 local curing, healing, touchOn = false, false, false -- which squares are on
 local swiftOn = false -- Healing Touch's square is on, with the talent
 local swiftReady -- Nature's Swiftness, off cooldown
@@ -136,14 +153,18 @@ local function setUpDebuff(auraButton, place, iconPlace)
     auraButton:SetDurationText(timeLeft)
 end
 
--- A secure button that casts on a member, lit under the mouse, over the cell's.
-local function createCastButton(name, parent, cellButton)
-    local button = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
-    button:SetFrameLevel(cellButton:GetFrameLevel() + 1)
-    button:SetAttribute("unit", cellButton.unit)
+-- Lit under the mouse.
+local function addLight(button)
     local light = button:CreateTexture(nil, "HIGHLIGHT")
     light:SetAllPoints()
     light:SetColorTexture(1, 1, 1, 0.25)
+end
+
+-- A secure button that casts on a member, over the cell's, as its child.
+local function createCastButton(name, parent, cellButton)
+    local button = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
+    button:SetAttribute("unit", cellButton.unit)
+    addLight(button)
     return button
 end
 
@@ -167,7 +188,7 @@ end
 -- A square, with a spell for each click. What it shows is in `parent`, under the
 -- cell's button too, whose icons would take the mouse. Returns it and its place.
 local function createSquare(name, cellButton, parent)
-    local square = createCastButton(name .. cellButton.unit, cellButton, cellButton)
+    local square = createCastButton(name .. cellButton.unit, cellButton.squaresFrame, cellButton)
     -- On the press or on the release, as the game's "Cast on key down" says:
     -- both are needed (BarClicks.lua).
     square:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
@@ -202,7 +223,8 @@ local function createCure(cellButton)
     return square
 end
 
--- Its place is the cell's child, to be dimmed with it. iconSpell: whose icon shows.
+-- Its place is the cell's child, to be dimmed with it: showPlaces shows and hides it.
+-- iconSpell: whose icon shows.
 local function createHeal(name, cellButton, iconSpell)
     local square, place = createSquare(name, cellButton, cellButton.cell)
     square.place = place
@@ -220,6 +242,17 @@ local function createTouch(cellButton)
     square.swiftIcon:SetSize(SWIFT_ICON_SIZE, SWIFT_ICON_SIZE)
     ns.bars.addIcon(square.swiftIcon):SetTexture(read(C_Spell.GetSpellTexture, SWIFTNESS))
     return square
+end
+
+-- What the toggle's click leaves to the addon, as it isn't secure: what the heals'
+-- squares show, and its own sign.
+local function showPlaces()
+    local shown = ns.db.squaresShown
+    for _, button in ipairs(members) do
+        button.heal.place:SetShown(healing and shown)
+        if button.touch then button.touch.place:SetShown(touchOn and shown) end
+    end
+    toggle.plus:SetShown(not shown)
 end
 
 -- The game says nothing (nil) when it can't tell: dimmed only for who is too far
@@ -281,14 +314,49 @@ function partyCures.updateHeals(button, alive)
     if button.touch then button.touch.iconPlace:SetAlpha(alpha) end
 end
 
+-- Before the cells. block: the player's own group's.
+function partyCures.createToggle(block)
+    toggle = CreateFrame("Button", "InstinctSquaresToggle", block, "SecureHandlerClickTemplate")
+    toggle:SetSize(TOGGLE_SIZE, TOGGLE_SIZE)
+    toggle:SetPoint("BOTTOMRIGHT", block, "TOPRIGHT", 0, TOGGLE_GAP)
+    ns.bars.addBorder(toggle)
+    local background = toggle:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(0, 0, 0, 1)
+    local function addLine(width, height)
+        local line = toggle:CreateTexture(nil, "ARTWORK")
+        line:SetPoint("CENTER")
+        line:SetSize(width, height)
+        line:SetColorTexture(1, 1, 1, 1)
+        return line
+    end
+    addLine(SIGN_LENGTH, SIGN_THICKNESS)
+    toggle.plus = addLine(SIGN_THICKNESS, SIGN_LENGTH) -- what makes a plus of the minus
+    addLight(toggle)
+    toggle:SetAttribute("_onclick", TOGGLE_SNIPPET)
+    toggle:SetScript("PostClick", function()
+        ns.db.squaresShown = toggle:GetAttribute("shown")
+        showPlaces()
+    end)
+    toggle:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(toggle, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L.SQUARES_TOGGLE)
+    end)
+    toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
 -- A new cell: its squares and its mark, which follows the member's buffs.
 function partyCures.addSquares(cellButton)
+    cellButton.squaresFrame = CreateFrame("Frame", nil, cellButton, "SecureFrameTemplate")
+    cellButton.squaresFrame:SetAllPoints()
     cellButton.square = createCure(cellButton)
     cellButton.heal = createHeal("InstinctHeal_", cellButton, HEALS[1].id)
     if cellButton.own then cellButton.touch = createTouch(cellButton) end
     cellButton.squares = { cellButton.square, cellButton.heal, cellButton.touch } -- placed in this order
     cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
+    toggle:SetFrameRef("squares" .. #members, cellButton.squaresFrame)
+    toggle:SetAttribute("count", #members)
     local buffs = CreateFrame("Frame", nil, cellButton)
     buffs:RegisterUnitEvent("UNIT_AURA", cellButton.unit)
     buffs:SetScript("OnEvent", function()
@@ -318,12 +386,10 @@ local function setClick(square, click, spell)
     square:SetAttribute("*spell" .. click, spell)
 end
 
--- place: what it shows, if not its child.
 local function setUpSquare(square, on, width, height)
     square:SetSize(width, height)
     square.iconPlace:SetSize(width, width)
     square:SetShown(on)
-    if square.place then square.place:SetShown(on) end
 end
 
 -- The spells known, the squares' sizes, on or off. Out of combat only.
@@ -357,6 +423,7 @@ function partyCures.setUp()
     healing = ns.db.partyHeals and knowsHeal
     for _, button in ipairs(members) do
         local width, height = squareSize(button.own)
+        button.squaresFrame:SetShown(ns.db.squaresShown)
         setUpSquare(button.square, curing, width, height)
         button.square.idleIcon:SetTexture(cureIcon)
         button.square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
@@ -370,6 +437,9 @@ function partyCures.setUp()
         button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
         if button.own then button.mark:SetSize(width, height) end
     end
+    toggle:SetAttribute("shown", ns.db.squaresShown)
+    toggle:SetShown(curing or healing or touchOn)
+    showPlaces()
 end
 
 -- /inst diag: the spell each click casts, whether the squares and the marks are on.
@@ -391,6 +461,7 @@ function partyCures.diagnose()
         or touchOn and "on" or "NOT KNOWN"))
     ns.print("Nature's Swiftness, right click: " .. (not swiftOn and "off, or NOT KNOWN"
         or swiftReady and "ready" or "on cooldown"))
+    ns.print("Cure and heal squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the button over them"))
     ns.print(("Missing buff: %s, %s"):format(tostring(markNames[1]),
         not ns.db.missingMark and "OFF in the options" or knownName(MARK) and "known" or "NOT KNOWN"))
 end

@@ -77,6 +77,7 @@ for key, text in pairs({
     OPTION_PARTY_TOUCH_TOOLTIP = "Un carré de plus au bout des cases de votre groupe. L'icône de Toucher guérisseur s'y affiche tant qu'il manque de la vie au membre : un clic gauche dessus lance Toucher guérisseur, un clic droit Rapidité de la nature (un talent) puis Toucher guérisseur, instantané. La petite icône dans le coin montre que Rapidité de la nature est prête.",
     OPTION_MISSING_MARK = "Montrer qui n'a pas la Marque du fauve",
     OPTION_MISSING_MARK_TOOLTIP = "Hors combat, l'icône du sort s'affiche à droite de la case de chaque membre qui ne l'a pas (dans le coin de la case pour les autres groupes du raid), vous compris : un clic gauche le lance. En combat, le jeu cache les buffs du groupe aux addons.",
+    SQUARES_TOGGLE = "Afficher ou cacher les carrés de soin",
     GHOST = "Fantôme",
     GROUP_PLACE = "Groupe",
     ENEMIES_PLACE = "Ennemis",
