@@ -176,7 +176,7 @@ A **left click** targets the member, a **right click** opens the game's menu, as
 
 A hunter and a warlock always have the room of their pet under their cell, as they can call it during a fight, when the game forbids moving the cells. The others have it while they have a pet: one that comes during a fight shows at its end.
 
-**In a raid**, this column is your own group, under its number, you first. The **other groups** show right of it, in smaller cells: a column per group, under its number. A setting puts each group on **a line** instead, after its number. These cells don't have the percentage nor the PvP icon; the pets are under their owners too. Someone who joins or changes group during a fight shows in the right place at its end; meanwhile, a click always goes to the member named in the cell.
+**In a raid**, this column is your own group, under its number, you first. The **other groups** show right of it, in smaller cells: a column per group, under its number. A setting puts each group on **a line** instead, after its number. These cells don't have the percentage nor the PvP icon; the pets are under their owners too. Someone who joins or changes group during a fight shows in the right place at its end; meanwhile, a click always goes to the member named in the cell. With a druid's squares, the columns of a raid of more than 30 don't fit beside your group on a 16:9 screen at the default scale: choose the lines, or narrower cells.
 
 ```
                     A column per group:          A line per group:
@@ -221,7 +221,7 @@ A third **square**, at the end of your group's cells, works like the one before 
 
 Nature's Swiftness's small icon shows in the corner of Healing Touch's while it is ready: the right click is then instant. While it is on cooldown (3 minutes), a right click casts Healing Touch alone, with its usual cast time. Without the talent, it does nothing.
 
-The square shows in your own group only, not in the raid's other groups, whose cells are narrow. Like the one before it, it adds to the width of the cells. The settings can turn it off.
+The square shows in your own group only, not in the raid's other groups, whose cells are narrower. Like the one before it, it adds to the width of the cells. The settings can turn it off.
 
 ### Hide the squares (druids)
 
@@ -287,7 +287,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Instinct's character, group and raid frames | on | off, Blizzard's come back; see [The group and the raid](#the-group-and-the-raid) |
 | Width of your group's cells | 220 | yours too; 120 to 300, the druids' square that cures included; the class's icon and the squares that heal add to it |
 | Height of the cells | 46 | 44 to 56; the raid's too |
-| Width of the raid's other cells | 90 | 60 to 160, the icon and the druids' squares likewise |
+| Width of the raid's other cells | 130 | 60 to 160, the icon and the druids' squares likewise |
 | One line per group of the raid | off | instead of one column per group |
 | Cure the poisons and curses | on | druids; the cells' square, see [Poisons and curses](#poisons-and-curses-druids) |
 | Spell against the poisons | Abolish Poison | druids; or Cure Poison, on a left click on the square |

@@ -43,7 +43,7 @@ local CELL_SPACING = 6 -- the outlines of two neighbors touch, no more
 local INSET = 3 -- from a cell's sides to its texts and icons
 local POWER_HEIGHT = 8
 local NAME_SIZE = 13 -- in one's own group
-local SMALL_NAME_SIZE = 11 -- in the raid's narrow cells and the pets' low ones
+local SMALL_NAME_SIZE = 11 -- in the raid's narrower cells and the pets' low ones
 local STATUS_SIZE = 10
 local STATUS_ROOM = 32 -- "100%", right of the auras
 local ICON_SIZE = 12 -- the role, the leader, the PvP icon: on the name's line
@@ -620,7 +620,7 @@ end
 -- The widths of a member's button and of its cell. The square that cures is taken
 -- from the options' width, the class's icon and the squares that heal are added to it.
 local function widthsOf(own)
-    local width = own and ns.db.ownGroupWidth or ns.db.raidWidth
+    local width = own and ns.db.ownGroupWidth or ns.db.raidCellWidth
     local cures, heals = 0, 0
     if ns.isDruid then cures, heals = ns.partyCures.rooms(own, INNER_GAP) end
     return classSize(own) + INNER_GAP + width + heals, width - cures

@@ -63,7 +63,7 @@ local MARK = 1126 -- Mark of the Wild
 local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local IDLE_ICON_ALPHA = 0.35
-local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrow
+local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrower
 local MARK_GAP = 4 -- right of the cell
 local MARGIN = 6 -- above and under Mark of the Wild's icon, and the squares in one's own group
 local RAID_MARK_SIZE = 14

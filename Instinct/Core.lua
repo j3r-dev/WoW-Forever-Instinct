@@ -60,7 +60,7 @@ ns.DEFAULTS = {
     groupFrames = true, -- the player's, the group's and the raid's cells, in place of Blizzard's frames
     ownGroupWidth = 220, -- a cell of the player's own group, with the square that cures (druids)
     cellHeight = 46, -- all the cells': room between the name and the auras
-    raidWidth = 90, -- a cell of the raid's other groups, with its square too
+    raidCellWidth = 130, -- a cell of the raid's other groups, with its square too
     raidLines = false, -- these groups one per line, instead of one per column
     -- Druids
     partyCures = true, -- the cells' square, to cure poisons and curses

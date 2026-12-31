@@ -128,7 +128,7 @@ function options.init()
     local groupOptions = {
         addSlider("ownGroupWidth", L.OPTION_GROUP_WIDTH, 120, 300, 10, nil, applyGroup),
         addSlider("cellHeight", L.OPTION_GROUP_HEIGHT, 44, 56, 2, nil, applyGroup),
-        addSlider("raidWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
+        addSlider("raidCellWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
         addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
     }
     if ns.isDruid then

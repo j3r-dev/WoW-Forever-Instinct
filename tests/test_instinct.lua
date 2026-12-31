@@ -883,7 +883,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, hideBlizzardTarget, "
-    .. "Enemies, enemyBars, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
+    .. "Enemies, enemyBars, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, partyCures, poisonSpell, partyHeals, partyTouch, missingMark, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -904,7 +904,7 @@ eq(range("idleDelay"), "5-120/5", "options: delay range")
 eq(range("lowHealth"), "10-50/5", "options: low health range")
 eq(range("targetWidth"), "100-200/5", "options: target's width range")
 eq(range("innervateMana"), "5-50/5", "options: Innervate's border range")
-eq(range("ownGroupWidth") .. " " .. range("cellHeight") .. " " .. range("raidWidth"), "120-300/10 44-56/2 60-160/5", "options: the group's ranges")
+eq(range("ownGroupWidth") .. " " .. range("cellHeight") .. " " .. range("raidCellWidth"), "120-300/10 44-56/2 60-160/5", "options: the group's ranges")
 for key, name in pairs({ healthOpacity = "Health bar", manaOpacity = "Mana bar", powerOpacity = "Energy or rage bar",
                          targetOpacity = "Target's bar" }) do
     eq(O.settings[key].name, name, "options: " .. key .. "'s name")
@@ -2897,7 +2897,7 @@ eq(size(his.classIcon) .. " " .. size(his.levelSquare) .. " " .. levelOf(his) ..
     "group: the icon and the level follow the height, the cell keeps its width")
 eq(cellWidth(his) .. " " .. his.heals.width .. " " .. clip.width, "120 120 80", "group: what the cells show too")
 eq(GC.settings.groupFrames.name, "Instinct's character, group and raid frames", "group: its option")
-for _, key in ipairs({ "ownGroupWidth", "cellHeight", "raidWidth", "raidLines" }) do
+for _, key in ipairs({ "ownGroupWidth", "cellHeight", "raidCellWidth", "raidLines" }) do
     local initializer = GC.settings[key].initializer
     check(initializer.parent == GC.settings.groupFrames.initializer and initializer.modifier() == true, "group: " .. key .. " under its checkbox")
     GC.env.InstinctDB.groupFrames = false
@@ -3343,7 +3343,7 @@ HR.login()
 HR.player.group = 1
 HR.setRaid(HR.player, { name = "Ann", group = 2, health = 1, healthMax = 2 })
 local ann = heal(HR, "raid2")
-eq(size(ann) .. " " .. size(ann.iconPlace) .. " " .. cellWidths(HR, "raid2"), "28x46 28x28 60 of 138", "heals: narrower in the raid's other groups")
+eq(size(ann) .. " " .. size(ann.iconPlace) .. " " .. cellWidths(HR, "raid2"), "28x46 28x28 100 of 178", "heals: narrower in the raid's other groups")
 eq(casts(HR, "raid2") .. ", " .. icons(HR, { "raid2" }), "Rejuvenation raid2, Regrowth raid2, 1", "heals: in a raid too")
 clean(HR, "heals, raid")
 -- The spells known.
@@ -3471,7 +3471,7 @@ TW.settings.partyTouch:SetValue(true)
 -- Not in the raid's other groups, whose cells are narrow.
 TW.player.group = 1
 TW.setRaid(TW.player, { name = "Ann", group = 2 })
-eq(tostring(TW.env.InstinctTouch_raid2) .. " " .. memberCell(TW, "raid2").width .. " " .. tostring(touch(TW, "player"):IsVisible()), "nil 108 true",
+eq(tostring(TW.env.InstinctTouch_raid2) .. " " .. memberCell(TW, "raid2").width .. " " .. tostring(touch(TW, "player"):IsVisible()), "nil 148 true",
     "touch: in one's own group only")
 clean(TW, "touch")
 -- Without the talent, then with it, then without it again; logged in on cooldown.
@@ -3801,12 +3801,12 @@ eq(tostring(memberCell(RC, "party1").groupText.text), "nil", "raid: once, not ab
 eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 1,0; 5 Cid 0,1; 7 Eve 1,1",
     "raid: the other groups, one column each under its number, neither one's own nor the empty ones")
 eq(RC.env.InstinctGroup_raid8, nil, "raid: as many cells as members")
-eq(size(block), "282x270", "raid: as wide as its two columns, as high as the numbers and five members")
+eq(size(block), "362x270", "raid: as wide as its two columns, as high as the numbers and five members")
 eq(place(RC), "TOPLEFT group TOPRIGHT 54 16", "raid: beside the group, level with it, clear of Mark of the Wild's icons")
 check(block.clamped and block.parent == RC.UIParent, "raid: kept on the screen")
 local annButton = button(RC, 1)
 eq(tostring(annButton.template) .. " " .. tostring(annButton.attributes.unit) .. " " .. size(annButton),
-    "SecureUnitButtonTemplate raid1 138x46", "raid: secure buttons on the raid's members, narrower")
+    "SecureUnitButtonTemplate raid1 178x46", "raid: secure buttons on the raid's members, narrower")
 eq(anchor(annButton.groupText, "BOTTOM", { [annButton.cell] = "cell" }) .. " " .. #annButton.groupText.points, "BOTTOM cell TOP 0 4 1",
     "raid: the number above its column")
 eq(size(annButton.classIcon) .. " " .. anchor(annButton.classIcon, "LEFT", { [annButton] = "button" }) .. " " .. annButton.cell:anchor("TOPLEFT")[4],
@@ -3832,9 +3832,9 @@ RC.fire("PLAYER_ROLES_ASSIGNED")
 eq(annButton.roleIcon.atlas, "roleicon-tiny-tank", "raid: the main tank is a tank")
 ann.leader, ann.mainTank = nil, nil
 -- Their square, and their clicks.
-eq(size(cure(RC, "raid1")) .. " " .. size(cure(RC, "raid1").iconPlace) .. " " .. cellWidth(annButton), "28x46 28x28 60",
+eq(size(cure(RC, "raid1")) .. " " .. size(cure(RC, "raid1").iconPlace) .. " " .. cellWidth(annButton), "28x46 28x28 100",
     "raid: a narrower square")
-eq(annButton.aurasClip.width, 48, "raid: room for three auras")
+eq(annButton.aurasClip.width, 80, "raid: room for five auras")
 local types = cure(RC, "raid1").auras.slots.debuff.options.candidateFilters.includeDispelTypes
 check(types.Poison and types.Curse, "raid: poisons and curses")
 eq(castsOf(RC, "raid5"), "2893 raid5, 2782 raid5", "raid: the same cures")
@@ -3854,7 +3854,7 @@ RC.slash("/inst diag")
 cid.group = 3
 RC.fire("GROUP_ROSTER_UPDATE")
 eq(cells(RC), "1: 1 Ann 0,0; 4: 3 Dan 2,0; 3: 5 Cid 1,0; 7 Eve 2,1", "raid: a member moved to another group")
-eq(size(block), "426x270", "raid: a third column")
+eq(size(block), "546x270", "raid: a third column")
 RC.enterCombat()
 local refreshesBefore = button(RC, 3).auras.refreshes
 RC.setRaid(ann, bob, eve, me, cid, zoe)
@@ -3871,11 +3871,11 @@ eq(ownCells(RC) .. " / " .. cells(RC), "Me Ann / 2: 2 Bob 0,0; 4: 3 Eve 2,0; 3: 
     "raid: oneself moved to another group, still first")
 eq(ownNumber(RC), "1", "raid: under its new number")
 -- Their size, and the option of the block.
-RC.settings.raidWidth:SetValue(60)
+RC.settings.raidCellWidth:SetValue(60)
 RC.settings.cellHeight:SetValue(48)
 eq(size(block) .. " " .. size(button(RC, 2)) .. " " .. button(RC, 6):anchor("TOPLEFT")[5], "336x280 108x48 -70", "raid: resized")
 eq(memberCell(RC, "player").width, 321, "raid: not one's own group's cells")
-RC.settings.raidWidth:SetValue(90)
+RC.settings.raidCellWidth:SetValue(130)
 RC.settings.cellHeight:SetValue(42)
 RC.settings.groupFrames:SetValue(false)
 eq(ownCells(RC) .. cells(RC), "", "raid: off with the group's cells")
@@ -3895,13 +3895,13 @@ RL.player.group = 2
 RL.setRaid({ name = "Ann", group = 1 }, RL.player, { name = "Dan", group = 4 }, { name = "Cid", group = 1 }, { name = "Eve", group = 4 },
     { name = "Zoe", group = 1 })
 eq(cells(RL), "1: 1 Ann 0,0; 4: 3 Dan 0,1; 4 Cid 1,0; 5 Eve 1,1; 6 Zoe 2,0", "raid's lines: one per group")
-eq(size(RL.env.InstinctRaid), "580x98", "raid's lines: as wide as the numbers and five members, as high as the two groups")
+eq(size(RL.env.InstinctRaid), "780x98", "raid's lines: as wide as the numbers and five members, as high as the two groups")
 local first = button(RL, 1)
 eq(anchor(first.groupText, "RIGHT", { [first] = "member" }) .. " " .. #first.groupText.points, "RIGHT member LEFT -4 0 1",
     "raid's lines: the number left of its line")
 eq(ownNumber(RL) .. " " .. memberCell(RL, "player").groupText.points[1][1], "2 BOTTOM", "raid's lines: one's own number above, its group is a column")
 eq(place(RL), "TOPLEFT group TOPRIGHT 8 0", "raid's lines: beside the group, nothing between them for a warrior")
-eq(cellWidth(first), 90, "raid's lines: no square for a warrior")
+eq(cellWidth(first), 130, "raid's lines: no square for a warrior")
 eq(RL.settings.raidLines.name, "One line per group of the raid", "raid's lines: their option")
 RL.settings.raidLines:SetValue(false)
 eq(cells(RL), "1: 1 Ann 0,0; 4: 3 Dan 1,0; 4 Cid 0,1; 5 Eve 1,1; 6 Zoe 0,2", "raid's lines: turned off, one column per group at once")
@@ -3913,7 +3913,7 @@ RL.leaveCombat()
 eq(first.groupText.points[1][1], "RIGHT", "raid's lines: at the end of combat")
 RL.setParty()
 RL.slash("/inst unlock")
-eq(size(RL.env.InstinctRaid), "580x46", "raid's lines: their place out of a raid, one group")
+eq(size(RL.env.InstinctRaid), "780x46", "raid's lines: their place out of a raid, one group")
 clean(RL, "raid's lines")
 eq(F.settings.raidLines.name, "Une ligne par groupe du raid", "raid's lines: their option in French")
 -- Joined in combat: created at its end.
@@ -3932,7 +3932,7 @@ FR.login()
 for i = 1, 40 do members[i] = i == 12 and FR.player or { name = "P" .. i } members[i].group = math.ceil(i / 5) end
 FR.setRaid(unpack(members))
 eq(select(2, cells(FR):gsub(";", "")) + 1, 35, "raid: 35 members in the other groups of a full raid")
-eq(size(FR.env.InstinctRaid), "1002x270", "raid: seven columns")
+eq(size(FR.env.InstinctRaid), "1282x270", "raid: seven columns")
 clean(FR, "raid, full")
 -- The groups hidden by the game: no cells, no error.
 local SR = M.newWorld({ secret = true })
@@ -3949,7 +3949,7 @@ local veil = MR.env.InstinctRaid.veil
 check(not veil:IsVisible(), "raid's place: no veil while locked")
 MR.slash("/inst unlock")
 check(veil:IsVisible() and veil.mouse, "raid's place: shown out of a raid while unlocked, under the mouse")
-eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 138x270",
+eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 178x270",
     "raid's place: named, dragged with the left button, one group wide")
 MR.drag(MR.env.InstinctGroup.veil, "TOP", 5, -200)
 eq(place(MR), "TOPLEFT group TOPRIGHT 54 16", "raid's place: follows the group until it is moved")
@@ -4232,18 +4232,18 @@ local function raidPlaces(world)
     end
     return table.concat(list, " ") .. " / " .. size(world.env.InstinctRaid)
 end
-eq(raidPlaces(PD), "0,16 0,86 144,16 144,68 / 282x270", "raid's pets: a column, with their room")
+eq(raidPlaces(PD), "0,16 0,86 184,16 184,68 / 362x270", "raid's pets: a column, with their room")
 local hers = memberCell(PD, "raidpet2")
-eq(size(hers) .. " " .. hers.nameText.text .. " " .. hers.nameText:anchor("TOPRIGHT")[4] .. " " .. tostring(hers.statusText:IsVisible()), "60x16 Rex -3 false",
+eq(size(hers) .. " " .. hers.nameText.text .. " " .. hers.nameText:anchor("TOPRIGHT")[4] .. " " .. tostring(hers.statusText:IsVisible()), "100x16 Rex -3 false",
     "raid's pets: their name only on their health")
 check(hers:IsVisible() and not memberCell(PD, "raidpet3"):IsVisible(), "raid's pets: for who has one")
 PD.settings.raidLines:SetValue(true)
-eq(raidPlaces(PD), "16,0 160,0 16,70 160,70 / 730x116", "raid's pets: a line as high as its highest cell")
+eq(raidPlaces(PD), "16,0 200,0 16,70 200,70 / 930x116", "raid's pets: a line as high as its highest cell")
 PD.settings.raidLines:SetValue(false)
 local hunters = { PD.player }
 for i = 1, 5 do hunters[i + 1] = { name = "H" .. i, class = "HUNTER", group = 2 } end
 PD.setRaid(unpack(hunters))
-eq(raidPlaces(PD), "0,16 0,86 0,156 0,226 0,296 / 138x360", "raid's pets: five hunters")
+eq(raidPlaces(PD), "0,16 0,86 0,156 0,226 0,296 / 178x360", "raid's pets: five hunters")
 PD.player.group = 2
 PD.setRaid(PD.player, { name = "Ann", class = "HUNTER", group = 2, pet = rex2 })
 eq(shownPets(PD) .. " " .. tostring(memberCell(PD, "raidpet2"):IsVisible()), "partypet1 false", "raid's pets: one's own group's, in its block only")
