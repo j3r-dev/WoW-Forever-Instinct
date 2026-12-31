@@ -3533,7 +3533,16 @@ local all = { "player", "party1", "raid3" }
 local toggle = toggleOf(TG)
 eq(tostring(toggle.template) .. " " .. tostring(toggle.parent and toggle.parent.name) .. " " .. size(toggle) .. " "
     .. anchor(toggle, "BOTTOMRIGHT", { [TG.env.InstinctGroup] = "group" }),
-    "SecureHandlerClickTemplate InstinctGroup 18x18 BOTTOMRIGHT group TOPRIGHT 0 4", "toggle: a small secure button, over the last squares")
+    "SecureHandlerClickTemplate InstinctGroup 18x18 BOTTOMRIGHT group TOPLEFT 208 4", "toggle: a small secure button, over the player's cell")
+-- At the right end of the cell, whatever the options.
+local function atCellsEnd()
+    local own = memberCell(TG, "player").cell
+    return toggle:anchor("BOTTOMRIGHT")[4] - own:anchor("BOTTOMRIGHT")[4]
+end
+eq(atCellsEnd(), 0, "toggle: at its right end")
+TG.settings.ownGroupWidth:SetValue(180)
+eq(toggle:anchor("BOTTOMRIGHT")[4] .. " " .. atCellsEnd(), "168 0", "toggle: follows the cell's width")
+TG.settings.ownGroupWidth:SetValue(220)
 local back = toggle.regions[5]
 eq(shownEdges({ unpack(toggle.regions, 1, 4) }) .. " " .. back.layer .. " " .. back.points[1][1] .. " " .. table.concat(back.color or {}, " ") .. " " .. table.concat((texture(toggle, "HIGHLIGHT") or {}).color or {}, " "),
     "4 BACKGROUND ALL 0 0 0 1 1 1 1 0.25", "toggle: a black square, in a thin black border, lit under the mouse")
@@ -3585,7 +3594,7 @@ TG.slash("/inst diag")
 toggle:click()
 TG.printed = {}
 TG.slash("/inst diag")
-contains(TG.printed, "Cure and heal squares: HIDDEN by the button over them", "toggle: diag, hidden")
+contains(TG.printed, "Cure and heal squares: HIDDEN by the +/- button", "toggle: diag, hidden")
 TG.slash("/inst diag")
 -- With the squares turned off one by one in the options.
 TG.settings.partyHeals:SetValue(false)

@@ -750,7 +750,9 @@ local function setUp()
     for _, button in ipairs(cells) do
         if button.pet then sizeMember(button, height, widthsOf(button.own)) end
     end
-    placeGroup((widthsOf(true)))
+    local width, cellWidth = widthsOf(true)
+    placeGroup(width)
+    if ns.isDruid then ns.partyCures.placeToggle(classSize(true) + INNER_GAP + cellWidth) end
     placeRaid((widthsOf(false)), height)
 
     group:SetShown(ns.db.groupFrames)

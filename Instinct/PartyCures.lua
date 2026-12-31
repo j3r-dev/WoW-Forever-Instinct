@@ -318,7 +318,6 @@ end
 function partyCures.createToggle(block)
     toggle = CreateFrame("Button", "InstinctSquaresToggle", block, "SecureHandlerClickTemplate")
     toggle:SetSize(TOGGLE_SIZE, TOGGLE_SIZE)
-    toggle:SetPoint("BOTTOMRIGHT", block, "TOPRIGHT", 0, TOGGLE_GAP)
     ns.bars.addBorder(toggle)
     local background = toggle:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
@@ -343,6 +342,11 @@ function partyCures.createToggle(block)
         GameTooltip:SetText(L.SQUARES_TOGGLE)
     end)
     toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- Over the first cell, at its right end: x px from the left side of the block.
+function partyCures.placeToggle(x)
+    toggle:SetPoint("BOTTOMRIGHT", toggle:GetParent(), "TOPLEFT", x, TOGGLE_GAP)
 end
 
 -- A new cell: its squares and its mark, which follows the member's buffs.
@@ -461,7 +465,7 @@ function partyCures.diagnose()
         or touchOn and "on" or "NOT KNOWN"))
     ns.print("Nature's Swiftness, right click: " .. (not swiftOn and "off, or NOT KNOWN"
         or swiftReady and "ready" or "on cooldown"))
-    ns.print("Cure and heal squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the button over them"))
+    ns.print("Cure and heal squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the +/- button"))
     ns.print(("Missing buff: %s, %s"):format(tostring(markNames[1]),
         not ns.db.missingMark and "OFF in the options" or knownName(MARK) and "known" or "NOT KNOWN"))
 end

@@ -63,7 +63,8 @@ In cat form:
 On the left of the screen, you, then your group, for a druid:
 
 ```
-     +---------------------------+                  [-]
+                               [-]
+     +---------------------------+
 |Cl| | (T) Bob                   | +----+ +----+ +----+  +----+
 +--+ | [De][Bu]              75% | | Po | | Re | | HT |  | MW |
 |42| | ======== mana =========   | +----+ +----+ +----+  +----+
@@ -234,7 +235,7 @@ The square shows in your own group only, not in the raid's other groups, whose c
 
 ### Hide the squares (druids)
 
-A small button just above the squares of your group, a **−**, **hides all the squares at once**, the raid's too. It then turns into a **+**, which shows them again. Both work in combat. The choice is kept, also after a `/reload`. Hidden squares don't take the clicks and keep their room, so that nothing else moves; the settings turn off for good those you never use, and give their room back. Mark of the Wild's icons aren't concerned. The button goes with the squares, when the settings turn them all off.
+A small button just above your cell, at its right end, a **−**, **hides all the squares at once**, the raid's too. It then turns into a **+**, which shows them again. Both work in combat. The choice is kept, also after a `/reload`. Hidden squares don't take the clicks and keep their room, so that nothing else moves; the settings turn off for good those you never use, and give their room back. Mark of the Wild's icons aren't concerned. The button goes with the squares, when the settings turn them all off.
 
 ### Who lacks Mark of the Wild (druids)
 
@@ -478,7 +479,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] Rejuvenation's icon in the second square: while a member lacks health, gone at full health, in and out of combat, on yourself too. A left click casts Rejuvenation, a right click Regrowth, at your highest rank, without an "action blocked" message.
 - [ ] Healing Touch's square: a left click casts it on the right member. With Nature's Swiftness, a right click casts both, instantly, in and out of combat, also while casting something else or in a form, without an "action blocked" message. Nature's Swiftness's small icon goes once used, and comes back 3 minutes later.
 - [ ] The cells with all their squares: nothing overlaps, in a group and in a raid. With nothing to do, their grey icons tell one from the other, and don't look like something to cure or heal.
-- [ ] The − above the squares: a click hides them all and makes a + of it, in a group and in a raid, another one shows them, in and out of combat, without an "action blocked" message; the spells still cast afterwards. Still hidden after a `/reload`.
+- [ ] The − above the right end of your cell: a click hides them all and makes a + of it, in a group and in a raid, another one shows them, in and out of combat, without an "action blocked" message; the spells still cast afterwards. Still hidden after a `/reload`.
 - [ ] Mark of the Wild's icon right of each member without it, out of combat: a left click casts it, at your highest rank, and the icon goes. Also with Gift of the Wild, on a low-level member, and on yourself without a group. The icons go as a fight starts and come back at its end, without an "action blocked" message.
 - [ ] From cat or bear form, a click casts the spell (the game leaves the form itself) or is refused.
 - [ ] The square of a member out of the spells' range is dimmed, also when far away or in another zone.
