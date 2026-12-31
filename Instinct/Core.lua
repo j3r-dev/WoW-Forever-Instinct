@@ -71,6 +71,7 @@ ns.DEFAULTS = {
     poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
     partyHeals = true, -- a second square, to heal
     partyTouch = true, -- a third one, for Healing Touch, instant too with Nature's Swiftness
+    partySwiftmend = true, -- one in the cell, for Swiftmend
     squaresShown = true, -- these squares, all at once: the +/- button
     missingMark = true, -- Mark of the Wild's icon for each member without it
     sound = true, -- of the procs

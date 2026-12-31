@@ -18,6 +18,10 @@
 -- it is ready. While it isn't, a right click casts Healing Touch alone.
 -- With nothing to do, each square shows its spell's icon, grey and faint, to tell
 -- one from the other.
+-- In one's own group too, inside the cell, left of the percentage: Swiftmend's icon (a
+-- talent). It shows only while the druid's own Rejuvenation or Regrowth, which it needs,
+-- is on this member, with its time left, and it is off cooldown. A left click there casts
+-- it, in any state; a right click opens the game's menu, as on the rest of the cell.
 -- A button over the squares of one's own group, a minus sign, hides them all, the
 -- raid's too; then a plus sign, it shows them again, in combat too. They keep their room: nothing else moves.
 -- Out of combat, the icon of Mark of the Wild shows beside the cell of each member
@@ -30,7 +34,8 @@
 -- nor play a sound, and the squares stay clickable with nothing to cure. Nor does
 -- it know who lacks a buff, which the container can't show: hence the marks out
 -- of combat only. The health is always secret: the game turns it into the opacity
--- of Rejuvenation's icon.
+-- of Rejuvenation's icon. The aura container also finds Rejuvenation and Regrowth
+-- for Swiftmend, by the spell IDs of their ranks.
 --
 -- A button that casts a spell is a secure button: the addon creates, sizes and
 -- sets them up out of combat only (GroupFrames.lua's setUp). The squares show and
@@ -55,6 +60,13 @@ local HEALS = {
 }
 local SWIFTNESS = 17116 -- Nature's Swiftness: no global cooldown, so that both spells go in one click
 local HEALING_TOUCH = 5185
+local SWIFTMEND = 18562
+-- Every rank of what it needs (the same as WoW Classic's, on Rankedboost's Forever pages).
+local SWIFTMEND_NEEDS = {}
+for _, id in ipairs({
+    774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299, -- Rejuvenation
+    8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858, -- Regrowth
+}) do SWIFTMEND_NEEDS[id] = true end
 -- For an emergency: stops the cast in progress, and leaves the form, in which
 -- neither can be cast. The two spells' names, the member between them.
 local SWIFT_MACRO = "/stopcasting\n/cancelform\n/cast %s\n/cast [@%s] %s"
@@ -88,13 +100,13 @@ local partyCures = {}
 ns.partyCures = partyCures
 
 -- Every cell's button, with its `square` (the cures'), its `heal`, its `touch`
--- (Healing Touch's, in one's own group only), all in its `squares`, their parent
--- `squaresFrame`, and its `mark`.
+-- (Healing Touch's, in one's own group only), all in its `squares`, its `swiftmend`
+-- (the same), in the cell, their parent `squaresFrame`, and its `mark`.
 local members = {}
 local toggle -- the button that hides and shows the squares
-local curing, healing, touchOn = false, false, false -- which squares are on
+local curing, healing, touchOn, swiftmendOn = false, false, false, false -- which squares are on
 local swiftOn = false -- Healing Touch's square is on, with the talent
-local swiftReady -- Nature's Swiftness, off cooldown
+local swiftReady, swiftmendReady -- Nature's Swiftness and Swiftmend, on and off cooldown
 local firstCure -- the first cure known: the square's icon, and to check the range, the same for all (30 yards)
 local markNames = {} -- Mark of the Wild's, then Gift of the Wild's
 local markOn -- in the options, and known
@@ -122,10 +134,24 @@ end
 
 -- What setUp makes of the player's spells, to tell whether it changed.
 local function knownSpells()
-    local spells = { tostring(knownName(MARK)), tostring(knownName(SWIFTNESS)), tostring(knownName(HEALING_TOUCH)) }
+    local spells = {}
+    for _, id in ipairs({ MARK, SWIFTNESS, HEALING_TOUCH, SWIFTMEND }) do
+        spells[#spells + 1] = tostring(knownName(id))
+    end
     for _, cure in ipairs(CURES) do spells[#spells + 1] = tostring(knownSpell(cure)) end
     for _, heal in ipairs(HEALS) do spells[#spells + 1] = tostring(knownName(heal.id)) end
     return table.concat(spells, " ")
+end
+
+-- The time left of an aura, which the game writes over `picture`, a part of its icon.
+local function addTimeLeft(auraButton, picture)
+    local texts = CreateFrame("Frame", nil, auraButton)
+    texts:SetAllPoints()
+    texts:SetFrameLevel(picture:GetFrameLevel() + 1)
+    local timeLeft = texts:CreateFontString(nil, "OVERLAY")
+    timeLeft:SetPoint("CENTER")
+    ns.bars.setFont(timeLeft, TIME_LEFT_SIZE)
+    auraButton:SetDurationText(timeLeft)
 end
 
 -- Called by the game as it creates the debuff's icon: the parts it fills.
@@ -143,14 +169,7 @@ local function setUpDebuff(auraButton, place, iconPlace)
     icon:SetAllPoints(iconPlace)
     auraButton:SetIcon(ns.bars.addIcon(icon))
     ns.bars.addBlink(auraButton, picture)
-
-    local texts = CreateFrame("Frame", nil, auraButton) -- over the icon; doesn't blink: readable
-    texts:SetAllPoints()
-    texts:SetFrameLevel(icon:GetFrameLevel() + 1)
-    local timeLeft = texts:CreateFontString(nil, "OVERLAY")
-    timeLeft:SetPoint("CENTER")
-    ns.bars.setFont(timeLeft, TIME_LEFT_SIZE)
-    auraButton:SetDurationText(timeLeft)
+    addTimeLeft(auraButton, icon) -- doesn't blink: readable
 end
 
 -- Lit under the mouse.
@@ -244,13 +263,43 @@ local function createTouch(cellButton)
     return square
 end
 
+-- Inside the cell: GroupFrames.lua places it. It keeps the cell's right click, and what
+-- shows under the mouse. What it shows is under the cell's button too.
+local function createSwiftmend(cellButton)
+    local square = createCastButton("InstinctSwiftmend_" .. cellButton.unit, cellButton.squaresFrame, cellButton)
+    square:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    square:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
+    for _, script in ipairs({ "OnEnter", "OnLeave" }) do
+        square:SetScript(script, function() cellButton:GetScript(script)(cellButton) end)
+    end
+    local place = CreateFrame("Frame", nil, cellButton.cell)
+    place:SetAllPoints(square)
+    place:SetFrameLevel(cellButton.health:GetFrameLevel() + 6) -- over the auras, under the texts
+    square.place = place
+    square.auras = CreateFrame("AuraContainer", nil, place, "CustomAuraContainerTemplate")
+    square.auras:SetAllPoints()
+    square.auras:SetUnit(cellButton.unit)
+    square.auras:AddAuraSlot("buff", "HELPFUL|PLAYER", {
+        candidateFilters = { includeSpellIDs = SWIFTMEND_NEEDS },
+        initializeFrame = function(auraButton)
+            auraButton:SetAllPoints(place)
+            ns.bars.addIcon(auraButton):SetTexture(read(C_Spell.GetSpellTexture, SWIFTMEND)) -- not the buff's
+            addTimeLeft(auraButton, auraButton)
+        end,
+    })
+    return square
+end
+
 -- What the toggle's click leaves to the addon, as it isn't secure: what the heals'
 -- squares show, and its own sign.
 local function showPlaces()
     local shown = ns.db.squaresShown
     for _, button in ipairs(members) do
         button.heal.place:SetShown(healing and shown)
-        if button.touch then button.touch.place:SetShown(touchOn and shown) end
+        if button.own then
+            button.touch.place:SetShown(touchOn and shown)
+            button.swiftmend.place:SetShown(swiftmendOn and shown)
+        end
     end
     toggle.plus:SetShown(not shown)
 end
@@ -272,13 +321,18 @@ local function updateRange()
     end
 end
 
--- Nature's Swiftness's small icons. event: the one that calls for it, if any.
-local function updateSwiftness(event)
-    local ready = swiftOn and ns.isSpellReady(SWIFTNESS, event, swiftReady)
-    if ready == swiftReady then return end
-    swiftReady = ready
+-- Nature's Swiftness's small icons, and Swiftmend's. event: the one that calls
+-- for it, if any.
+local function updateCooldowns(event)
+    local swift = (swiftOn and ns.isSpellReady(SWIFTNESS, event, swiftReady)) == true
+    local mend = (swiftmendOn and ns.isSpellReady(SWIFTMEND, event, swiftmendReady)) == true
+    if swift == swiftReady and mend == swiftmendReady then return end
+    swiftReady, swiftmendReady = swift, mend
     for _, button in ipairs(members) do
-        if button.touch then button.touch.swiftIcon:SetShown(ready) end
+        if button.own then
+            button.touch.swiftIcon:SetShown(swift)
+            button.swiftmend.auras:SetAlpha(mend and 1 or 0)
+        end
     end
 end
 
@@ -355,7 +409,10 @@ function partyCures.addSquares(cellButton)
     cellButton.squaresFrame:SetAllPoints()
     cellButton.square = createCure(cellButton)
     cellButton.heal = createHeal("InstinctHeal_", cellButton, HEALS[1].id)
-    if cellButton.own then cellButton.touch = createTouch(cellButton) end
+    if cellButton.own then
+        cellButton.touch = createTouch(cellButton)
+        cellButton.swiftmend = createSwiftmend(cellButton)
+    end
     cellButton.squares = { cellButton.square, cellButton.heal, cellButton.touch } -- placed in this order
     cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
@@ -417,7 +474,9 @@ function partyCures.setUp()
     local swiftness, touch = knownName(SWIFTNESS), knownName(HEALING_TOUCH)
     touchOn = ns.db.partyTouch and touch ~= nil
     swiftOn = touchOn and swiftness ~= nil
-    updateSwiftness()
+    local swiftmend = knownName(SWIFTMEND)
+    swiftmendOn = ns.db.partySwiftmend and swiftmend ~= nil
+    updateCooldowns()
     markNames = { read(C_Spell.GetSpellName, MARK), read(C_Spell.GetSpellName, GIFT) }
     markOn = ns.db.missingMark and knownName(MARK) ~= nil
     spellsSetUp = knownSpells()
@@ -432,7 +491,9 @@ function partyCures.setUp()
         button.square.idleIcon:SetTexture(cureIcon)
         button.square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
         setUpSquare(button.heal, healing, width, height)
-        if button.touch then
+        if button.own then
+            setClick(button.swiftmend, 1, swiftmend)
+            button.swiftmend:SetShown(swiftmendOn)
             setUpSquare(button.touch, touchOn, width, height)
             setClick(button.touch, 1, touch)
             button.touch:SetAttribute("*macrotext2",
@@ -442,7 +503,7 @@ function partyCures.setUp()
         if button.own then button.mark:SetSize(width, height) end
     end
     toggle:SetAttribute("shown", ns.db.squaresShown)
-    toggle:SetShown(curing or healing or touchOn)
+    toggle:SetShown(curing or healing or touchOn or swiftmendOn)
     showPlaces()
 end
 
@@ -465,6 +526,8 @@ function partyCures.diagnose()
         or touchOn and "on" or "NOT KNOWN"))
     ns.print("Nature's Swiftness, right click: " .. (not swiftOn and "off, or NOT KNOWN"
         or swiftReady and "ready" or "on cooldown"))
+    ns.print("Swiftmend, in the cell: " .. (not ns.db.partySwiftmend and "OFF in the options"
+        or not swiftmendOn and "NOT KNOWN (a talent)" or swiftmendReady and "ready" or "on cooldown"))
     ns.print("Cure and heal squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the +/- button"))
     ns.print(("Missing buff: %s, %s"):format(tostring(markNames[1]),
         not ns.db.missingMark and "OFF in the options" or knownName(MARK) and "known" or "NOT KNOWN"))
@@ -472,18 +535,19 @@ end
 
 -- PLAYER_REGEN_DISABLED: just before combat, the last time the marks can hide.
 -- SPELLS_CHANGED: a spell learned, or anything else in the spellbook.
--- SPELL_UPDATE_COOLDOWN: for Nature's Swiftness, whose cooldown can end without it.
+-- SPELL_UPDATE_COOLDOWN: for Nature's Swiftness and Swiftmend, whose cooldown can end
+-- without it.
 function partyCures.init()
     C_Timer.NewTicker(RANGE_INTERVAL, function()
         updateRange()
-        if swiftOn and not swiftReady then updateSwiftness() end
+        if swiftOn and not swiftReady or swiftmendOn and not swiftmendReady then updateCooldowns() end
     end)
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then
             for _, button in ipairs(members) do button.mark:Hide() end
         elseif event == "SPELL_UPDATE_COOLDOWN" then
-            if swiftOn then updateSwiftness(event) end
+            if swiftOn or swiftmendOn then updateCooldowns(event) end
         elseif knownSpells() ~= spellsSetUp then
             ns.groupFrames.applySettings()
         end

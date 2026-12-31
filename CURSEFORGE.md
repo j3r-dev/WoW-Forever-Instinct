@@ -17,6 +17,7 @@ Most of it works for **every class**. **Druids** also get click-healing, click-c
 
 - **Cure poisons and curses with a click**: a square at the end of each member's cell blinks green for a poison and purple for a curse. Left click cures the poison, right click removes the curse.
 - **Heal with a click**: Rejuvenation or Regrowth on one square, Healing Touch on another. With the talent, a right click casts Nature's Swiftness, then an instant Healing Touch.
+- **Swiftmend with a click**, with the talent: its icon shows inside the cell while your Rejuvenation or Regrowth is on the member.
 - **One button** hides all these squares, or shows them again, even in combat.
 - **Who lacks Mark of the Wild**: out of combat, its icon shows next to each member without it. Click it to cast.
 - **Clearcasting and Eclipse alerts**, with an icon, a color on your bars and a sound.

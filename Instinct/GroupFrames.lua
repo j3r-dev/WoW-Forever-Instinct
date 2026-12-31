@@ -308,6 +308,7 @@ local function renewCell(button)
     updateCell(button)
     if button.auras then button.auras:UpdateAllAuras() end
     if button.square then button.square.auras:UpdateAllAuras() end
+    if button.swiftmend then button.swiftmend.auras:UpdateAllAuras() end
 end
 
 local function forShown(update)
@@ -646,6 +647,12 @@ local function sizeMember(button, height, width, cellWidth)
     end
     local room = cellWidth - 2 * INSET - (button.own and STATUS_ROOM or 0)
     button.aurasClip:SetWidth(math.floor(room / AURA_STEP) * AURA_STEP) -- no icon cut in two
+    if button.swiftmend then -- druids: in the health, left of the percentage
+        local side = height - POWER_HEIGHT - 1 - 2 * INNER_GAP
+        button.swiftmend:SetSize(side, side)
+        button.swiftmend:SetPoint("TOPRIGHT", button.squaresFrame, "TOPLEFT",
+            left + cellWidth - STATUS_ROOM, -INNER_GAP)
+    end
     local pet = button.pet
     pet:SetPoint("TOPLEFT", button, "BOTTOMLEFT", left, -INNER_GAP)
     pet:SetSize(cellWidth, PET_HEIGHT)

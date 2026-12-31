@@ -164,6 +164,7 @@ function M.newWorld(opts)
         [1126] = { name = "Mark of the Wild", known = true, texture = "mark.blp" },
         [21849] = { name = "Gift of the Wild" },
         [17116] = { name = "Nature's Swiftness", texture = "swiftness.blp" }, -- a talent
+        [18562] = { name = "Swiftmend", texture = "swiftmend.blp" }, -- a talent
         [5185] = { name = "Healing Touch", known = true, cost = 50, texture = "touch.blp" },
         [774] = { name = "Rejuvenation", known = true, cost = 40, texture = "rejuvenation.blp" },
         [8936] = { name = "Regrowth", known = true },

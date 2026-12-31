@@ -149,6 +149,8 @@ function options.init()
             L.OPTION_PARTY_HEALS_TOOLTIP))
         table.insert(groupOptions, addCheckbox("partyTouch", L.OPTION_PARTY_TOUCH, applyGroup,
             L.OPTION_PARTY_TOUCH_TOOLTIP))
+        table.insert(groupOptions, addCheckbox("partySwiftmend", L.OPTION_PARTY_SWIFTMEND, applyGroup,
+            L.OPTION_PARTY_SWIFTMEND_TOOLTIP))
         table.insert(groupOptions, addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyGroup,
             L.OPTION_MISSING_MARK_TOOLTIP))
     end

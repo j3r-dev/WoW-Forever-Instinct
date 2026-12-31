@@ -101,6 +101,10 @@ ns.L = {
     OPTION_PARTY_TOUCH_TOOLTIP = "One more square at the end of your group's cells. Healing Touch's icon shows there "
         .. "while the member lacks health: a left click on it casts Healing Touch, a right click Nature's Swiftness (a "
         .. "talent) then Healing Touch, instant. The small icon in the corner tells that Nature's Swiftness is ready.",
+    OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
+    OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
+        .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "
+        .. "it casts Swiftmend.",
     OPTION_MISSING_MARK = "Show who lacks Mark of the Wild",
     OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows right of the cell of each member without it "
         .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. "
