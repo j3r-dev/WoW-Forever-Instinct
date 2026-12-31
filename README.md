@@ -367,6 +367,7 @@ The buttons of the bars hang on them, so in combat the game refuses to move and 
 WoW-Forever-Instinct/
 ├── README.md
 ├── CHANGELOG.md              ← changes of each version
+├── CURSEFORGE.md             ← description of the addon's page on CurseForge
 ├── LICENSE
 ├── .luacheckrc               ← Luacheck configuration (static analysis)
 ├── .github/
