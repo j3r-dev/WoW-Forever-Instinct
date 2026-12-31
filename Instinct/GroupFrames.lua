@@ -6,14 +6,13 @@
 -- per group under its number, or a line per group (the options).
 --
 -- A cell shows what Blizzard's frames do, and the class:
---   the icon of the class, left of it;
+--   the icon of the class, left of it, with the player's level under theirs;
 --   the health in the color of the class, with the heals on their way (green),
 --   the shields (light blue) and what absorbs the heals (dark red), and the power
 --   under it;
---   the role (tank, healer, main assist), the leader's crown, the name, the
---   player's level before it and an icon while resting, and for
---   one's own group the PvP icon and the percentage of health; dead, ghost or
---   offline in its place;
+--   the role (tank, healer, main assist), the leader's crown, the name, an icon
+--   while the player rests, and for one's own group the PvP icon and the
+--   percentage of health; dead, ghost or offline in its place;
 --   the debuffs, then the buffs that the player cast on them;
 --   in the middle, the answer to a ready check, a summon, a resurrection on its
 --   way, another phase or another group;
@@ -42,7 +41,7 @@ local UNITS = { "player", "party1", "party2", "party3", "party4" }
 local MAX_RAID_GROUPS = 8
 local CELL_SPACING = 6 -- the outlines of two neighbors touch, no more
 local INSET = 3 -- from a cell's sides to its texts and icons
-local POWER_HEIGHT = 5
+local POWER_HEIGHT = 8
 local NAME_SIZE = 13 -- in one's own group
 local SMALL_NAME_SIZE = 11 -- in the raid's narrow cells and the pets' low ones
 local STATUS_SIZE = 10
@@ -60,7 +59,7 @@ local CELL_GAP = 8 -- from a cell to what shows beside it
 local GROUP_WIDTH, GROUP_HEIGHT = 16, 16 -- of the groups' numbers, left of their line or above their column
 local GROUP_GAP = 4 -- between a number and its cells
 local INNER_GAP = 2 -- between a cell and its class's icon, its square or its pet's cell, borders included
-local CLASS_SIZE = 16 -- the class's icon
+local RAID_CLASS_SIZE = 16 -- the class's icon in the raid's cells
 local PET_HEIGHT = 16
 local PET_CLASSES = { HUNTER = true, WARLOCK = true } -- they can call their pet in combat
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -75,7 +74,7 @@ local HEALS_COLOR = { r = 0.1, g = 0.9, b = 0.45 }
 local SHIELDS_COLOR = { r = 0.65, g = 0.9, b = 1 }
 local HEAL_ABSORBS_COLOR = { r = 0.45, g = 0, b = 0 }
 local WHITE = { r = 1, g = 1, b = 1 }
-local LEVEL_AND_NAME = "|cffffd100%d|r %s" -- the player's, the level in gold
+local LEVEL_COLOR = { r = 1, g = 0.82, b = 0 } -- gold
 
 -- The game's own icons.
 local ROLE_ATLASES = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer",
@@ -232,12 +231,11 @@ local function updateMember(button)
         end
     end
     if button.pvpIcon:IsShown() then right = right + ICON_SIZE + 1 end
-    local name = UnitName(unit)
     if unit == "player" then
-        name = LEVEL_AND_NAME:format(UnitEffectiveLevel(unit), name)
+        button.levelText:SetText(UnitEffectiveLevel(unit))
         if updateRest(button, right) then right = right + ICON_SIZE + 1 end
     end
-    button.nameText:SetText(name)
+    button.nameText:SetText(UnitName(unit))
     button.nameText:SetPoint("TOPLEFT", left, -INSET + 1)
     button.nameText:SetPoint("TOPRIGHT", -right, -INSET + 1)
 end
@@ -447,15 +445,30 @@ local function createContent(button, cell)
 end
 
 -- The class's icon, at the start of the button: the cell's child, to be dimmed with
--- it. updateMember gives its picture.
+-- it. sizeMember sizes it, updateMember gives its picture, and the level.
 local function createClassIcon(button, cell)
     local icon = CreateFrame("Frame", nil, cell)
-    icon:SetPoint("LEFT", button)
-    icon:SetSize(CLASS_SIZE, CLASS_SIZE)
     ns.bars.addBorder(icon)
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
     icon.texture:SetAllPoints()
     button.classIcon = icon
+    if button.unit ~= "player" then
+        icon:SetPoint("LEFT", button)
+        return
+    end
+    -- The player's level under it, in a black square: together, as high as the cell.
+    icon:SetPoint("TOPLEFT", button)
+    local square = CreateFrame("Frame", nil, cell)
+    square:SetPoint("TOPRIGHT", icon, "BOTTOMRIGHT", 0, -INNER_GAP)
+    square:SetPoint("BOTTOMLEFT", button)
+    ns.bars.addBorder(square)
+    local background = square:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(0, 0, 0, 1)
+    button.levelText = square:CreateFontString(nil, "OVERLAY")
+    button.levelText:SetPoint("CENTER")
+    ns.bars.setFont(button.levelText, NAME_SIZE)
+    button.levelText:SetTextColor(LEVEL_COLOR.r, LEVEL_COLOR.g, LEVEL_COLOR.b)
 end
 
 -- The debuffs, then the player's own buffs, on one line at the bottom of the
@@ -594,19 +607,27 @@ local function watch(button, on)
     end
 end
 
+-- The side of the class's icon: in one's own group, the level's square, as big,
+-- fits under it.
+local function classSize(own)
+    return own and (ns.db.cellHeight - INNER_GAP) / 2 or RAID_CLASS_SIZE
+end
+
 -- The widths of a member's button and of its cell. The square that cures is taken
 -- from the options' width, the class's icon and the squares that heal are added to it.
 local function widthsOf(own)
     local width = own and ns.db.ownGroupWidth or ns.db.raidWidth
     local cures, heals = 0, 0
     if ns.isDruid then cures, heals = ns.partyCures.rooms(own, INNER_GAP) end
-    return CLASS_SIZE + INNER_GAP + width + heals, width - cures
+    return classSize(own) + INNER_GAP + width + heals, width - cures
 end
 
 -- A member's button, its class's icon, its cell and its pet's, under it.
 local function sizeMember(button, height, width, cellWidth)
-    local left = CLASS_SIZE + INNER_GAP
+    local iconSize = classSize(button.own)
+    local left = iconSize + INNER_GAP
     button:SetSize(width, height)
+    button.classIcon:SetSize(iconSize, iconSize)
     sizeCell(button, left, cellWidth)
     local x = left + cellWidth + INNER_GAP
     for _, square in ipairs(button.squares or {}) do
@@ -716,7 +737,7 @@ local function setUp()
         for i = #raidCells + 1, GetNumGroupMembers() do raidCells[i] = createCell("raid" .. i, raid) end
     end
 
-    local height = ns.db.memberHeight
+    local height = ns.db.cellHeight
     if ns.isDruid then ns.partyCures.setUp() end -- their squares, sized
     for _, button in ipairs(cells) do
         if button.pet then sizeMember(button, height, widthsOf(button.own)) end

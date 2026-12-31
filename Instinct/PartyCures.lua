@@ -60,8 +60,9 @@ local MARK = 1126 -- Mark of the Wild
 local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local IDLE_ICON_ALPHA = 0.35
-local RAID_SQUARE_WIDTH = 2 / 3 -- of its height: the raid's cells are narrow
-local MARK_GAP = 4 -- right of the cell, and above and under it
+local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrow
+local MARK_GAP = 4 -- right of the cell
+local MARGIN = 6 -- above and under Mark of the Wild's icon, and the squares in one's own group
 local RAID_MARK_SIZE = 14
 local SWIFT_ICON_SIZE = 14 -- in the corner of Healing Touch's icon
 local TIME_LEFT_SIZE = 12
@@ -298,9 +299,9 @@ end
 -- A square's width and height. own: in the player's own group, as big as Mark of
 -- the Wild's icon, else in the raid's others, as high as the cell.
 local function squareSize(own)
-    local height = ns.db.memberHeight
-    if not own then return height * RAID_SQUARE_WIDTH, height end
-    local side = height - 2 * MARK_GAP
+    local height = ns.db.cellHeight
+    if not own then return RAID_SQUARE_WIDTH, height end
+    local side = height - 2 * MARGIN
     return side, side
 end
 

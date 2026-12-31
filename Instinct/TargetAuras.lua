@@ -36,6 +36,10 @@ TIME_LEFT_COLOR:AddPoint(10, CreateColor(1, 1, 1)) -- white
 
 local targetAuras = {}
 ns.targetAuras = targetAuras
+-- The height of the others' grid with all its lines, its top border included, in
+-- heights of the target's bar: for the bar's default place (Bars.lua).
+local LINES = DEBUFF_LINES + BUFF_LINES
+targetAuras.GRID_HEIGHT = (LINES * ICON_SIZE + (LINES - 2) * LINE_SPACING + GROUP_SPACING + 1) / ICON_SIZE
 
 local own, others -- the player's auras on the target, and all the others
 

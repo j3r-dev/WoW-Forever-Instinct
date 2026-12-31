@@ -2,16 +2,17 @@
 -- resource display: flat bars with a thin black border, the percentage on the
 -- left, the value on the right, in Liberation Sans Bold (Fonts/) with a thin
 -- shadow.
--- At the bottom of the screen's first quarter by default, while there is a
--- target: its health, colored by its reaction, on a wider bar (the options'
--- width), with its level, colored by difficulty, and its name just above it on
--- the left, and its portrait on the left to tell what it is, in Blizzard's
--- dragon for an elite, a boss or a rare, with its raid target marker (skull,
--- cross...) left of it. Under the mouse, while it isn't full, its value gives
--- way to its health out of its total ("1500/3000"). Right of it, under it or
--- above it (on the other side from its auras): its target's portrait and health,
--- the name inside, which a click targets. A right click on the target's bar opens
--- the game's menu for it.
+-- In the upper part of the screen by default, with room above for all the lines
+-- of its auras (TargetAuras.lua), while there is a target: its health, colored
+-- by its reaction, on a wider bar (the options' width), with its level, colored
+-- by difficulty, and its name just above it on the left, and its portrait on
+-- the left to tell what it is, in Blizzard's dragon for an elite, a boss or a
+-- rare, with its raid target marker (skull, cross...) left of it. Under the
+-- mouse, while it isn't full, its value gives way to its health out of its
+-- total ("1500/3000"). Right of it, under it or above it (on the other side
+-- from its auras): its target's portrait and health, the name inside, which a
+-- click targets. A right click on the target's bar opens the game's menu for
+-- it.
 -- Under 30% health (the options' threshold), a red outline lines the health
 -- bar.
 -- In cat and bear forms (druids), a mana bar too: under the health bar, where
@@ -327,10 +328,17 @@ local function createTargetOfTargetButton()
     return button
 end
 
--- A frame at its saved place (ns.db.position, ns.db.targetPosition...).
+-- A frame at its saved place (ns.db.position, ns.db.targetPlace...).
 local function moveTo(moved, position)
     moved:ClearAllPoints()
     moved:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
+end
+
+-- The target's bar, or what keeps its place: where it was dragged, or centered, the
+-- highest line of its auras at the top of the screen, whatever the bar's height.
+local function placeTarget(moved)
+    local top = -target:GetHeight() * ns.targetAuras.GRID_HEIGHT
+    moveTo(moved, ns.db.targetPlace or { point = "BOTTOM", relativePoint = "TOP", x = 0, y = top })
 end
 
 -- The target's target, or its button, right of the target's bar (or of what
@@ -373,7 +381,7 @@ local function setUpTargetButtons()
     end
     local width, height = target:GetSize()
     targetButtons.place:SetSize(width, height)
-    moveTo(targetButtons.place, ns.db.targetPosition)
+    placeTarget(targetButtons.place)
     -- From the portrait to the bar's right, as high as the portrait: with the name.
     targetButtons.menu:SetSize(portrait:GetHeight() + ICON_GAP + width, portrait:GetHeight())
     setOn(targetButtons.menu, not unlocked)
@@ -471,6 +479,7 @@ local function applyLayout()
     -- Wider than the others (the options' percentage): told apart at a glance.
     local targetWidth, targetHeight = db.width * db.targetWidth / 100, db.barHeight + TARGET_EXTRA_HEIGHT
     target:SetSize(targetWidth, targetHeight)
+    placeTarget(target)
     setFont(target.levelText, db.fontSize + LEVEL_EXTRA_SIZE)
     setFont(target.nameText, db.fontSize)
     -- The target's target: a bar as high as the player's, beside its portrait's middle.
@@ -883,7 +892,7 @@ function bars.fadeWithRow(follower, side) rowFollowers[follower] = side end -- s
 -- The player's bars and the target's, each at its saved place.
 function bars.place()
     moveTo(frame, ns.db.position)
-    moveTo(target, ns.db.targetPosition)
+    placeTarget(target)
     setUpTargetButtons()
 end
 
@@ -982,7 +991,7 @@ function bars.init()
     target.nameText:SetJustifyH("LEFT")
     target.nameText:SetWordWrap(false) -- one line, cut short
     target:SetMouseMotionEnabled(true) -- hovered, without catching the clicks, but when unlocked
-    makeMovable(target, "targetPosition")
+    makeMovable(target, "targetPlace")
     target:SetScript("OnEnter", function()
         targetHovered = true
         updateTargetTotal()

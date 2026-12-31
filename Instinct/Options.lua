@@ -123,7 +123,7 @@ function options.init()
     end, L.OPTION_GROUP_FRAMES_TOOLTIP)
     local groupOptions = {
         addSlider("ownGroupWidth", L.OPTION_GROUP_WIDTH, 120, 300, 10, nil, applyGroup),
-        addSlider("memberHeight", L.OPTION_GROUP_HEIGHT, 40, 52, 2, nil, applyGroup),
+        addSlider("cellHeight", L.OPTION_GROUP_HEIGHT, 44, 56, 2, nil, applyGroup),
         addSlider("raidWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
         addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
     }

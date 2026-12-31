@@ -59,11 +59,11 @@ On the left of the screen, you, then your group, for a druid:
 
 ```
      +---------------------------+
-+--+ | (T) Bob                   | +----+ +----+ +----+  +----+
-|Cl| | [De][Bu]              75% | | Po | | Re | | HT |  | MW |
-+--+ | ======== mana =========   | +----+ +----+ +----+  +----+
+|Cl| | (T) Bob                   | +----+ +----+ +----+  +----+
++--+ | [De][Bu]              75% | | Po | | Re | | HT |  | MW |
+|60| | ======== mana =========   | +----+ +----+ +----+  +----+
      +---------------------------+
-  Cl: the class
+  Cl: the class, with your level under yours
   Po: green for a poison, purple for a curse, with its time left; left click: cures the poison, right click: removes the curse
   Re: while health is missing; left click: Rejuvenation, right click: Regrowth
   HT: while health is missing; left click: Healing Touch, right click: Nature's Swiftness (a talent), then Healing Touch
@@ -79,13 +79,13 @@ The power bar follows your form: mana (blue), energy (dark gold, darker than Bli
 
 ### The target
 
-At the bottom of the screen's first quarter by default, centered, a bar shows the target's health while you have one: wider than the others (150% of their width, a setting) and 6 px higher, to tell it apart at a glance. It can be moved elsewhere, on its own (see [Settings](#settings)). Just above it on the left, next to the portrait, in line with its percentage: the target's level, in bigger type, then its name, cut short in line with its value. The level takes the color Blizzard's target frame gives it, by how hard the target is for you: grey (trivial), green (easy), yellow (fair), orange (difficult), red (impossible), gold for a target you can't attack, and "??" when it is too high to tell. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Left of the portrait, clear of the dragon: its **raid target marker** (skull, cross...), when it has one. Right of the bar and under it (or above it, see below): the **target's target**, an arrow, its square portrait, 1.5 times as high as the bar, and its **health bar** with its name inside, half as wide as your bars and colored like the target's, while the target has one (not while you target yourself), to see who it attacks; its own raid target marker follows its bar; a left click on it targets it, its portrait lights up under the mouse; the settings can turn it off. Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). A **right click** on the target (its bar, portrait, level or name) opens the game's menu for it, as on Blizzard's target frame. The other clicks still reach the world, except while the bars are unlocked, to move them. This bar doesn't hide out of combat.
+In the upper part of the screen by default, centered, a bar shows the target's health while you have one: wider than the others (150% of their width, a setting) and 6 px higher, to tell it apart at a glance. It can be moved elsewhere, on its own (see [Settings](#settings)). Just above it on the left, next to the portrait, in line with its percentage: the target's level, in bigger type, then its name, cut short in line with its value. The level takes the color Blizzard's target frame gives it, by how hard the target is for you: grey (trivial), green (easy), yellow (fair), orange (difficult), red (impossible), gold for a target you can't attack, and "??" when it is too high to tell. Its color tells its reaction: red (hostile), gold (neutral), green (friendly), grey when it is dead or tapped by another player (no loot, no experience). Its portrait, twice as high as the bar, tells what you are targeting. For an elite, a boss or a rare, it becomes round, framed by the dragon of Blizzard's target frame, drawn over it and placed as Blizzard places it on WoW Forever: gold for an elite, gold and winged for a boss (a dungeon's too), silver and winged for a rare (elite or not). Left of the portrait, clear of the dragon: its **raid target marker** (skull, cross...), when it has one. Right of the bar and under it (or above it, see below): the **target's target**, an arrow, its square portrait, 1.5 times as high as the bar, and its **health bar** with its name inside, half as wide as your bars and colored like the target's, while the target has one (not while you target yourself), to see who it attacks; its own raid target marker follows its bar; a left click on it targets it, its portrait lights up under the mouse; the settings can turn it off. Hover the bar while the target isn't full: its value gives way to its health out of its total (1500/3000). A **right click** on the target (its bar, portrait, level or name) opens the game's menu for it, as on Blizzard's target frame. The other clicks still reach the world, except while the bars are unlocked, to move them. This bar doesn't hide out of combat.
 
 Just under it, centered: **your own debuffs and buffs** on the target (your pet's too), on one line as wide as the bar at most, then on a new one.
 
 Right of it, going up in a grid of 7 icons in a line and 5 lines at most: **the others'** debuffs first (the settings can hide them), on 3 lines at most, then the others' buffs on lines of their own, 2 at most. All these icons are as high as the bar. Each one shows the stacks, and the time left under it in small type ("57 m", "8 s"): white, yellow in its last 10 seconds, red in its last 5. A debuff's border takes the color the game gives its dispel type (magic, curse, disease, poison, bleed), as on Blizzard's target frame. Hover an icon for its tooltip.
 
-The first line of this grid is beside the bar and the next ones above it, with the target's target on the other side: under the grid, clear of the time left of its first line. Untick **Debuffs and buffs upwards** in the settings to have the lines go **down**, and the target's target above the bar.
+The first line of this grid is beside the bar and the next ones above it, with the target's target on the other side: under the grid, clear of the time left of its first line. Untick **Debuffs and buffs upwards** in the settings to have the lines go **down**, and the target's target above the bar. The bar's default place leaves the exact room for the 5 lines going up: the highest one touches the top of the screen, whatever the height of the bars.
 
 ### Combo points
 
@@ -144,9 +144,9 @@ These clicks are off while the bars are hidden at rest, so that nothing invisibl
 
 On the left of the screen, Instinct shows a **cell for you**, always, in a group or not, then one per member of your group, from top to bottom. Blizzard's frames, yours included, hide. Each cell shows what Blizzard's do, and the class:
 
-- the **icon of the class**, small, left of the health;
+- the **icon of the class**, left of the health, with your **level** under yours, in a black square: together, as high as your cell;
 - the **health**, in the color of the class, and its percentage; over it, the **heals on their way** (green), the **shields** (light blue) and what **absorbs the heals** (dark red); "Dead", "Ghost" or "Offline" in place of the percentage; and the **power** under it (mana, energy or rage);
-- the **name**, with your **level** before yours, after the icon of a **tank**, a **healer** or the raid's main assist, and the **leader**'s crown; on the right, the **PvP** icon while it is on, and in your cell the **resting** one;
+- the **name**, after the icon of a **tank**, a **healer** or the raid's main assist, and the **leader**'s crown; on the right, the **PvP** icon while it is on, and in your cell the **resting** one;
 - its **debuffs**, then the **buffs you cast** on it, as many as fit;
 - its **pet**, in a lower cell under it: its name, its health and its percentage, and for a hunter, the happiness of your own;
 - in the middle, the answer to a **ready check**, a **summon**, a **resurrection** on its way, **another phase** or another group;
@@ -261,7 +261,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Hide Blizzard's target frame | on | see [Blizzard's target frame](#blizzards-target-frame) |
 | Instinct's character, group and raid frames | on | off, Blizzard's come back; see [The group and the raid](#the-group-and-the-raid) |
 | Width of your group's cells | 220 | yours too; 120 to 300, the druids' square that cures included; the class's icon and the squares that heal add to it |
-| Height of the cells | 42 | 40 to 52; the raid's too |
+| Height of the cells | 46 | 44 to 56; the raid's too |
 | Width of the raid's other cells | 90 | 60 to 160, the icon and the druids' squares likewise |
 | One line per group of the raid | off | instead of one column per group |
 | Cure the poisons and curses | on | druids; the cells' square, see [Poisons and curses](#poisons-and-curses-druids) |
@@ -277,7 +277,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 
 They apply at once, but for the bars' (size, texts, opacity, hiding, clicks) and the group's and raid's cells' changed as a fight goes on with the settings still open: they wait for its end. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
 
-To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered at the bottom of the screen's first quarter, yours under the character, your group's cells on the left where Blizzard's frames are, the raid's other groups right of these.
+To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered in the upper part of the screen, with room above for its debuffs and buffs, yours under the character, your group's cells on the left where Blizzard's frames are, the raid's other groups right of these.
 
 ---
 
@@ -445,6 +445,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] The target's debuffs and buffs going up, or down (setting): the first line beside the bar; the target's target on the other side, not over the time left, and a click on it targets it.
 - [ ] The target's target's portrait and health bar: readable, its health follows in combat, its color tells its reaction. In a battleground too, without a Lua error.
 - [ ] Your own debuffs and buffs on the target: under its bar, centered, on an enemy and on a friend, in and out of combat; none of them in the grid, where only the others' show, in a group too.
+- [ ] The target's bar at its default place: with 3 lines of debuffs and 2 of buffs, the highest one touches the top of the screen, not cut off.
 - [ ] The target's debuffs and buffs in a grid: 7 in a line, the buffs on their own lines after the debuffs, the time left readable under each icon between two lines.
 
 ---

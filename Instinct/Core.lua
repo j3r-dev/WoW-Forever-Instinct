@@ -28,11 +28,6 @@ local L = ns.L
 
 -- The bars, under the character.
 local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -98 }
--- The target's bar, centered at the bottom of the screen's first quarter,
--- whatever its height.
-local function defaultTargetPosition()
-    return { point = "BOTTOM", relativePoint = "TOP", x = 0, y = -UIParent:GetHeight() / 4 }
-end
 -- The group's cells, where Blizzard's are, beside its raid tools' tab.
 local DEFAULT_GROUP_POSITION = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -147 }
 
@@ -60,7 +55,7 @@ ns.DEFAULTS = {
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
     groupFrames = true, -- the player's, the group's and the raid's cells, in place of Blizzard's frames
     ownGroupWidth = 220, -- a cell of the player's own group, with the square that cures (druids)
-    memberHeight = 42, -- all the cells': room between the name and the auras
+    cellHeight = 46, -- all the cells': room between the name and the auras
     raidWidth = 90, -- a cell of the raid's other groups, with its square too
     raidLines = false, -- these groups one per line, instead of one per column
     -- Druids
@@ -164,7 +159,7 @@ function ns.resetPlaces()
         return
     end
     ns.db.position = CopyTable(DEFAULT_POSITION)
-    ns.db.targetPosition = defaultTargetPosition()
+    ns.db.targetPlace = nil -- with room for its auras again
     ns.db.groupPosition = CopyTable(DEFAULT_GROUP_POSITION)
     ns.db.raidPosition = nil -- right of the group's cells again
     ns.bars.place()
@@ -318,7 +313,7 @@ loader:SetScript("OnEvent", function()
         if db[key] == nil then db[key] = value end
     end
     db.position = db.position or CopyTable(DEFAULT_POSITION)
-    db.targetPosition = db.targetPosition or defaultTargetPosition()
+    db.targetPosition = nil -- 1.0.0's: its default place, saved too, has no room for the auras
     db.groupPosition = db.groupPosition or CopyTable(DEFAULT_GROUP_POSITION)
     ns.db = db
 
