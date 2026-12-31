@@ -584,7 +584,10 @@ local function create()
         groupCells[i] = createCell(unit, group)
         if unit ~= "player" then RegisterUnitWatch(groupCells[i]) end
     end
-    allAuras = ns.targetAuras.createGrid("InstinctGroupAuras", UIParent, ALL_BUFF_LINES, "")
+    -- Mouseless: it hides as the mouse leaves the cell, and the game empties the icons
+    -- of a hidden grid only as it shows again. A tooltip opened on the way would then
+    -- raise an error in Blizzard's code (AuraButton's UpdateTooltip).
+    allAuras = ns.targetAuras.createGrid("InstinctGroupAuras", UIParent, ALL_BUFF_LINES, "", true)
     allAuras:SetFrameStrata("TOOLTIP")
     allAuras:SetClampedToScreen(true)
     allAuras:Hide()

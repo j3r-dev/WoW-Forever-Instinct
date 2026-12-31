@@ -2852,6 +2852,9 @@ eq(anchor(all, "TOPLEFT", { [his] = "cell" }) .. " " .. #all.points, "TOPLEFT ce
 eq(all.groups[1].filter .. " " .. all.groups[2].filter .. " " .. all.groups[2].options.maxFrameCount, "HARMFUL HELPFUL 21",
     "group, hovered: all the debuffs and buffs")
 check(all.clamped and all.strata == "TOOLTIP", "group, hovered: over the rest, on the screen")
+check(all.groups[1].frames[1].mouse == false and all.groups[2].frames[1].mouse == false, "group, hovered: no tooltip on these icons")
+check(all.groups[1].frames[1].bound.duration, "group, hovered: their time left")
+check(GC.env.InstinctTargetAuras.groups[1].frames[1].mouse ~= false, "target's auras: still their tooltip")
 GC.hover(his, false)
 GC.enterCombat()
 GC.hover(hers, true)

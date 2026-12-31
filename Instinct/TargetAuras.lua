@@ -92,20 +92,27 @@ local function initializeIcon(button)
     duration:SetPoint("TOP", button, "BOTTOM", 0, -1)
 end
 
+-- The same, without a tooltip: the mouse goes through.
+local function initializeMouselessIcon(button)
+    initializeIcon(button)
+    button:EnableMouse(false)
+end
+
 -- A grid of a unit's debuffs, then its buffs on lines of their own, buffLines at
--- most. whose: a filter to add, "" for all. For a member of the group too
--- (GroupFrames.lua).
-function targetAuras.createGrid(name, parent, buffLines, whose)
+-- most. whose: a filter to add, "" for all. mouseless: no tooltips. For a member
+-- of the group too (GroupFrames.lua).
+function targetAuras.createGrid(name, parent, buffLines, whose, mouseless)
+    local initialize = mouseless and initializeMouselessIcon or initializeIcon
     local grid = CreateFrame("AuraContainer", name, parent, "CustomAuraContainerTemplate")
     grid:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
     grid:AddAuraGroup("debuffs", "HARMFUL" .. whose, {
         maxFrameCount = DEBUFF_LINES * COLUMNS,
-        initializeFrame = initializeIcon,
+        initializeFrame = initialize,
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
     })
     grid:AddAuraGroup("buffs", "HELPFUL" .. whose, {
         maxFrameCount = buffLines * COLUMNS,
-        initializeFrame = initializeIcon,
+        initializeFrame = initialize,
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
                    forceNewLine = true, groupLineSpacing = GROUP_SPACING },
     })
