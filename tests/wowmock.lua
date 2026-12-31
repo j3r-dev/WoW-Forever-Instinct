@@ -358,6 +358,7 @@ function M.newWorld(opts)
     end
     -- The name is secret while the game restricts the unit's identity: here, with the other secrets.
     env.UnitName = function(name) return hide(unit(name) and (unit(name).name or "Wolf")) end
+    env.GetMaxPlayerLevel = function() return 60 end
     env.UnitEffectiveLevel = function(name) return unit(name) and (unit(name).level or 10) or 0 end
     env.UnitCanAttack = function(name, other)
         assert(name == "player")

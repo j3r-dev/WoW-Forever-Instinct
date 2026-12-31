@@ -6,7 +6,7 @@
 -- per group under its number, or a line per group (the options).
 --
 -- A cell shows what Blizzard's frames do, and the class:
---   the icon of the class, left of it, with the player's level under theirs;
+--   the icon of the class, left of it, with the level under it, except at the highest one;
 --   the health in the color of the class, with the heals on their way (green),
 --   the shields (light blue) and what absorbs the heals (dark red), and the power
 --   under it;
@@ -204,6 +204,16 @@ local function updateRest(button, right)
     return resting
 end
 
+-- The level, under the class's icon while it isn't the highest one: both in the
+-- middle of the cell's height, or the icon alone. 0 while the game doesn't know it.
+local function updateLevel(button)
+    local level = UnitEffectiveLevel(button.unit)
+    local shown = level > 0 and level < GetMaxPlayerLevel()
+    button.levelText:SetText(level)
+    button.levelSquare:SetShown(shown)
+    button.classIcon:SetPoint("LEFT", button, "LEFT", 0, shown and (button.classIcon:GetHeight() + INNER_GAP) / 2 or 0)
+end
+
 -- Who it is. The name can be secret: the text accepts it. The icons left of it
 -- give it their room when they hide.
 local function updateMember(button)
@@ -218,6 +228,7 @@ local function updateMember(button)
     else
         if class then button.classIcon.texture:SetAtlas(GetClassAtlas(class)) end
         button.classIcon:SetShown(class ~= nil)
+        updateLevel(button)
         local role = roleOf(unit)
         if role then showIcon(button.roleIcon, ROLE_ATLASES[role]) end -- the last one known while it is secret
     end
@@ -231,10 +242,7 @@ local function updateMember(button)
         end
     end
     if button.pvpIcon:IsShown() then right = right + ICON_SIZE + 1 end
-    if unit == "player" then
-        button.levelText:SetText(UnitEffectiveLevel(unit))
-        if updateRest(button, right) then right = right + ICON_SIZE + 1 end
-    end
+    if unit == "player" and updateRest(button, right) then right = right + ICON_SIZE + 1 end
     button.nameText:SetText(UnitName(unit))
     button.nameText:SetPoint("TOPLEFT", left, -INSET + 1)
     button.nameText:SetPoint("TOPRIGHT", -right, -INSET + 1)
@@ -444,30 +452,25 @@ local function createContent(button, cell)
     ns.bars.addOutline(button.selection, WHITE)
 end
 
--- The class's icon, at the start of the button: the cell's child, to be dimmed with
--- it. sizeMember sizes it, updateMember gives its picture, and the level.
+-- The class's icon, at the start of the button, and the level under it, in a black
+-- square as big: the cell's children, to be dimmed with it. sizeMember sizes them,
+-- updateMember gives the picture and the level, and places them.
 local function createClassIcon(button, cell)
     local icon = CreateFrame("Frame", nil, cell)
     ns.bars.addBorder(icon)
     icon.texture = icon:CreateTexture(nil, "ARTWORK")
     icon.texture:SetAllPoints()
     button.classIcon = icon
-    if button.unit ~= "player" then
-        icon:SetPoint("LEFT", button)
-        return
-    end
-    -- The player's level under it, in a black square: together, as high as the cell.
-    icon:SetPoint("TOPLEFT", button)
     local square = CreateFrame("Frame", nil, cell)
-    square:SetPoint("TOPRIGHT", icon, "BOTTOMRIGHT", 0, -INNER_GAP)
-    square:SetPoint("BOTTOMLEFT", button)
+    square:SetPoint("TOP", icon, "BOTTOM", 0, -INNER_GAP)
     ns.bars.addBorder(square)
     local background = square:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
     background:SetColorTexture(0, 0, 0, 1)
+    button.levelSquare = square
     button.levelText = square:CreateFontString(nil, "OVERLAY")
     button.levelText:SetPoint("CENTER")
-    ns.bars.setFont(button.levelText, NAME_SIZE)
+    ns.bars.setFont(button.levelText, button.own and NAME_SIZE or SMALL_NAME_SIZE)
     button.levelText:SetTextColor(LEVEL_COLOR.r, LEVEL_COLOR.g, LEVEL_COLOR.b)
 end
 
@@ -628,6 +631,7 @@ local function sizeMember(button, height, width, cellWidth)
     local left = iconSize + INNER_GAP
     button:SetSize(width, height)
     button.classIcon:SetSize(iconSize, iconSize)
+    button.levelSquare:SetSize(iconSize, iconSize)
     sizeCell(button, left, cellWidth)
     local x = left + cellWidth + INNER_GAP
     for _, square in ipairs(button.squares or {}) do

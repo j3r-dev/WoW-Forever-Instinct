@@ -63,9 +63,9 @@ On the left of the screen, you, then your group, for a druid:
      +---------------------------+
 |Cl| | (T) Bob                   | +----+ +----+ +----+  +----+
 +--+ | [De][Bu]              75% | | Po | | Re | | HT |  | MW |
-|60| | ======== mana =========   | +----+ +----+ +----+  +----+
+|42| | ======== mana =========   | +----+ +----+ +----+  +----+
      +---------------------------+
-  Cl: the class, with your level under yours
+  Cl: the class, with the level under it, except at the highest one
   Po: green for a poison, purple for a curse, with its time left; left click: cures the poison, right click: removes the curse
   Re: while health is missing; left click: Rejuvenation, right click: Regrowth
   HT: while health is missing; left click: Healing Touch, right click: Nature's Swiftness (a talent), then Healing Touch
@@ -163,7 +163,7 @@ These clicks are off while the bars are hidden at rest, so that nothing invisibl
 
 On the left of the screen, Instinct shows a **cell for you**, always, in a group or not, then one per member of your group, from top to bottom. Blizzard's frames, yours included, hide. Each cell shows what Blizzard's do, and the class:
 
-- the **icon of the class**, left of the health, with your **level** under yours, in a black square: together, as high as your cell;
+- the **icon of the class**, left of the health, with the **level** under it, in a black square, for you and everyone who isn't at the highest one yet;
 - the **health**, in the color of the class, and its percentage; over it, the **heals on their way** (green), the **shields** (light blue) and what **absorbs the heals** (dark red); "Dead", "Ghost" or "Offline" in place of the percentage; and the **power** under it (mana, energy or rage);
 - the **name**, after the icon of a **tank**, a **healer** or the raid's main assist, and the **leader**'s crown; on the right, the **PvP** icon while it is on, and in your cell the **resting** one;
 - its **debuffs**, then the **buffs you cast** on it, as many as fit;
@@ -443,7 +443,8 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] The icon of each member's class left of its health, in a group and, smaller, in a raid; the right one after someone joins or leaves during a fight.
 - [ ] A ready check, a summon and a resurrection show in the middle of the cells, then go.
 - [ ] A left click targets, a right click opens the game's menu, in and out of combat, without an "action blocked" message.
-- [ ] Your cell: your level, also just after gaining one, and the resting icon, animated, in an inn or a city, gone out of it.
+- [ ] The levels under the classes' icons, in a group and, smaller, in a raid, yours included, also just after gaining one; none at the highest level, the icon then in the middle.
+- [ ] Your cell: the resting icon, animated, in an inn or a city, gone out of it.
 - [ ] A hunter's own pet: its happiness left of its name, which changes when you feed it.
 - [ ] The pets under their owners, with their name and their health, in a group and in a raid; one called, dismissed or replaced during a fight, without an "action blocked" message.
 - [ ] The debuffs and your own buffs in the cells; under the mouse, the tooltip and all the debuffs and buffs beside the cell.

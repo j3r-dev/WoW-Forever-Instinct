@@ -23,7 +23,7 @@ files["Instinct/"] = {
         "UnitFactionGroup", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
         "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitName", "UnitEffectiveLevel", "UnitCanAttack", "UnitIsUnit",
         "RegisterUnitWatch", "UnregisterUnitWatch", "UnitAffectingCombat", "UnitDetailedThreatSituation", "tDeleteItem",
-        "HasPetUI", "C_PetInfo", "IsResting", "hooksecurefunc",
+        "HasPetUI", "C_PetInfo", "IsResting", "GetMaxPlayerLevel", "hooksecurefunc",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
         "C_AddOns", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
         "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo", "C_Item", "C_Container", "GetInventoryItemID",

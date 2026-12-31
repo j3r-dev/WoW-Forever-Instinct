@@ -2596,8 +2596,7 @@ for i, name in ipairs(MEMBERS) do
     eq(anchor(cell, "TOPLEFT", { [button] = "button" }) .. ", " .. anchor(cell, "BOTTOMRIGHT", { [button] = "button" }),
         "TOPLEFT button TOPLEFT 24 0, BOTTOMRIGHT button BOTTOMLEFT 244 0", msg .. ": the cell fills it, without a square")
     local picture = button.classIcon
-    eq(size(picture) .. " " .. anchor(picture, "LEFT", { [button] = "button" }) .. " " .. shownEdges({ unpack(picture.regions, 1, 4) }), (name == "player" and "22x22 none" or "22x22 LEFT button LEFT 0 0") .. " 4",
-        msg .. ": its class's icon left of it, small, in a thin black border")
+    eq(size(picture) .. " " .. shownEdges({ unpack(picture.regions, 1, 4) }), "22x22 4", msg .. ": its class's icon, small, in a thin black border")
     check(picture.parent == cell and picture.texture.points[1][1] == "ALL", msg .. ": dimmed with it")
     check(button.square == nil and button.mark == nil, msg .. ": no cures for a warrior")
     eq(anchor(button.health, "BOTTOMRIGHT", { [cell] = "cell" }), "BOTTOMRIGHT cell BOTTOMRIGHT 0 9", msg .. ": its health")
@@ -2618,17 +2617,20 @@ end
 -- What a cell shows.
 local mine, his, hers = memberCell(GC, "player"), memberCell(GC, "party1"), memberCell(GC, "party2")
 eq(mine.nameText.text .. " " .. his.nameText.text .. " " .. hers.nameText.text, "Me Bob Lea", "group: the names")
--- The player's level, in a black square under their class's icon: together, as high as the cell.
-local levelSquare = mine.levelText.parent
-eq(anchor(mine.classIcon, "TOPLEFT", { [mine] = "button" }) .. ", " .. anchor(levelSquare, "TOPRIGHT", { [mine.classIcon] = "icon" }) .. ", "
-    .. anchor(levelSquare, "BOTTOMLEFT", { [mine] = "button" }), "TOPLEFT button TOPLEFT 0 0, TOPRIGHT icon BOTTOMRIGHT 0 -2, BOTTOMLEFT button BOTTOMLEFT 0 0",
-    "group: the level's square, under the class's icon, down to the cell's bottom")
-eq(2 * mine.classIcon.height + 2, mine.height, "group: as big as the icon, both as high as the cell")
+-- The levels, in a black square under the class's icon: together, as high as the cell.
+local levelSquare = mine.levelSquare
+eq(anchor(levelSquare, "TOP", { [mine.classIcon] = "icon" }) .. " " .. size(levelSquare), "TOP icon BOTTOM 0 -2 22x22", "group: the level's square, under the class's icon, as big")
+eq(2 * mine.classIcon.height + 2, mine.height, "group: both as high as the cell")
 check(levelSquare.parent == mine.cell and shownEdges({ unpack(levelSquare.regions, 1, 4) }) == 4, "group: the level's square, in the same border")
 eq(table.concat(levelSquare.regions[5].color, " ") .. " " .. levelSquare.regions[5].layer, "0 0 0 1 BACKGROUND", "group: the level's square, black")
 eq(("%s %s %d %g %g %g"):format(tostring(mine.levelText.text), mine.levelText.points[1][1], mine.levelText.font[2],
     unpack(mine.levelText.textColor or {})), "40 CENTER 13 1 0.82 0", "group: the player's level, in gold")
-eq(his.levelText, nil, "group: not the others' level")
+-- The level a cell shows, and how far above the middle the class's icon is.
+local function levelOf(button)
+    return (button.levelSquare:IsVisible() and button.levelText.text or "none") .. " "
+        .. anchor(button.classIcon, "LEFT", { [button] = "button" }):gsub("LEFT button LEFT 0 ", "")
+end
+eq(levelOf(mine) .. ", " .. levelOf(his) .. ", " .. levelOf(hers), "40 12, 10 12, 10 12", "group: everyone's level, the icon and the level in the middle")
 local function classIcon(button) return button.classIcon:IsVisible() and button.classIcon.texture.atlas or "none" end
 eq(classIcon(mine) .. " " .. classIcon(his), "classicon-WARRIOR classicon-MAGE", "group: the icon of each class")
 eq(("%g/%g %s"):format(his.health.value, his.health.max, his.statusText.text), "300/400 75%", "group: the health and its percentage")
@@ -2764,7 +2766,16 @@ eq(status(his) .. " " .. status(hers), "none none", "ready check: gone")
 -- The player's level, and the resting icon, left of the PvP one.
 GC.player.level = 41
 GC.fire("UNIT_LEVEL", "player")
-eq(tostring(mine.levelText.text), "41", "group: a level gained")
+eq(levelOf(mine), "41 12", "group: a level gained")
+GC.enterCombat()
+GC.player.level, GC.party[1].level, GC.party[2].level = 60, 59, 0
+for _, name in ipairs({ "player", "party1", "party2" }) do GC.fire("UNIT_LEVEL", name) end
+eq(levelOf(mine) .. ", " .. levelOf(his) .. ", " .. levelOf(hers), "none 0, 59 12, none 0",
+    "group: no level at the highest one, in combat too, nor while unknown: the icon alone, in the middle")
+GC.leaveCombat()
+GC.player.level, GC.party[2].level = 41, 10
+for _, name in ipairs({ "player", "party2" }) do GC.fire("UNIT_LEVEL", name) end
+eq(levelOf(mine) .. ", " .. levelOf(hers), "41 12, 10 12", "group: the levels back")
 local restIcon = mine.restIcon
 check(not restIcon:IsVisible(), "group: not resting")
 GC.player.resting = true
@@ -2878,7 +2889,8 @@ eq(shownCells(GC), "player party1 party2", "group: on again at once")
 GC.settings.ownGroupWidth:SetValue(120)
 GC.settings.cellHeight:SetValue(48)
 eq(size(block) .. " " .. size(his) .. " " .. his:anchor("TOPLEFT")[5], "145x264 145x48 -54", "group: resized")
-eq(size(his.classIcon) .. " " .. cellWidth(his), "23x23 120", "group: the icon follows the height, the cell keeps its width")
+eq(size(his.classIcon) .. " " .. size(his.levelSquare) .. " " .. levelOf(his) .. " " .. cellWidth(his), "23x23 23x23 10 12.5 120",
+    "group: the icon and the level follow the height, the cell keeps its width")
 eq(cellWidth(his) .. " " .. his.heals.width .. " " .. clip.width, "120 120 80", "group: what the cells show too")
 eq(GC.settings.groupFrames.name, "Instinct's character, group and raid frames", "group: its option")
 for _, key in ipairs({ "ownGroupWidth", "cellHeight", "raidWidth", "raidLines" }) do
@@ -3689,7 +3701,13 @@ eq(tostring(annButton.template) .. " " .. tostring(annButton.attributes.unit) ..
 eq(anchor(annButton.groupText, "BOTTOM", { [annButton.cell] = "cell" }) .. " " .. #annButton.groupText.points, "BOTTOM cell TOP 0 4 1",
     "raid: the number above its column")
 eq(size(annButton.classIcon) .. " " .. anchor(annButton.classIcon, "LEFT", { [annButton] = "button" }) .. " " .. annButton.cell:anchor("TOPLEFT")[4],
-    "16x16 LEFT button LEFT 0 0 18", "raid: a small icon of the class, left of the cell")
+    "16x16 LEFT button LEFT 0 9 18", "raid: a small icon of the class, left of the cell")
+eq(("%s %s %s %d"):format(tostring(annButton.levelSquare:IsVisible()), annButton.levelText.text, size(annButton.levelSquare), annButton.levelText.font[2]),
+    "true 10 16x16 11", "raid: a small level under it")
+ann.level = 60
+RC.fire("UNIT_LEVEL", "raid1")
+eq(tostring(annButton.levelSquare:IsVisible()) .. " " .. anchor(annButton.classIcon, "LEFT", { [annButton] = "button" }), "false LEFT button LEFT 0 0",
+    "raid: no level at the highest one, the icon in the middle")
 eq(annButton.nameText.font[2] .. " " .. annButton.groupText.font[2], "11 11", "raid: smaller names")
 eq(annButton.statusText.text .. "|" .. annButton.health.value, "|1", "raid: the health, without its percentage")
 ann.pvp = true
@@ -4010,7 +4028,7 @@ eq(table.concat(PT.targeted, " ") .. ", " .. table.concat(PT.menus, " "), "party
 eq(rex.nameText.text .. " " .. rex.statusText.text .. " " .. rex.health.value, "Rex 25% 50", "pets: its name and its health")
 eq(rex.nameText:anchor("TOPLEFT")[4] .. " " .. rex.nameText:anchor("TOPRIGHT")[4], "3 -32", "pets: its name left of its percentage")
 rgb(rex.health.color, 0, 0.6, 0.096, "pets: green, not in the color of a class")
-eq(rex.classIcon, nil, "pets: nor its icon")
+eq(rex.classIcon or rex.levelText, nil, "pets: nor its icon, nor a level")
 eq(rex.nameText.font[2], 11, "pets: its name smaller")
 eq(anchor(rex.cell, "TOPLEFT", { [rex] = "pet" }), "TOPLEFT pet TOPLEFT 0 0", "pets: under its owner's cell, not under the icon")
 eq(tostring(rex.power:IsVisible()) .. " " .. anchor(rex.health, "BOTTOMRIGHT", { [rex.cell] = "cell" }), "false BOTTOMRIGHT cell BOTTOMRIGHT 0 0",
