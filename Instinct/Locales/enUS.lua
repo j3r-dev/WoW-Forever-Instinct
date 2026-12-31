@@ -72,6 +72,10 @@ ns.L = {
         .. "you. Only for the enemies whose nameplate shows. The bars move on their own with /inst unlock or in Edit Mode.",
     OPTION_ENEMY_TARGETS = "Show who each enemy targets",
     OPTION_ENEMY_TARGETS_TOOLTIP = "Its name, right of the enemy's bar, in the color of the class for a player.",
+    OPTION_ENEMY_AURAS = "Show the enemies' debuffs and buffs",
+    OPTION_ENEMY_AURAS_TOOLTIP = "Under each bar: the crowd controls (stuns, roots, fears...), from anyone, then your own "
+        .. "debuffs, then the enemy's buffs, with their time left. You can then hide those of Blizzard's nameplates, in the "
+        .. "game's options: Options > Nameplates.",
     SECTION_GROUP = "Group and raid",
     OPTION_GROUP_FRAMES = "Instinct's character, group and raid frames",
     OPTION_GROUP_FRAMES_TOOLTIP = "A cell for you, always shown, and one per member of your group and of the raid's "

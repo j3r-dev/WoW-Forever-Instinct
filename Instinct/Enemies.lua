@@ -7,7 +7,9 @@
 -- A bar shows the enemy's health, name and raid target marker, a white outline
 -- around the player's target, and the threat on its left edge: yellow as the enemy
 -- is about to turn to the player, red once it attacks them. Right of the bar, the name
--- of who the enemy targets, unless the options turn it off.
+-- of who the enemy targets. Under it, a line of icons, as on Blizzard's nameplates: the
+-- crowd controls, from anyone, the player's own debuffs, then the enemy's buffs. The
+-- options turn off the names, and the icons.
 -- The bars can't be clicked: the game refuses to target a nameplate's unit for an
 -- addon (seen in game).
 local _, ns = ...
@@ -15,13 +17,23 @@ local L, read = ns.L, ns.read
 
 local MIN_ENEMIES = 2
 local WIDTH, HEIGHT = 200, 20
-local STEP = HEIGHT + 8 -- from a bar to the next one, their outlines between them
+local ROW_GAP = 8 -- between two enemies, their outlines in it
 local PLACE_ROWS = 5 -- the height of the block while unlocked, in bars
 local NAME_SIZE = 12
 local INSET = 5 -- from the bar's sides to its texts
 local MARKER_GAP = 4
 local TARGET_WIDTH = 120 -- the target's name, right of the bar
 local TARGET_GAP = 6 -- clear of the outline
+local AURA_SIZE = HEIGHT
+local AURA_GAP = 5 -- between two icons, and between them and the bar, clear of the outline
+local AURA_TEXT_SIZE = 10 -- the time left at the top of an icon, the stacks at its bottom
+local MAX_AURAS = WIDTH / (AURA_SIZE + AURA_GAP) -- in a line as wide as the bar: 8
+-- In the line's order. Those of the nameplates only are the ones that the game hides elsewhere.
+local AURA_FILTERS = {
+    "HARMFUL|CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY",
+    "HARMFUL|PLAYER|!CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY",
+    "HELPFUL|INCLUDE_NAME_PLATE_ONLY",
+}
 local WHITE = { r = 1, g = 1, b = 1 }
 local OFFSCREEN_CVAR = "nameplateShowOffscreen" -- Blizzard's option, off by default
 local SMOOTH = Enum.StatusBarInterpolation.ExponentialEaseOut
@@ -80,6 +92,38 @@ local function updateTarget(bar)
     bar.targetText:SetTextColor(color.r, color.g, color.b)
 end
 
+-- Called by the game for each icon that it creates.
+local function initializeAura(icon)
+    ns.targetAuras.setUpTimedIcon(icon, AURA_SIZE, AURA_TEXT_SIZE, AURA_TEXT_SIZE):SetPoint("TOP")
+    icon:SetMouseClickEnabled(false) -- the clicks go through, as on the bar: only for its tooltip
+end
+
+-- The auras are secret in combat: the game itself fills the icons, and follows them
+-- while they show. It doesn't tell how many there are: what doesn't fit is cut.
+local function createAuras(bar)
+    local line = CreateFrame("Frame", nil, bar)
+    line:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", -1, 1 - AURA_GAP) -- with the icons' borders
+    line:SetSize(WIDTH, AURA_SIZE + 2)
+    line:SetClipsChildren(true)
+    local auras = CreateFrame("AuraContainer", nil, line, "CustomAuraContainerTemplate")
+    auras:SetPoint("TOPLEFT", 1, -1)
+    auras:SetUnit(bar.unit)
+    for _, filter in ipairs(AURA_FILTERS) do
+        auras:AddAuraGroup(filter, filter, {
+            maxFrameCount = MAX_AURAS,
+            initializeFrame = initializeAura,
+            layout = { elementSpacing = AURA_GAP },
+        })
+    end
+    bar.auras = line
+end
+
+-- Created for the bars seen only: many icons, for many nameplates that never fight.
+local function updateAuras(bar)
+    if ns.db.enemyAuras and not bar.auras then createAuras(bar) end
+    if bar.auras then bar.auras:SetShown(ns.db.enemyAuras) end
+end
+
 local function updateBar(bar)
     updateHealth(bar)
     updateColor(bar)
@@ -88,6 +132,16 @@ local function updateBar(bar)
     updateMarker(bar)
     updateSelection(bar)
     updateTarget(bar)
+    updateAuras(bar)
+end
+
+-- From an enemy to the next one.
+local function rowHeight()
+    return HEIGHT + ROW_GAP + (ns.db.enemyAuras and AURA_GAP + AURA_SIZE or 0)
+end
+
+local function placeBars()
+    for i, bar in ipairs(fighting) do bar:SetPoint("TOPLEFT", 0, (1 - i) * rowHeight()) end
 end
 
 -- The block shows during the player's fights, and to be moved.
@@ -103,7 +157,7 @@ local function setShown(bar, shown)
     else
         tDeleteItem(fighting, bar)
     end
-    for i, other in ipairs(fighting) do other:SetPoint("TOPLEFT", 0, (1 - i) * STEP) end
+    placeBars()
     updateBlock()
 end
 
@@ -191,12 +245,14 @@ end
 local function setUp()
     local unlocked = ns.bars.isUnlocked()
     ns.bars.moveTo(block, ns.db.enemiesPosition)
+    block:SetSize(WIDTH, PLACE_ROWS * rowHeight())
     updateBlock()
     block.veil:SetShown(unlocked and ns.db.enemyBars)
     for unit, bar in pairs(enemyBars) do
         setShown(bar, isFighting(unit))
-        updateTarget(bar)
+        if bar:IsVisible() then updateBar(bar) end
     end
+    placeBars()
     keepOffscreenNameplates()
 end
 
@@ -223,7 +279,6 @@ enemies.applySettings = setUp
 
 function enemies.init()
     block = ns.groupFrames.createBlock("InstinctEnemies", "enemiesPosition", L.ENEMIES_PLACE)
-    block:SetSize(WIDTH, PLACE_ROWS * STEP)
     inCombat = InCombatLockdown()
     ns.bars.onUnlockedChanged(setUp)
     setUp()

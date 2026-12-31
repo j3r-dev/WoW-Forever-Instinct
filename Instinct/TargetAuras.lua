@@ -75,16 +75,21 @@ function targetAuras.setUpIcon(button, size, countSize)
     return texts
 end
 
--- Called by the game for each icon that it creates: with the time left written
--- under it.
-local function setUpTimedIcon(button)
-    local texts = targetAuras.setUpIcon(button, ICON_SIZE, COUNT_SIZE)
-    local duration = texts:CreateFontString(nil, "OVERLAY")
-    duration:SetPoint("TOP", button, "BOTTOM", 0, -1)
-    ns.bars.setFont(duration, DURATION_SIZE)
-    button:SetDurationText(duration, { -- the game's format: "57 m", "8 s"
+-- An icon whose time left the game writes too, in its format: "57 m", "8 s".
+-- Returns its text, to be placed. For the enemies' bars too (Enemies.lua).
+function targetAuras.setUpTimedIcon(button, size, countSize, durationSize)
+    local duration = targetAuras.setUpIcon(button, size, countSize):CreateFontString(nil, "OVERLAY")
+    ns.bars.setFont(duration, durationSize)
+    button:SetDurationText(duration, {
         textColor = { curve = TIME_LEFT_COLOR, property = Enum.DurationTextBindingProperty.RemainingDuration },
     })
+    return duration
+end
+
+-- Called by the game for each icon that it creates: with the time left under it.
+local function initializeIcon(button)
+    local duration = targetAuras.setUpTimedIcon(button, ICON_SIZE, COUNT_SIZE, DURATION_SIZE)
+    duration:SetPoint("TOP", button, "BOTTOM", 0, -1)
 end
 
 -- A grid of a unit's debuffs, then its buffs on lines of their own, buffLines at
@@ -95,12 +100,12 @@ function targetAuras.createGrid(name, parent, buffLines, whose)
     grid:SetFlowLayoutMaximumLineSize(COLUMNS * (ICON_SIZE + ICON_SPACING)) -- then a new line
     grid:AddAuraGroup("debuffs", "HARMFUL" .. whose, {
         maxFrameCount = DEBUFF_LINES * COLUMNS,
-        initializeFrame = setUpTimedIcon,
+        initializeFrame = initializeIcon,
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
     })
     grid:AddAuraGroup("buffs", "HELPFUL" .. whose, {
         maxFrameCount = buffLines * COLUMNS,
-        initializeFrame = setUpTimedIcon,
+        initializeFrame = initializeIcon,
         layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING,
                    forceNewLine = true, groupLineSpacing = GROUP_SPACING },
     })
@@ -113,7 +118,7 @@ local function createOwn()
         "CustomAuraContainerTemplate")
     for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
         container:AddAuraGroup(filter, filter .. "|PLAYER", {
-            initializeFrame = setUpTimedIcon,
+            initializeFrame = initializeIcon,
             layout = { elementSpacing = ICON_SPACING, lineSpacing = LINE_SPACING },
         })
     end

@@ -61,6 +61,8 @@ for key, text in pairs({
     OPTION_ENEMY_BARS_TOOLTIP = "Pendant vos combats, à partir de deux ennemis, une barre pour chacun de ceux qui se battent : sa vie, son nom et son marqueur, un cadre blanc pour votre cible, et sur son bord gauche, du jaune s'il est sur le point de se tourner vers vous, du rouge s'il vous attaque. Seulement pour les ennemis dont la barre d'info (au-dessus de leur tête) est affichée. Les barres se déplacent à part avec /inst unlock ou en mode Édition.",
     OPTION_ENEMY_TARGETS = "Montrer qui chaque ennemi cible",
     OPTION_ENEMY_TARGETS_TOOLTIP = "Son nom, à droite de la barre de l'ennemi, dans la couleur de sa classe pour un joueur.",
+    OPTION_ENEMY_AURAS = "Montrer les altérations et améliorations des ennemis",
+    OPTION_ENEMY_AURAS_TOOLTIP = "Sous chaque barre : les contrôles (étourdissement, immobilisation, peur...), de n'importe qui, puis vos altérations, puis les améliorations de l'ennemi, avec leur temps restant. Vous pouvez alors cacher ceux des barres d'info de Blizzard, dans les options du jeu : Options > Barres d'info.",
     SECTION_GROUP = "Groupe et raid",
     OPTION_GROUP_FRAMES = "Cadres de personnage, de groupe et de raid d'Instinct",
     OPTION_GROUP_FRAMES_TOOLTIP = "Une case pour vous, toujours affichée, et une par membre de votre groupe et des autres groupes du raid, à la place des cadres de Blizzard, qui se cachent. Un clic gauche cible le membre, un clic droit ouvre le menu du jeu. Elles se déplacent à part avec /inst unlock ou en mode Édition. Option décochée, les cadres de Blizzard reviennent.",

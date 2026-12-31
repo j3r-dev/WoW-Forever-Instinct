@@ -120,7 +120,10 @@ function options.init()
     local enemyBars = addCheckbox("enemyBars", L.OPTION_ENEMY_BARS, applyEnemies, L.OPTION_ENEMY_BARS_TOOLTIP)
     local enemyTargets = addCheckbox("enemyTargets", L.OPTION_ENEMY_TARGETS, applyEnemies,
         L.OPTION_ENEMY_TARGETS_TOOLTIP)
-    enemyTargets:SetParentInitializer(enemyBars, function() return ns.db.enemyBars end) -- greyed out when off
+    local enemyAuras = addCheckbox("enemyAuras", L.OPTION_ENEMY_AURAS, applyEnemies, L.OPTION_ENEMY_AURAS_TOOLTIP)
+    for _, option in ipairs({ enemyTargets, enemyAuras }) do
+        option:SetParentInitializer(enemyBars, function() return ns.db.enemyBars end) -- greyed out when off
+    end
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_GROUP))
     local function applyGroup() ns.groupFrames.applySettings() end

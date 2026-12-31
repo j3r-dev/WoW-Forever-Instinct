@@ -55,6 +55,7 @@ ns.DEFAULTS = {
     hideBlizzardTarget = true, -- Blizzard's target frame, which the target's bar replaces
     enemyBars = true, -- the monsters that fight, from two of them, during the player's fights
     enemyTargets = true, -- who each one targets, right of its bar
+    enemyAuras = true, -- its crowd controls, the player's own debuffs, its buffs, under its bar
     -- What a click uses: "spell:<ID>", "item:<ID>" or "none" (BarClicks.lua).
     healthClick = "none", -- druids: Barkskin (at login, below)
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
