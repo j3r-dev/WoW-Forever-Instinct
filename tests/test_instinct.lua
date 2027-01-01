@@ -883,7 +883,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, targetCast, hideBlizzardTarget, "
-    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, button1Left, button1Right, button2Left, button2Right, button3Left, button3Right, button4Left, button4Right, button5Left, button5Right, button6Left, button6Right, partySwiftmend, missingBuffs, "
+    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, button1Left, button1Right, button1When, button2Left, button2Right, button2When, button3Left, button3Right, button3When, button4Left, button4Right, button4When, button5Left, button5Right, button5When, button6Left, button6Right, button6When, partySwiftmend, missingBuffs, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -921,7 +921,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
                             enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, button1Left = "spell:2893", button1Right = "spell:2782", button2Left = "spell:774",
-                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "none", partySwiftmend = true, missingBuffs = true }) do
+                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "none", button1When = "auto", button6When = "auto", partySwiftmend = true, missingBuffs = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -3194,7 +3194,7 @@ local function castsOf(world, name, square)
 end
 -- The icon of a square with nothing to do.
 local function idleIcon(square)
-    local idle = square.idleIcon
+    local idle = square.icons[2]
     return ("%s %g%s%s"):format(tostring(idle.texture), idle.alpha, idle.desaturated and " grey" or "",
         idle.points[1][1] == "ALL" and idle.points[1][2] == square.iconPlace and " in its place" or "")
 end
@@ -3220,11 +3220,11 @@ for _, name in ipairs(MEMBERS) do
     eq(table.concat(place.regions[5].color, " "), "0.1 0.1 0.1 0.6", msg .. ": dark and discreet at rest")
     eq(shownEdges({ unpack(place.regions, 1, 4) }), 4, msg .. ": in a thin black border")
     eq(idleIcon(square), "abolish.blp 0.35 grey in its place", msg .. ": its spell's icon, grey and faint")
-    check(square.idleIcon.parent == place and square.iconPlace.level > place.level, msg .. ": under what it shows")
+    check(square.icons[2].parent == place and square.iconPlace.level > place.level, msg .. ": under what it shows")
     -- The debuff, shown by Blizzard's aura container.
     eq(tostring(squareAuras.unit) .. " " .. tostring(squareAuras.template), name .. " CustomAuraContainerTemplate",
         msg .. ": Blizzard's aura container reads this member's auras")
-    local debuffSlot = squareAuras.slots.debuff
+    local debuffSlot = squareAuras.slots.aura
     eq(debuffSlot.filter, "HARMFUL", msg .. ": a debuff")
     local types = debuffSlot.options.candidateFilters.includeDispelTypes
     check(types.Poison and types.Curse and not types.Magic and not types.Disease, msg .. ": poisons and curses only")
@@ -3288,13 +3288,13 @@ PC.settings.cellHeight:SetValue(42)
 -- The poisons' spell: the one chosen.
 PC.settings.button1Left:SetValue("spell:8946")
 eq(castsOf(PC, "party1"), "Cure Poison party1, Remove Curse party1", "cures: Cure Poison chosen, still Remove Curse")
-eq(cure(PC, "party1").idleIcon.texture, "cure.blp", "cures: the icon of the one chosen")
+eq(cure(PC, "party1").icons[2].texture, "cure.blp", "cures: the icon of the one chosen")
 PC.enterCombat()
 PC.settings.button1Left:SetValue("spell:2893")
 eq(castsOf(PC, "party1"), "Cure Poison party1, Remove Curse party1", "cures: another choice in combat, not yet")
 PC.leaveCombat()
 eq(castsOf(PC, "party1"), "Abolish Poison party1, Remove Curse party1", "cures: Abolish Poison chosen, at the end of combat")
-for _, key in ipairs({ "button1Left", "button1Right", "button2Left", "button2Right", "button3Left", "button3Right", "partySwiftmend", "missingBuffs" }) do
+for _, key in ipairs({ "button1Left", "button1Right", "button1When", "button2Left", "button2Right", "button3Left", "button3Right", "partySwiftmend", "missingBuffs" }) do
     check(PC.settings[key].initializer.parent == PC.settings.groupFrames.initializer, "cures: " .. key .. " under the group's checkbox")
 end
 PC.printed = {}
@@ -3321,7 +3321,7 @@ contains(PL.printed, "Button 1, right click: Remove Curse, NOT KNOWN", "cures: d
 PL.slash("/inst diag")
 local function curedTypes(world)
     local list = {}
-    for dispelType in pairs(cure(world, "party1").auras.slots.debuff.options.candidateFilters.includeDispelTypes) do
+    for dispelType in pairs(cure(world, "party1").auras.slots.aura.options.candidateFilters.includeDispelTypes) do
         list[#list + 1] = dispelType
     end
     table.sort(list)
@@ -3329,7 +3329,7 @@ local function curedTypes(world)
 end
 PL.spells[8946].known = true
 PL.fire("SPELLS_CHANGED")
-eq(cure(PL, "party1").idleIcon.texture, "cure.blp", "cures: the icon of the first one known")
+eq(cure(PL, "party1").icons[2].texture, "cure.blp", "cures: the icon of the first one known")
 eq(castsOf(PL, "party1") .. ", " .. curedTypes(PL), "Cure Poison party1, Poison", "cures: Cure Poison first, poisons only, nothing on a right click")
 PL.enterCombat()
 PL.spells[2893].known, PL.spells[2782].known = true, true
@@ -3387,7 +3387,7 @@ for _, name in ipairs(MEMBERS) do
     check(not HW.isProtected(iconPlace) and square.place.level < button.level, msg .. ": it changes in combat, under the buttons")
     eq(table.concat(square.place.regions[5].color, " "), "0.1 0.1 0.1 0.6", msg .. ": dark and discreet at full health")
     eq(idleIcon(square), "rejuvenation.blp 0.35 grey in its place", msg .. ": Rejuvenation's icon, grey and faint, to tell it from the cures'")
-    check(square.idleIcon.parent == square.place and iconPlace.level > square.place.level, msg .. ": under the bright one")
+    check(square.icons[2].parent == square.place and iconPlace.level > square.place.level, msg .. ": under the bright one")
     eq(size(iconPlace) .. " " .. (texture(iconPlace, "ARTWORK") or {}).texture, "34x34 rejuvenation.blp", msg .. ": Rejuvenation's icon")
 end
 eq(HW.env.InstinctGroup.width, 280, "heals: the block as wide as its cells")
@@ -3601,10 +3601,10 @@ local function state(world, number, name)
     if not this:IsVisible() then return "hidden" end
     local types = {}
     if this.auras and this.auras:IsVisible() then
-        for dispelType in pairs(this.auras.slots.debuff.options.candidateFilters.includeDispelTypes) do types[#types + 1] = dispelType end
+        for dispelType in pairs(this.auras.slots.aura.options.candidateFilters.includeDispelTypes) do types[#types + 1] = dispelType end
         table.sort(types)
     end
-    return ("%s | %s %g | %s"):format(castsOf(world, name, this), tostring(this.icon.texture), this.iconPlace:seenAlpha(),
+    return ("%s | %s %g | %s"):format(castsOf(world, name, this), tostring(this.icons[1].texture), this.iconPlace:seenAlpha(),
         types[1] and table.concat(types, " ") or "-")
 end
 local CW = M.newWorld()
@@ -3645,7 +3645,7 @@ eq(square(CW, 2, "party1").auras, nil, "squares: nothing to look for the debuffs
 choose(CW, 1, 774, 0)
 eq(state(CW, 1, "party1") .. "; " .. state(CW, 1, "party2"), "Rejuvenation party1 | rejuvenation.blp 1 | -; Rejuvenation party2 | rejuvenation.blp 0 | -",
     "squares: a heal in the first one, nothing on its right click")
-eq(square(CW, 1, "party1").idleIcon.texture, "rejuvenation.blp", "squares: its icon at rest too")
+eq(square(CW, 1, "party1").icons[2].texture, "rejuvenation.blp", "squares: its icon at rest too")
 local function dims(number) return square(CW, number, "party1").place.alpha end
 CW.party[1].outOfRange = true -- of the 30 yards
 CW.advance(0.3)
@@ -3676,7 +3676,7 @@ eq(state(CW, 2, "party1"), "Regrowth party1, Abolish Poison party1 | regrowth.bl
 choose(CW, 2, 8946, 774)
 eq(state(CW, 2, "party1") .. "; " .. state(CW, 2, "party2"),
     "Cure Poison party1, Rejuvenation party1 | cure.blp 1 | Poison; Cure Poison party2, Rejuvenation party2 | cure.blp 0 | Poison", "squares: cures and heals")
-local debuff = square(CW, 2, "party1").auras.slots.debuff.frame
+local debuff = square(CW, 2, "party1").auras.slots.aura.frame
 check(debuff.bound.icon.parent.level > square(CW, 2, "party1").iconPlace.level, "squares: the debuff over the spell's icon")
 -- Neither: always bright, dimmed out of 30 yards.
 choose(CW, 2, 467, 29166)
@@ -3730,7 +3730,7 @@ do
         if region.layer == "BACKGROUND" and region.points[1][1] == "ALL" then backdrop = table.concat(region.color, " ") end
     end
     eq(backdrop, "0 0 0 1", "corner: on black, the icon under it doesn't show through")
-    local cured = this.auras.slots.debuff.frame
+    local cured = this.auras.slots.aura.frame
     check(over.parent == cured and over.level > cured.bound.icon.parent.level, "corner: the debuff's, over its icon, doesn't blink")
     check(cured.bound.duration.parent.level > over.level, "corner: the time left over it")
 end
@@ -3739,13 +3739,13 @@ eq(corners(1), "rejuvenation.blp rejuvenation.blp rejuvenation.blp", "corner: an
 CW.settings.button1Right:SetValue("item:118")
 eq(corners(1), "134829 134829 134829", "corner: an item")
 choose(CW, 1, 0, 2782)
-eq(corners(1) .. " " .. tostring(square(CW, 1, "party1").icon.texture), "- - - curse.blp", "corner: none with a right click only, whose icon is the big one")
+eq(corners(1) .. " " .. tostring(square(CW, 1, "party1").icons[1].texture), "- - - curse.blp", "corner: none with a right click only, whose icon is the big one")
 choose(CW, 1, 2893, 20484)
 eq(corners(1), "- - -", "corner: none for a spell not known")
 -- Nature's Swiftness: a spell like any other.
 CW.spells[17116].known = true
 choose(CW, 2, 17116, 774)
-eq(castsOf(CW, "party1", square(CW, 2, "party1")) .. " " .. tostring(square(CW, 2, "party1").icon.texture),
+eq(castsOf(CW, "party1", square(CW, 2, "party1")) .. " " .. tostring(square(CW, 2, "party1").icons[1].texture),
     "Nature's Swiftness party1, Rejuvenation party1 swiftness.blp", "squares: Nature's Swiftness alone")
 CW.spells[17116].known = nil
 choose(CW, 2, 774, 8936)
@@ -3807,7 +3807,7 @@ local function choicesOf(world, key)
 end
 local function typesOf(this)
     local list = {}
-    for dispelType in pairs(this.auras.slots.debuff.options.candidateFilters.includeDispelTypes) do list[#list + 1] = dispelType end
+    for dispelType in pairs(this.auras.slots.aura.options.candidateFilters.includeDispelTypes) do list[#list + 1] = dispelType end
     table.sort(list)
     return table.concat(list, " ")
 end
@@ -3836,7 +3836,7 @@ eq(buttonsOf(WB, "player"), "1: item:118 player", "buttons, warrior: on oneself 
 eq(cellWidth(memberCell(WB, "party1")) .. " of " .. memberCell(WB, "party1").width, "184 of 244", "buttons, warrior: the cell leaves the first one its room")
 check(WB.env.InstinctSquaresToggle:IsVisible(), "buttons, warrior: the button that hides them too")
 local potion = square(WB, 1, "party1")
-eq(tostring(potion.icon.texture) .. " " .. potion.iconPlace:seenAlpha(), "134829 1", "buttons, warrior: an item's icon, bright")
+eq(tostring(potion.icons[1].texture) .. " " .. potion.iconPlace:seenAlpha(), "134829 1", "buttons, warrior: an item's icon, bright")
 setClicks(WB, 2, 6192, "item:6948")
 eq(buttonsOf(WB, "party1") .. " " .. offered(WB), "1: item:118 party1; 2: Battle Shout party1, item:6948 party1 1 2 3", "buttons, warrior: two")
 eq(cellWidth(memberCell(WB, "party1")) .. " of " .. memberCell(WB, "party1").width, "184 of 280", "buttons, warrior: the second one's room added")
@@ -3937,6 +3937,171 @@ clean(PP, "buttons, paladin")
 end
 testButtons()
 
+-- 17c3. What lights each button up, in the options ------------------------------------------------------
+local function testConditions()
+local function square(world, number, name) return world.env["InstinctSquare" .. number .. "_" .. name] or NO_BUTTON end
+local WN = M.newWorld()
+WN.spells[1058] = { name = "Rejuvenation", known = true, lowRank = true, texture = "rejuvenation.blp" }
+WN.spells[1430] = { name = "Rejuvenation" }
+WN.login()
+WN.setParty({ name = "Bob", health = 50, healthMax = 100 }, { name = "Lea", health = 100, healthMax = 100 })
+local function when(number, value) WN.settings["button" .. number .. "When"]:SetValue(value) end
+local function setHealthOf(number, value)
+    WN.party[number].health = value
+    WN.fire("UNIT_HEALTH", "party" .. number)
+end
+-- On both members, its icon: 1 bright, 0 idle; then the debuffs looked for, and whether the player's spell is.
+local function lit(number)
+    local this, types = square(WN, number, "party1"), {}
+    if this.auras and this.auras:IsVisible() then
+        for dispelType in pairs(this.auras.slots.aura.options.candidateFilters.includeDispelTypes) do types[#types + 1] = dispelType end
+        table.sort(types)
+    end
+    return ("%g %g %s%s"):format(this.iconPlace:seenAlpha(), square(WN, number, "party2").iconPlace:seenAlpha(),
+        types[1] and table.concat(types, " ") or "-", this.cover and this.cover:IsVisible() and " +" or "")
+end
+-- The options.
+local function choicesOf(world)
+    local list = {}
+    for i, choice in ipairs(world.settings.button1When.initializer.options()) do list[i] = choice.value .. " " .. choice.label end
+    return table.concat(list, ", ")
+end
+eq(choicesOf(WN), "auto Automatic, always Always, health:100 Health under 100%, health:90 Health under 90%, health:75 Health under 75%, "
+    .. "health:50 Health under 50%, health:35 Health under 35%, debuff:Poison Poison, debuff:Curse Curse, debuff:Disease Disease, "
+    .. "debuff:Magic Magic, absent My spell missing", "conditions: the choices")
+contains({ choicesOf(F) }, "auto Automatique, always Toujours, health:100 Vie sous 100 %, ", "conditions: in French")
+contains({ choicesOf(F) }, "debuff:Poison Poison, debuff:Curse Malédiction, debuff:Disease Maladie, debuff:Magic Magie, absent Mon sort est absent",
+    "conditions: the debuffs in French")
+eq(WN.settings.button2When.name .. ", " .. F.settings.button2When.name, "Button 2, lights up, Bouton 2, s'allume", "conditions: the options' names")
+local function offered()
+    local list = ""
+    for number = 1, 6 do list = list .. (WN.settings["button" .. number .. "When"].initializer:ShouldShow() and number or "") end
+    return list
+end
+eq(offered(), "123", "conditions: for the buttons set up only")
+setClicks(WN, 4, 0, 467)
+setClicks(WN, 1, 0, 0)
+eq(offered(), "234", "conditions: with a right click alone too, not for one with nothing")
+setClicks(WN, 4, 0, 0)
+setClicks(WN, 1, 2893, 2782)
+-- By default, by the clicks.
+eq(lit(1) .. ", " .. lit(2) .. ", " .. lit(3), "0 0 Curse Poison, 1 0 -, 1 0 -", "conditions: automatic")
+-- Always.
+when(1, "always")
+when(2, "always")
+eq(lit(1) .. ", " .. lit(2), "1 1 -, 1 1 -", "conditions: always, a cure and a heal")
+-- Under a threshold of health.
+for _, threshold in ipairs({ 100, 90, 75, 50, 35 }) do
+    when(3, "health:" .. threshold)
+    setHealthOf(1, threshold - 1)
+    setHealthOf(2, threshold)
+    eq(lit(3), "1 0 -", "conditions: health under " .. threshold .. "%")
+end
+when(1, "health:50")
+setHealthOf(1, 40)
+eq(lit(1) .. ", " .. lit(3), "1 1 -, 0 0 -", "conditions: a cure by the health, each button its threshold")
+setHealthOf(1, 34)
+eq(lit(1) .. ", " .. lit(3), "1 1 -, 1 0 -", "conditions: under both")
+WN.party[1].dead = true
+WN.fire("UNIT_HEALTH", "party1")
+eq(lit(1) .. ", " .. lit(3), "0 1 -, 0 0 -", "conditions: not for the dead")
+WN.party[1].dead = nil
+setHealthOf(1, 40)
+-- Read once for the buttons with the same threshold in a row.
+local percents, percentOf = 0, WN.env.UnitHealthPercent
+WN.env.UnitHealthPercent = function(...) percents = percents + 1; return percentOf(...) end
+when(2, "health:50")
+percents = 0
+setHealthOf(1, 41)
+eq(percents, 3, "conditions: the health read for its percentage, and once by threshold")
+WN.env.UnitHealthPercent = percentOf
+-- A type of debuff, whatever the clicks do.
+for _, dispelType in ipairs({ "Poison", "Curse", "Disease", "Magic" }) do
+    when(2, "debuff:" .. dispelType)
+    eq(lit(2), "0 0 " .. dispelType, "conditions: " .. dispelType .. ", not the health")
+end
+WN.settings.button2Left:SetValue("item:118")
+eq(lit(2), "0 0 Magic", "conditions: a debuff for an item")
+WN.settings.button2Left:SetValue("spell:774")
+-- The player's spell missing.
+when(2, "absent")
+eq(lit(2), "1 1 - +", "conditions: my spell missing, whatever the health")
+local this, button = square(WN, 2, "party1"), memberCell(WN, "party1")
+local function ranks()
+    local list = {}
+    for id in pairs(this.cover.slots.aura.options.candidateFilters.includeSpellIDs) do list[#list + 1] = id end
+    table.sort(list)
+    return table.concat(list, " ")
+end
+eq(tostring(this.cover.unit) .. " " .. this.cover.slots.aura.filter .. " " .. ranks(), "party1 HELPFUL|PLAYER 774 1058",
+    "conditions: the player's own, at any rank known, of the left click")
+WN.spells[1430].known = true
+WN.fire("SPELLS_CHANGED")
+eq(ranks(), "774 1058 1430", "conditions: a rank just learned")
+local applied, setUp = 0, WN.ns.groupFrames.applySettings
+WN.ns.groupFrames.applySettings = function(...) applied = applied + 1; return setUp(...) end
+WN.fire("SPELLS_CHANGED")
+eq(applied, 0, "conditions: nothing done again without a new one")
+WN.ns.groupFrames.applySettings = setUp
+do
+    local found = this.cover.slots.aura.frame
+    local cover, corner, timeLeft = this.icons[3].parent, this.corners[#this.corners], found.bound.duration
+    check(cover.parent == found and found.points[1][1] == "ALL" and found.points[1][2] == this.iconPlace, "conditions: once there, it covers the icon")
+    check(cover.level > this.corners[1].level and timeLeft.parent.level > corner.level and timeLeft.parent.level < button.level
+        and corner.parent == cover, "conditions: over the bright icons, with its time left, under the cell's button")
+    eq(table.concat((texture(cover, "BACKGROUND") or {}).color or {}, " "), "0 0 0 1", "conditions: the bright icon doesn't show through")
+    eq(("%s %g %s, %s %g %s"):format(this.icons[3].texture, this.icons[3].alpha, tostring(this.icons[3].desaturated),
+        corner.icon.texture, corner.icon.alpha, tostring(corner.icon.desaturated)),
+        "rejuvenation.blp 0.35 true, regrowth.blp 0.35 true", "conditions: as with nothing to do")
+    check(not found.bound.icon and not WN.isProtected(found), "conditions: not the buff's icon, and in combat too")
+end
+WN.party[1].dead = true
+WN.fire("UNIT_HEALTH", "party1")
+eq(lit(2), "0 1 - +", "conditions: my spell missing, not for the dead")
+WN.party[1].dead = nil
+setHealthOf(1, 41)
+WN.enterCombat()
+local refreshed = this.cover.refreshes
+WN.setParty({ name = "Zoe", health = 1, healthMax = 2 }, WN.party[2])
+check(this.cover.refreshes > refreshed, "conditions: another member's buffs, not the former's, in combat too")
+WN.leaveCombat()
+setClicks(WN, 2, 0, 8936)
+eq(ranks(), "8936", "conditions: the right click's spell, alone")
+WN.settings.button2Right:SetValue("item:118")
+eq(lit(2) .. " " .. ranks(), "1 1 - + ", "conditions: an item leaves no buff to look for")
+setClicks(WN, 2, 774, 8936)
+-- /inst diag.
+WN.printed = {}
+WN.slash("/inst diag")
+WN.slash("/inst diag")
+contains(WN.printed, "Button 2, lit by: absent", "conditions: diag")
+when(3, "auto")
+WN.printed = {}
+WN.slash("/inst diag")
+WN.slash("/inst diag")
+check(not table.concat(WN.printed, "\n"):find("Button 3, lit", 1, true), "conditions: diag, nothing when automatic")
+-- Chosen in combat: at its end. Then automatic again.
+setHealthOf(2, 100)
+WN.enterCombat()
+when(1, "auto")
+when(2, "auto")
+eq(lit(2), "1 1 - +", "conditions: chosen in combat, not yet")
+WN.leaveCombat()
+eq(lit(1) .. ", " .. lit(2), "0 0 Curse Poison, 1 0 -", "conditions: automatic again")
+check(square(WN, 3, "party1").cover == nil and square(WN, 3, "party1").auras == nil, "conditions: nothing looked for where none asks for it")
+clean(WN, "conditions")
+-- The health is secret: the same.
+local WS = M.newWorld({ secret = true })
+WS.login()
+WS.setParty({ name = "Bob", health = 30, healthMax = 100 }, { name = "Lea", health = 60, healthMax = 100 })
+WS.settings.button2When:SetValue("health:50")
+WS.settings.button3When:SetValue("absent")
+local function opacities(number) return square(WS, number, "party1").iconPlace:seenAlpha() .. " " .. square(WS, number, "party2").iconPlace:seenAlpha() end
+eq(opacities(2) .. ", " .. opacities(3), "1 0, 1 1", "conditions: a secret health")
+clean(WS, "conditions, secret")
+end
+testConditions()
+
 -- 17c2. Swiftmend (druids) ------------------------------------------------------------------------------
 -- Its icon in the cells of one's own group, with one's Rejuvenation or Regrowth only.
 local function testSwiftmend()
@@ -3961,7 +4126,7 @@ for _, name in ipairs(MEMBERS) do
         "LeftButtonDown LeftButtonUp, RightButton MiddleButton Button4 Button5", msg .. ": the left ones only")
     local place, finder = square.place, square.auras
     check(place.parent == button.cell and place.points[1][1] == "ALL" and place.points[1][2] == square, msg .. ": in its place, dimmed with the cell")
-    eq(#place.regions .. " " .. tostring(square.idleIcon), "0 nil", msg .. ": nothing without the buffs")
+    eq(#place.regions .. " " .. tostring(square.icons), "0 nil", msg .. ": nothing without the buffs")
     eq(tostring(finder.unit) .. " " .. finder.slots.buff.filter, name .. " HELPFUL|PLAYER", msg .. ": the player's own buffs on this member")
     local ids, ranks = finder.slots.buff.options.candidateFilters.includeSpellIDs, 0
     for _ in pairs(ids) do ranks = ranks + 1 end
@@ -4557,7 +4722,7 @@ ann.leader, ann.mainTank = nil, nil
 eq(size(cure(RC, "raid1")) .. " " .. size(cure(RC, "raid1").iconPlace) .. " " .. cellWidth(annButton), "28x46 28x28 100",
     "raid: a narrower square")
 eq(annButton.aurasClip.width, 80, "raid: room for five auras")
-local types = cure(RC, "raid1").auras.slots.debuff.options.candidateFilters.includeDispelTypes
+local types = cure(RC, "raid1").auras.slots.aura.options.candidateFilters.includeDispelTypes
 check(types.Poison and types.Curse, "raid: poisons and curses")
 eq(castsOf(RC, "raid5"), "Abolish Poison raid5, Remove Curse raid5", "raid: the same cures")
 RC.targeted = {}

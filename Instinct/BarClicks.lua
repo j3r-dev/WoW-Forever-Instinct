@@ -49,23 +49,39 @@ function barClicks.nameAndIcon(kind, id)
     return read(C_Item.GetItemNameByID, id), read(C_Item.GetItemIconByID, id)
 end
 
--- The spells of the player's spellbook, at their highest rank, but the passive ones.
-function barClicks.knownSpells()
-    local spells = {}
+-- Calls visit(spell, isLowRank) for each spell of the player's spellbook, but the passive
+-- ones. isLowRank: there is a higher one.
+local function eachSpell(visit)
     local bank = Enum.SpellBookSpellBank.Player
     for i = 1, C_SpellBook.GetNumSpellBookSkillLines() do
         local line = C_SpellBook.GetSpellBookSkillLineInfo(i)
         if line and not line.shouldHide then
             for slot = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
                 local spell = C_SpellBook.GetSpellBookItemInfo(slot, bank)
-                if spell and spell.itemType == Enum.SpellBookItemType.Spell and not spell.isPassive
-                    and not C_SpellBook.IsSpellBookItemLowRank(slot, bank) then
-                    spells[#spells + 1] = spell
+                if spell and spell.itemType == Enum.SpellBookItemType.Spell and not spell.isPassive then
+                    visit(spell, C_SpellBook.IsSpellBookItemLowRank(slot, bank))
                 end
             end
         end
     end
+end
+
+-- The spells of the player's spellbook, at their highest rank.
+function barClicks.knownSpells()
+    local spells = {}
+    eachSpell(function(spell, isLowRank)
+        if not isLowRank then spells[#spells + 1] = spell end
+    end)
     return spells
+end
+
+-- Every rank that the player knows of a spell, by its name: a set of IDs, and their number.
+function barClicks.knownRanks(name)
+    local ranks, count = {}, 0
+    eachSpell(function(spell)
+        if spell.name == name then ranks[spell.spellID], count = true, count + 1 end
+    end)
+    return ranks, count
 end
 
 -- The items worn, then in the bags, that have a use: their IDs.

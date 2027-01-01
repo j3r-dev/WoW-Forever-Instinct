@@ -70,7 +70,8 @@ ns.DEFAULTS = {
     cellHeight = 46, -- all the cells': room between the name and the auras
     raidCellWidth = 130, -- a cell of the raid's other groups, with its first square too
     raidLines = false, -- these groups one per line, instead of one per column
-    -- What a click on the cells' squares uses, button1Left, button1Right...: as above (PartyCures.lua).
+    -- What a click on the cells' squares uses, button1Left, button1Right...: as above, and what
+    -- lights them up, button1When... (PartyCures.lua).
     squaresShown = true, -- these squares, all at once: the +/- button
     missingBuffs = true, -- the player's: an icon for each member without them (MissingBuffs.lua)
     -- Druids

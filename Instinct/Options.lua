@@ -130,7 +130,7 @@ function options.init()
         addSlider("raidCellWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
         addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
     }
-    -- The settings of the next square show once this one has something to do.
+    -- What lights a square up, and the clicks of the next one, show once it has something to do.
     for number, square in ipairs(ns.partyCures.SQUARES) do
         local tooltip = L.OPTION_SQUARE_TOOLTIP .. (number > 2 and L.OPTION_THIRD_SQUARE_TOOLTIP or "")
         for click, key in ipairs(square.settings) do
@@ -141,6 +141,11 @@ function options.init()
             option:AddShownPredicate(function() return ns.partyCures.isOffered(number) end)
             table.insert(groupOptions, option)
         end
+        local when = Settings.CreateDropdown(category,
+            register(square.when, L.OPTION_SQUARE_WHEN:format(number), Settings.VarType.String, applyGroup),
+            ns.partyCures.conditions, L.OPTION_SQUARE_WHEN_TOOLTIP)
+        when:AddShownPredicate(function() return ns.partyCures.isUsed(number) end)
+        table.insert(groupOptions, when)
     end
     if ns.isDruid then
         table.insert(groupOptions, addCheckbox("partySwiftmend", L.OPTION_PARTY_SWIFTMEND, applyGroup,

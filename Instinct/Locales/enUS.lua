@@ -89,16 +89,28 @@ ns.L = {
     OPTION_RAID_LINES = "One line per group of the raid",
     OPTION_RAID_LINES_TOOLTIP = "Each of the raid's other groups on its own line after its number, instead of in a "
         .. "column under it. Someone who joins or changes group during a fight shows at its end.",
-    -- %d: 1 to 3, from left to right
+    -- %d: 1 to 6, from left to right
     OPTION_SQUARE_LEFT = "Button %d, left click",
     OPTION_SQUARE_RIGHT = "Button %d, right click",
     OPTION_SQUARE_TOOLTIP = "What this click on the button, at the end of each cell, uses on the member. Once a button has a "
         .. "spell or an item, the settings of the next one show below; with nothing on both clicks, it hides. In the list: the "
         .. "cures and the heals of your class, in grey those you don't know yet, your other spells, then the items worn or in "
-        .. "your bags that have a use. The button shows the icon of its left click, and the right one's in its corner. If "
-        .. "one of its two clicks cures, it blinks while the member has a debuff to remove, in the color of its type; if "
-        .. "one heals, it lights up while the member lacks health.",
+        .. "your bags that have a use. The button shows the icon of its left click, and the right one's in its corner.",
     OPTION_THIRD_SQUARE_TOOLTIP = " From the third one on, the buttons show in your group only, and in the other group of a raid of 10.",
+    OPTION_SQUARE_WHEN = "Button %d, lights up",
+    OPTION_SQUARE_WHEN_TOOLTIP = "What puts the button's icon in full color; it is grey and faint otherwise, and can still be "
+        .. "clicked. Automatic: if one of its two clicks cures, it blinks while the member has a debuff to remove, in the color "
+        .. "of its type; if one heals, it lights up while the member lacks health; if they do neither, it always does. My "
+        .. "spell missing: while the member doesn't have the buff or the heal over time that your left click puts on it "
+        .. "(the right one without any); once it does, its time left shows on the grey icon.",
+    WHEN_AUTO = "Automatic",
+    WHEN_ALWAYS = "Always",
+    WHEN_HEALTH = "Health under %d%%",
+    WHEN_POISON = "Poison",
+    WHEN_CURSE = "Curse",
+    WHEN_DISEASE = "Disease",
+    WHEN_MAGIC = "Magic",
+    WHEN_ABSENT = "My spell missing",
     OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
     OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
         .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "

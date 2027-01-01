@@ -150,7 +150,7 @@ local function updateHealth(button)
         end
     end
     button.statusText:SetText(status)
-    if button.squares then ns.partyCures.updateHeals(button, alive) end
+    if button.squares then ns.partyCures.updateHealth(button, alive) end
 end
 
 -- Secret, but for 0 without any. healer: that one's only.
@@ -348,6 +348,7 @@ local function renewCell(button)
     if button.auras then button.auras:UpdateAllAuras() end
     for _, square in ipairs(button.squares or {}) do
         if square.auras then square.auras:UpdateAllAuras() end
+        if square.cover then square.cover:UpdateAllAuras() end
     end
     if button.swiftmend then button.swiftmend.auras:UpdateAllAuras() end
 end

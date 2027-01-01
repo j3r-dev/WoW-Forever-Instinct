@@ -8,12 +8,14 @@
 --   the second one: Rejuvenation, Regrowth;
 --   the third one: Healing Touch.
 -- A square shows the icon of its left click, and the right one's over a quarter of it, in
--- its bottom right corner; or the only one's. What it tells depends on what they cast:
---   a cure: when a debuff that it removes is on the member, the square takes the color of
---   its type (green for a poison, purple for a curse...) and shows its icon, both blinking,
---   and its time left;
---   a heal: its icon is bright while the member lacks health;
---   with nothing to do, its icon is grey and faint; always bright if it does neither.
+-- its bottom right corner; or the only one's. What lights it up is chosen in the options:
+--   a debuff of some type on the member: the square takes the color of this type (green for
+--   a poison, purple for a curse...) and shows its icon, both blinking, and its time left;
+--   the member's health, under a threshold: the square's icon is bright;
+--   the player's spell not on the member: bright too, else with its time left;
+--   always.
+-- Otherwise its icon is grey and faint. By default, it depends on what the clicks cast:
+-- the debuffs that they remove, any health missing if one heals, always if they do neither.
 -- Out of the range of the spell whose icon shows, it is dimmed: with the cell for the
 -- heals (40 yards) and the items, checked here for the others.
 -- In a druid's own group, inside the cell, left of the percentage: Swiftmend's icon (a
@@ -27,9 +29,10 @@
 -- auras) finds the debuff itself, by its dispel type, and shows it. The addon
 -- never knows that there is one, nor its type: it can neither choose the spell
 -- nor play a sound, and the squares stay clickable with nothing to cure. The health
--- is always secret: the game turns it into the opacity of the heals' icons. The aura
+-- is always secret: the game turns it into the opacity of the bright icons. The aura
 -- container also finds Rejuvenation and Regrowth for Swiftmend, by the spell IDs of
--- their ranks.
+-- their ranks. It can't tell that a buff isn't there: what it shows of the player's spell
+-- covers the bright icon with an idle one.
 --
 -- A button that casts a spell is a secure button: the addon creates, sizes and
 -- sets them up out of combat only (GroupFrames.lua's setUp). The squares show and
@@ -41,8 +44,8 @@ local L, read = ns.L, ns.read
 local SWIFTMEND = 18562
 local MAX_SQUARES = 6
 
--- The spells that cure or heal, by class, in the options' order: a square tells when they
--- are needed. Their IDs: Rankedboost's Forever pages and warcraft.wiki.gg.
+-- The spells that cure or heal, by class, in the options' order: by default, a square tells
+-- when they are needed. Their IDs: Rankedboost's Forever pages and warcraft.wiki.gg.
 -- cures: the types of the debuffs it removes. heals: for who lacks health.
 -- orElse: what is cast until it is learned.
 local CLASS_SPELLS = {
@@ -93,16 +96,29 @@ local DRUID_SQUARES = { { 2893, 2782 }, { 774, 8936 }, { 5185 } } -- by default:
 
 -- The squares, in their order.
 -- settings: of its left click, then of its right one (ns.db), as the bars' (BarClicks.lua).
+-- when: the setting of what lights it up: "auto", "always", "health:<threshold>",
+-- "debuff:<type>" or "absent".
 -- What setUp makes of them:
 --   1 and 2: what each click does (actionFor), nil for nothing; first: the one whose icon
---   shows, nil if the square is off; second: the one in its corner, nil with one click
---   only; debuffs: the types it cures, nil for none;
---   heals: whether a click heals;
+--   shows, nil if the square is off; second: the one in its corner, nil with one click;
+--   debuffs: the types that light it up, nil for none; curve: its icon's opacity by the
+--   member's health, nil without; ranks: the spell IDs that cover it, nil for none;
 --   near: whether its range is checked here.
 local SQUARES = {}
 for number = 1, MAX_SQUARES do
-    SQUARES[number] = { settings = { "button" .. number .. "Left", "button" .. number .. "Right" } }
+    local name = "button" .. number
+    SQUARES[number] = { settings = { name .. "Left", name .. "Right" }, when = name .. "When" }
 end
+-- In the options' order.
+local HEALTH_THRESHOLDS = { 100, 90, 75, 50, 35 } -- percent
+local DEBUFF_TYPES = {
+    { "Poison", L.WHEN_POISON }, { "Curse", L.WHEN_CURSE }, { "Disease", L.WHEN_DISEASE }, { "Magic", L.WHEN_MAGIC },
+}
+-- A bright icon's opacity: under each threshold, and whatever the health (0 for the dead).
+local HEALTH_CURVES = {}
+for _, threshold in ipairs(HEALTH_THRESHOLDS) do HEALTH_CURVES[threshold] = ns.createLowCurve(threshold / 100) end
+HEALTH_CURVES[100] = ns.bars.HIDE_WHEN_FULL
+local WHILE_ALIVE = ns.createCurve({ { 0, 1 }, { 1, 1 } })
 local RAID_SQUARES = 2 -- in the cells of a raid bigger than 10
 
 -- Every rank of what Swiftmend needs (the same as WoW Classic's, on Rankedboost's Forever pages).
@@ -112,6 +128,7 @@ for _, id in ipairs({
     8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858, -- Regrowth
 }) do SWIFTMEND_NEEDS[id] = true end
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
+local BLACK = { r = 0, g = 0, b = 0, a = 1 }
 local IDLE_ICON_ALPHA = 0.35
 local UNKNOWN_SPELL = "|cff808080%s|r" -- in the options: grey
 local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrower
@@ -140,11 +157,11 @@ local spellByID = {}
 -- a druid's own group only), in the cell, and their parent `squaresFrame`.
 local members = {}
 local toggle -- the button that hides and shows the squares
-local healing = false -- a square heals
+local healthNeeded = false -- by a square's curve
 local allInRaid = false -- every square on is in the raid's other group too
 local swiftmendOn = false -- in the cells
 local swiftmendReady -- on and off cooldown
-local namesSetUp -- the spells' that the clicks cast, as set up
+local spellsSetUp -- those that the clicks cast, as set up
 
 -- What a click does, from its setting: nil for nothing, or for a spell not known.
 -- kind: "spell" or "item". name: the spell's.
@@ -156,16 +173,19 @@ local function actionFor(setting)
     return name and { kind = kind, id = spell.id, name = name, cures = spell.cures, heals = spell.heals } or nil
 end
 
--- The names of the spells that the clicks cast, in a row: another one once any is learned.
-local function spellNames()
-    local names = { tostring(ns.knownSpellName(SWIFTMEND)) }
+-- The names of the spells that the clicks cast, in a row, and how many ranks are looked
+-- for: another one once any is learned.
+local function knownSpells()
+    local known = { tostring(ns.knownSpellName(SWIFTMEND)) }
     for _, square in ipairs(SQUARES) do
         for _, setting in ipairs(square.settings) do
             local action = actionFor(setting)
-            names[#names + 1] = action and action.name or ""
+            local name = action and action.name or ""
+            known[#known + 1] = name
+            if ns.db[square.when] == "absent" then known[#known + 1] = select(2, ns.barClicks.knownRanks(name)) end
         end
     end
-    return table.concat(names, ",")
+    return table.concat(known, ",")
 end
 
 -- Whether a square, by its number, shows in this cell. own: in one's own group.
@@ -203,6 +223,28 @@ local function addTimeLeft(auraButton, picture)
     auraButton:SetDurationText(timeLeft)
 end
 
+local function addBackground(frame, color)
+    local background = frame:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(color.r, color.g, color.b, color.a)
+end
+
+-- The icons of both clicks with nothing to do: grey and faint. They hide what is under
+-- them, but for the big one. Returns the small one.
+local function addIdleIcons(square, parent)
+    local icon = parent:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(square.iconPlace)
+    ns.bars.cropIcon(icon)
+    square.icons[#square.icons + 1] = icon
+    local corner = addCorner(square, parent)
+    addBackground(corner, BLACK)
+    for _, idle in ipairs({ icon, corner.icon }) do
+        idle:SetDesaturated(true)
+        idle:SetAlpha(IDLE_ICON_ALPHA)
+    end
+    return corner
+end
+
 -- Called by the game as it creates the debuff's icon: the parts it fills.
 local function setUpDebuff(auraButton, square)
     auraButton:SetAllPoints(square.place)
@@ -224,6 +266,16 @@ local function setUpDebuff(auraButton, square)
     addTimeLeft(auraButton, corner)
 end
 
+-- The same for the player's spell on the member: the idle icons, over the bright ones.
+local function setUpCover(auraButton, square)
+    auraButton:SetAllPoints(square.iconPlace)
+    local cover = CreateFrame("Frame", nil, auraButton)
+    cover:SetAllPoints()
+    cover:SetFrameLevel(square.iconPlace:GetFrameLevel() + 2) -- over its corner
+    addBackground(cover, BLACK)
+    addTimeLeft(auraButton, addIdleIcons(square, cover))
+end
+
 -- Lit under the mouse.
 local function addLight(button)
     local light = button:CreateTexture(nil, "HIGHLIGHT")
@@ -238,12 +290,6 @@ function partyCures.createCastButton(name, parent, cellButton)
     button:SetAttribute("unit", cellButton.unit)
     addLight(button)
     return button
-end
-
--- With nothing to do: grey and faint.
-local function makeIdle(icon)
-    icon:SetDesaturated(true)
-    icon:SetAlpha(IDLE_ICON_ALPHA)
 end
 
 -- A square. What it shows is in its `place`, under the cell's button too, whose icons
@@ -261,36 +307,28 @@ local function createSquare(number, cellButton)
     place:SetAllPoints()
     place:SetFrameLevel(cellButton.cell:GetFrameLevel())
     ns.bars.addBorder(place)
-    local background = place:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints()
-    background:SetColorTexture(SQUARE_COLOR.r, SQUARE_COLOR.g, SQUARE_COLOR.b, SQUARE_COLOR.a)
+    addBackground(place, SQUARE_COLOR)
     square.iconPlace = CreateFrame("Frame", nil, place) -- the bright icon, sized by setUp
     square.iconPlace:SetPoint("CENTER")
     square.iconPlace:SetFrameLevel(place:GetFrameLevel() + 2) -- over the idle corner
-    square.icon = ns.bars.addIcon(square.iconPlace)
-    square.idleIcon = place:CreateTexture(nil, "ARTWORK") -- under it
-    square.idleIcon:SetAllPoints(square.iconPlace)
-    ns.bars.cropIcon(square.idleIcon)
-    makeIdle(square.idleIcon)
-    square.corners = {} -- over the bright icon, the idle one, and the debuff's once there is one
+    -- The first click's icons, and the second one's: bright, idle, then those over an aura.
+    square.icons, square.corners = { ns.bars.addIcon(square.iconPlace) }, {}
     addCorner(square, square.iconPlace)
-    local idleCorner = addCorner(square, place)
-    makeIdle(idleCorner.icon)
-    local backdrop = idleCorner:CreateTexture(nil, "BACKGROUND") -- hides the idle icon under it
-    backdrop:SetAllPoints()
-    backdrop:SetColorTexture(0, 0, 0, 1)
+    addIdleIcons(square, place)
     return square
 end
 
--- The debuff that a square cures, found and shown by the game. Created once needed.
-local function createDebuff(square, unit)
-    square.auras = CreateFrame("AuraContainer", nil, square.place, "CustomAuraContainerTemplate")
-    square.auras:SetAllPoints()
-    square.auras:SetUnit(unit)
-    square.auras:AddAuraSlot("debuff", "HARMFUL", {
-        candidateFilters = { includeDispelTypes = {} }, -- setUp's
-        initializeFrame = function(auraButton) setUpDebuff(auraButton, square) end,
+-- An aura of the member, found and shown by the game: which one, setUpSquare says.
+-- setUp: what the game calls as it creates what shows it. Created once needed.
+local function createFinder(square, unit, filter, setUp)
+    local finder = CreateFrame("AuraContainer", nil, square.place, "CustomAuraContainerTemplate")
+    finder:SetAllPoints()
+    finder:SetUnit(unit)
+    finder:AddAuraSlot("aura", filter, {
+        candidateFilters = { includeSpellIDs = {} }, -- none yet
+        initializeFrame = function(auraButton) setUp(auraButton, square) end,
     })
+    return finder
 end
 
 -- Inside the cell: GroupFrames.lua places it. It keeps the cell's right click, and what
@@ -367,21 +405,41 @@ function partyCures.setClass(class)
         for click, setting in ipairs(square.settings) do
             ns.DEFAULTS[setting] = defaults[click] and "spell:" .. defaults[click] or ns.barClicks.NOTHING
         end
+        ns.DEFAULTS[square.when] = "auto"
     end
 end
 
--- For the options: the settings of each square, left and right.
+-- For the options: the settings of each square.
 partyCures.SQUARES = SQUARES
 
--- Whether the options show a square's settings: of those used, and of the next one.
+-- Whether a click of a square has something to do, in the options.
+function partyCures.isUsed(number)
+    for _, setting in ipairs(SQUARES[number].settings) do
+        if ns.db[setting] ~= ns.barClicks.NOTHING then return true end
+    end
+    return false
+end
+
+-- Whether the options show the clicks of a square: of those used, and of the next one.
 function partyCures.isOffered(number)
     if number == 1 then return true end
     for other = number - 1, MAX_SQUARES do
-        for _, setting in ipairs(SQUARES[other].settings) do
-            if ns.db[setting] ~= ns.barClicks.NOTHING then return true end
-        end
+        if partyCures.isUsed(other) then return true end
     end
     return false
+end
+
+-- What the options list for what lights a square up.
+function partyCures.conditions()
+    local container = Settings.CreateControlTextContainer()
+    container:Add("auto", L.WHEN_AUTO)
+    container:Add("always", L.WHEN_ALWAYS)
+    for _, threshold in ipairs(HEALTH_THRESHOLDS) do
+        container:Add("health:" .. threshold, L.WHEN_HEALTH:format(threshold))
+    end
+    for _, debuff in ipairs(DEBUFF_TYPES) do container:Add("debuff:" .. debuff[1], debuff[2]) end
+    container:Add("absent", L.WHEN_ABSENT)
+    return container:GetData()
 end
 
 -- What the options list for a click: nothing, the class's cures and heals, in grey those
@@ -409,13 +467,19 @@ function partyCures.choices(setting)
     return container:GetData()
 end
 
--- The heals' icons, while the member lacks health. alive: neither dead nor offline.
-function partyCures.updateHeals(button, alive)
-    if not healing then return end
-    local alpha = 0
-    if alive then alpha = UnitHealthPercent(button.unit, true, ns.bars.HIDE_WHEN_FULL) end
+-- The bright icons, by the member's health. alive: neither dead nor offline.
+function partyCures.updateHealth(button, alive)
+    if not healthNeeded then return end
+    local curve, alpha -- the last one read: often the same for the next square
     for number, square in ipairs(button.squares) do
-        if SQUARES[number].heals then square.iconPlace:SetAlpha(alpha) end
+        local wanted = SQUARES[number].curve
+        if wanted then
+            if wanted ~= curve then
+                curve, alpha = wanted, 0
+                if alive then alpha = UnitHealthPercent(button.unit, true, curve) end
+            end
+            square.iconPlace:SetAlpha(alpha)
+        end
     end
 end
 
@@ -431,9 +495,7 @@ function partyCures.createToggle(block)
     toggle = CreateFrame("Button", "InstinctSquaresToggle", block, "SecureHandlerClickTemplate")
     toggle:SetSize(TOGGLE_SIZE, TOGGLE_SIZE)
     ns.bars.addBorder(toggle)
-    local background = toggle:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints()
-    background:SetColorTexture(0, 0, 0, 1)
+    addBackground(toggle, BLACK)
     local function addLine(width, height)
         local line = toggle:CreateTexture(nil, "ARTWORK")
         line:SetPoint("CENTER")
@@ -495,26 +557,38 @@ local function setClick(square, click, action)
     square:SetAttribute("*item" .. click, action and action.kind == "item" and "item:" .. action.id or nil)
 end
 
+-- What lights a square up, once what its clicks do is known.
+local function readCondition(square)
+    square.debuffs, square.curve, square.ranks = nil, nil, nil
+    if not square.first then return end
+    local kind, value = ns.db[square.when]:match("^(%a+):?(%w*)$")
+    if kind == "health" then
+        square.curve = HEALTH_CURVES[tonumber(value)]
+    elseif kind == "debuff" then
+        square.debuffs = { [value] = true }
+    elseif kind == "absent" then
+        square.curve, square.ranks = WHILE_ALIVE, ns.barClicks.knownRanks(square.first.name)
+    elseif kind == "auto" then
+        for _, action in pairs({ square[1], square[2] }) do
+            for _, dispelType in ipairs(action.cures or {}) do
+                square.debuffs = square.debuffs or {}
+                square.debuffs[dispelType] = true
+            end
+            if action.heals then square.curve = HEALTH_CURVES[100] end
+        end
+    end
+end
+
 -- What each square does, from the options and the spells known.
 local function readOptions()
-    healing = false
+    healthNeeded = false
     for _, square in ipairs(SQUARES) do
-        square.debuffs, square.heals = nil, false
-        for click, setting in ipairs(square.settings) do
-            local action = actionFor(setting)
-            square[click] = action
-            if action then
-                for _, dispelType in ipairs(action.cures or {}) do
-                    square.debuffs = square.debuffs or {}
-                    square.debuffs[dispelType] = true
-                end
-                square.heals = square.heals or action.heals == true
-            end
-        end
+        for click, setting in ipairs(square.settings) do square[click] = actionFor(setting) end
         square.first = square[1] or square[2]
         square.second = square[1] and square[2]
         square.near = square.first ~= nil and square.first.kind == "spell" and not square.first.heals
-        healing = healing or square.heals
+        readCondition(square)
+        healthNeeded = healthNeeded or square.curve ~= nil
     end
     swiftmendOn = ns.isDruid and ns.db.partySwiftmend and ns.knownSpellName(SWIFTMEND) ~= nil
 end
@@ -525,17 +599,21 @@ local function setUpSquare(square, number, cellButton)
     square:SetSize(width, height)
     square.iconPlace:SetSize(width, width)
     for click in ipairs(does.settings) do setClick(square, click, does[click]) end
-    if not does.heals then square.iconPlace:SetAlpha(does.debuffs and 0 or 1) end -- else by updateHeals
+    if not does.curve then square.iconPlace:SetAlpha(does.debuffs and 0 or 1) end -- else by updateHealth
     square.place.rangeAlpha = nil -- it may have followed the cell's opacity since (updateOpacity)
     if does.near then ns.dimOutOfRange(square.place, does.first.name, cellButton.unit) end
     if does.debuffs then
-        if not square.auras then createDebuff(square, cellButton.unit) end
-        square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = does.debuffs })
+        square.auras = square.auras or createFinder(square, cellButton.unit, "HARMFUL", setUpDebuff)
+        square.auras:SetAuraSlotCandidateFilters("aura", { includeDispelTypes = does.debuffs })
+    end
+    if does.ranks then
+        square.cover = square.cover or createFinder(square, cellButton.unit, "HELPFUL|PLAYER", setUpCover)
+        square.cover:SetAuraSlotCandidateFilters("aura", { includeSpellIDs = does.ranks })
     end
     if square.auras then square.auras:SetShown(does.debuffs ~= nil) end
+    if square.cover then square.cover:SetShown(does.ranks ~= nil) end
     local function iconOf(action) return (select(2, ns.barClicks.nameAndIcon(action.kind, action.id))) end
-    square.icon:SetTexture(iconOf(does.first))
-    square.idleIcon:SetTexture(iconOf(does.first))
+    for _, icon in ipairs(square.icons) do icon:SetTexture(iconOf(does.first)) end
     for _, corner in ipairs(square.corners) do
         corner:SetShown(does.second ~= nil)
         if does.second then corner.icon:SetTexture(iconOf(does.second)) end
@@ -557,7 +635,7 @@ end
 -- oneGroup: the raid has one other group at most, with the room for all the squares.
 function partyCures.setUp(oneGroup)
     allInRaid = oneGroup
-    namesSetUp = spellNames()
+    spellsSetUp = knownSpells()
     readOptions()
     updateSwiftmend()
     for _, button in ipairs(members) do
@@ -585,6 +663,9 @@ function partyCures.diagnose()
                         or tostring((ns.barClicks.nameAndIcon(kind, id))) .. (action and "" or ", NOT KNOWN")))
             end
         end
+        if square.first and ns.db[square.when] ~= "auto" then
+            ns.print(("Button %d, lit by: %s"):format(number, ns.db[square.when]))
+        end
     end
     ns.print("Buttons: " .. (countOn(true) == 0 and "none" or ns.db.squaresShown and "shown"
         or "HIDDEN by the +/- button"))
@@ -604,7 +685,7 @@ function partyCures.init()
     events:SetScript("OnEvent", function(_, event)
         if event == "SPELL_UPDATE_COOLDOWN" then
             if swiftmendOn then updateSwiftmend(event) end
-        elseif spellNames() ~= namesSetUp then
+        elseif knownSpells() ~= spellsSetUp then
             ns.groupFrames.applySettings()
         end
     end)
