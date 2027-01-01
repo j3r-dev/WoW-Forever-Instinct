@@ -111,10 +111,6 @@ ns.L = {
     WHEN_DISEASE = "Disease",
     WHEN_MAGIC = "Magic",
     WHEN_ABSENT = "My spell missing",
-    OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
-    OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
-        .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "
-        .. "it casts Swiftmend.",
     OPTION_MISSING_BUFFS = "Show who lacks your buffs",
     OPTION_MISSING_BUFFS_TOOLTIP = "Out of combat, the icon of your buff shows right of the cell of each member without it "
         .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. Druids: Mark of the "

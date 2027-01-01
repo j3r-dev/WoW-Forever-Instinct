@@ -350,7 +350,6 @@ local function renewCell(button)
         if square.auras then square.auras:UpdateAllAuras() end
         if square.cover then square.cover:UpdateAllAuras() end
     end
-    if button.swiftmend then button.swiftmend.auras:UpdateAllAuras() end
 end
 
 local function forShown(update)
@@ -722,13 +721,6 @@ local function sizeMember(button, height, width, cellWidth)
         end
     end
     button.auraRoom = cellWidth - 2 * INSET - (button.own and STATUS_ROOM or 0)
-    if button.swiftmend then -- druids: in the health, left of the percentage
-        local side = height - POWER_HEIGHT - 1 - 2 * INNER_GAP
-        button.swiftmend:SetSize(side, side)
-        button.swiftmend:SetPoint("TOPRIGHT", button.squaresFrame, "TOPLEFT",
-            left + cellWidth - STATUS_ROOM, -INNER_GAP)
-        if button.swiftmend:IsShown() then button.auraRoom = button.auraRoom - side end
-    end
     sizeAuras(button)
     local pet = button.pet
     pet:SetPoint("TOPLEFT", button, "BOTTOMLEFT", left, -INNER_GAP)

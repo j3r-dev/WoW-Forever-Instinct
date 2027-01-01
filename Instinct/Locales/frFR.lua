@@ -87,8 +87,6 @@ for key, text in pairs({
     WHEN_DISEASE = "Maladie",
     WHEN_MAGIC = "Magie",
     WHEN_ABSENT = "Mon sort est absent",
-    OPTION_PARTY_SWIFTMEND = "Prompte guérison d'un clic",
-    OPTION_PARTY_SWIFTMEND_TOOLTIP = "Dans les cases de votre groupe, pour ce talent. L'icône de Prompte guérison ne s'affiche que si votre Récupération ou votre Rétablissement est sur le membre, avec son temps restant, et que le sort est prêt : un clic gauche dessus lance Prompte guérison.",
     OPTION_MISSING_BUFFS = "Montrer qui n'a pas vos buffs",
     OPTION_MISSING_BUFFS_TOOLTIP = "Hors combat, l'icône de votre buff s'affiche à droite de la case de chaque membre qui ne l'a pas (dans le coin de la case pour les autres groupes du raid), vous compris : un clic gauche le lance. Druides : la Marque du fauve. Mages : l'Intelligence des arcanes. Prêtres : le Mot de pouvoir : Robustesse, puis l'Esprit divin. Paladins : une bénédiction, pour qui n'en a aucune de vous. En combat, le jeu cache les buffs du groupe aux addons.",
     SQUARES_TOGGLE = "Afficher ou cacher les boutons",

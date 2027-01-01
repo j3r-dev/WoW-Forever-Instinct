@@ -883,7 +883,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, targetCast, hideBlizzardTarget, "
-    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, button1Left, button1Right, button1When, button2Left, button2Right, button2When, button3Left, button3Right, button3When, button4Left, button4Right, button4When, button5Left, button5Right, button5When, button6Left, button6Right, button6When, partySwiftmend, missingBuffs, "
+    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, button1Left, button1Right, button1When, button2Left, button2Right, button2When, button3Left, button3Right, button3When, button4Left, button4Right, button4When, button5Left, button5Right, button5When, button6Left, button6Right, button6When, missingBuffs, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -921,7 +921,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
                             enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, button1Left = "spell:2893", button1Right = "spell:2782", button2Left = "spell:774",
-                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "none", button1When = "auto", button6When = "auto", partySwiftmend = true, missingBuffs = true }) do
+                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "none", button1When = "auto", button6When = "auto", missingBuffs = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -2602,7 +2602,7 @@ for i, name in ipairs(MEMBERS) do
     local picture = button.classIcon
     eq(size(picture) .. " " .. shownEdges({ unpack(picture.regions, 1, 4) }), "22x22 4", msg .. ": its class's icon, small, in a thin black border")
     check(picture.parent == cell and picture.texture.points[1][1] == "ALL", msg .. ": dimmed with it")
-    check(#button.squares == 0 and button.swiftmend == nil and button.missingBuff == nil, msg .. ": no square button for a warrior, by default")
+    check(#button.squares == 0 and button.missingBuff == nil, msg .. ": no square button for a warrior, by default")
     eq(anchor(button.health, "BOTTOMRIGHT", { [cell] = "cell" }), "BOTTOMRIGHT cell BOTTOMRIGHT 0 9", msg .. ": its health")
     eq(anchor(button.power, "BOTTOMLEFT", { [cell] = "cell" }) .. " " .. button.power.height, "BOTTOMLEFT cell BOTTOMLEFT 0 0 8",
         msg .. ": its power under it")
@@ -2949,15 +2949,14 @@ local function raisedNamesTests()
     eq(looks(), before, "raised names: back in the cells")
     eq(line(member), "1 x1 BOTTOMLEFT 2 2, 144", "raised names: small auras again")
     clean(world, "raised names")
-    -- A cell that shows in combat only, and Swiftmend's place left free.
-    local mending = M.newWorld({ class = "DRUID" })
-    mending.spells[18562].known = true
-    mending.login()
-    mending.enterCombat()
-    mending.setParty({ name = "Bob" })
-    local bobs = memberCell(mending, "party1")
-    eq(look(bobs) .. " " .. line(bobs), "17: 3 to TOPRIGHT -3 1 x1.75 LEFT 2 0, 64", "raised names: a new member in combat, four auras beside Swiftmend")
-    clean(mending, "raised names, Swiftmend")
+    -- A cell that shows in combat only.
+    local late = M.newWorld({ class = "DRUID" })
+    late.login()
+    late.enterCombat()
+    late.setParty({ name = "Bob" })
+    local bobs = memberCell(late, "party1")
+    eq(look(bobs) .. " " .. line(bobs), "17: 3 to TOPRIGHT -3 1 x1.75 LEFT 2 0, 80", "raised names: a new member in combat")
+    clean(late, "raised names, late")
 end
 raisedNamesTests()
 -- Under the mouse: the tooltip, and all the auras beside the cell.
@@ -3024,7 +3023,7 @@ for _, key in ipairs({ "ownGroupWidth", "cellHeight", "raidCellWidth", "raidLine
     eq(initializer.modifier(), false, "group: " .. key .. " greyed out when it is off")
     GC.env.InstinctDB.groupFrames = true
 end
-for _, key in ipairs({ "partySwiftmend", "missingBuffs" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
+eq(GC.settings.missingBuffs, nil, "warrior: no option for the missing buffs")
 GC.printed = {}
 GC.slash("/inst diag")
 contains(GC.printed, "Group frames: shown", "group: diag, shown")
@@ -3294,7 +3293,7 @@ PC.settings.button1Left:SetValue("spell:2893")
 eq(castsOf(PC, "party1"), "Cure Poison party1, Remove Curse party1", "cures: another choice in combat, not yet")
 PC.leaveCombat()
 eq(castsOf(PC, "party1"), "Abolish Poison party1, Remove Curse party1", "cures: Abolish Poison chosen, at the end of combat")
-for _, key in ipairs({ "button1Left", "button1Right", "button1When", "button2Left", "button2Right", "button3Left", "button3Right", "partySwiftmend", "missingBuffs" }) do
+for _, key in ipairs({ "button1Left", "button1Right", "button1When", "button2Left", "button2Right", "button3Left", "button3Right", "missingBuffs" }) do
     check(PC.settings[key].initializer.parent == PC.settings.groupFrames.initializer, "cures: " .. key .. " under the group's checkbox")
 end
 PC.printed = {}
@@ -3623,6 +3622,10 @@ eq(labels[8], "|Tswiftmend.blp:16|t |cff808080Swiftmend|r", "squares: in grey, t
 CW.spells[18562].known = true
 CW.fire("SPELLS_CHANGED")
 eq(CW.settings.button3Left.initializer.options()[8].label, "|Tswiftmend.blp:16|t Swiftmend", "squares: no longer once learned")
+choose(CW, 3, 5185, 18562)
+eq(castsOf(CW, "party1", square(CW, 3, "party1")) .. " " .. square(CW, 3, "party1").corners[1].icon.texture,
+    "Healing Touch party1, Swiftmend party1 swiftmend.blp", "squares: Swiftmend on a right click")
+choose(CW, 3, 5185, 0)
 CW.spells[18562].known = nil
 CW.fire("SPELLS_CHANGED")
 local titles = {}
@@ -4101,124 +4104,6 @@ eq(opacities(2) .. ", " .. opacities(3), "1 0, 1 1", "conditions: a secret healt
 clean(WS, "conditions, secret")
 end
 testConditions()
-
--- 17c2. Swiftmend (druids) ------------------------------------------------------------------------------
--- Its icon in the cells of one's own group, with one's Rejuvenation or Regrowth only.
-local function testSwiftmend()
-local function mend(world, name) return world.env["InstinctSwiftmend_" .. name] or NO_BUTTON end
-local function cast(world, name, mouseButton)
-    world.casts = {}
-    mend(world, name):click(mouseButton)
-    for i, done in ipairs(world.casts) do world.casts[i] = table.concat(done, " ") end
-    return table.concat(world.casts, ", ")
-end
-local MW = M.newWorld()
-MW.spells[18562].known = true
-MW.login()
-MW.setParty({ name = "Bob", health = 50, healthMax = 100 }, { name = "Lea" })
-for _, name in ipairs(MEMBERS) do
-    local square, button, msg = mend(MW, name), memberCell(MW, name), "swiftmend, " .. name
-    eq(("%s %s %s"):format(tostring(square.template), size(square), anchor(square, "TOPRIGHT", { [button.squaresFrame] = "button" })),
-        "SecureActionButtonTemplate 33x33 TOPRIGHT button TOPLEFT 176 -2", msg .. ": a secure button in the health, left of the percentage")
-    eq(button.width .. " " .. cellWidth(button) .. " " .. button.aurasClip.width, "316 184 112", msg .. ": in the cell, without taking room, and no aura under it")
-    check(square.parent == button.squaresFrame and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
-    eq(table.concat(square.clicks or {}, " ") .. ", " .. table.concat(square.passThrough or {}, " "),
-        "LeftButtonDown LeftButtonUp, RightButton MiddleButton Button4 Button5", msg .. ": the left ones only")
-    local place, finder = square.place, square.auras
-    check(place.parent == button.cell and place.points[1][1] == "ALL" and place.points[1][2] == square, msg .. ": in its place, dimmed with the cell")
-    eq(#place.regions .. " " .. tostring(square.icons), "0 nil", msg .. ": nothing without the buffs")
-    eq(tostring(finder.unit) .. " " .. finder.slots.buff.filter, name .. " HELPFUL|PLAYER", msg .. ": the player's own buffs on this member")
-    local ids, ranks = finder.slots.buff.options.candidateFilters.includeSpellIDs, 0
-    for _ in pairs(ids) do ranks = ranks + 1 end
-    check(ranks == 20 and ids[774] and ids[25299] and ids[8936] and ids[9858], msg .. ": every rank of Rejuvenation and Regrowth")
-    local buff = finder.slots.buff.frame
-    check(buff.points[1][1] == "ALL" and buff.points[1][2] == place and not buff.bound.icon, msg .. ": in all its place")
-    eq((texture(buff, "ARTWORK") or {}).texture, "swiftmend.blp", msg .. ": Swiftmend's icon, not the buff's")
-    local timeLeft = buff.bound.duration
-    check(timeLeft.parent.level > buff.level and timeLeft.parent.level < button.nameText.parent.level, msg .. ": the time left over it, under the texts")
-    check(buff.level > button.auras.groups[1].frames[1].bound.count.parent.level, msg .. ": over the cell's auras")
-end
-eq(cast(MW, "party1", "LeftButton") .. ", " .. cast(MW, "player", "LeftButton"), "Swiftmend party1, Swiftmend player",
-    "swiftmend: a left click casts it on the member, by name")
-eq(cast(MW, "party1", "RightButton"), "", "swiftmend: a right click goes to the cell")
--- The mouse on it is still on the cell.
-MW.hover(mend(MW, "party1"), true)
-eq(tostring(MW.tooltip) .. " " .. tostring(MW.env.InstinctGroupAuras:IsVisible()), "party1 true", "swiftmend, hovered: the member's tooltip and auras")
-MW.hover(mend(MW, "party1"), false)
-eq(tostring(MW.tooltip) .. " " .. tostring(MW.env.InstinctGroupAuras:IsVisible()), "nil false", "swiftmend, hovered: gone with the mouse")
--- Once ready only.
-local function lit() return ("%g %g"):format(mend(MW, "player").auras.alpha, mend(MW, "party1").auras.alpha) end
-eq(lit(), "1 1", "swiftmend: ready")
-MW.enterCombat()
-MW.spells[18562].cooldown = { isActive = true, isOnGCD = true }
-MW.fire("SPELL_UPDATE_COOLDOWN")
-eq(lit(), "1 1", "swiftmend: the global cooldown doesn't count")
-MW.spells[18562].cooldown = { isActive = true, isOnGCD = false }
-MW.fire("SPELL_UPDATE_COOLDOWN")
-eq(lit(), "0 0", "swiftmend: no icon while on cooldown, in combat too")
-local function diagnosis()
-    MW.printed = {}
-    MW.slash("/inst diag")
-    MW.slash("/inst diag")
-    return MW.printed
-end
-contains(diagnosis(), "Swiftmend, in the cell: on cooldown", "swiftmend: diag, on cooldown")
-MW.advance(1)
-eq(lit(), "0 0", "swiftmend: still on cooldown")
-MW.spells[18562].cooldown = nil
-MW.advance(0.3)
-eq(lit(), "1 1", "swiftmend: ready again, without an event")
-contains(diagnosis(), "Swiftmend, in the cell: ready", "swiftmend: diag, ready")
-local refreshed = mend(MW, "party1").auras.refreshes
-MW.setParty({ name = "Zoe" }, { name = "Lea" })
-check(mend(MW, "party1").auras.refreshes > refreshed, "swiftmend: another member's buffs, not the former's")
-MW.leaveCombat()
--- Its size and its place follow the cell's.
-MW.settings.cellHeight:SetValue(56)
-MW.settings.ownGroupWidth:SetValue(120)
-eq(size(mend(MW, "party1")) .. " " .. mend(MW, "party1"):anchor("TOPRIGHT")[4], "43x43 71", "swiftmend: follows the cell")
-MW.settings.cellHeight:SetValue(46)
-MW.settings.ownGroupWidth:SetValue(220)
--- Hidden with the other squares, or alone by its option.
-local function visible() return tostring(mend(MW, "party1"):IsVisible()) .. " " .. tostring(mend(MW, "party1").place:IsVisible()) end
-eq(visible(), "true true", "swiftmend: shown")
-MW.env.InstinctSquaresToggle:click()
-eq(visible(), "false false", "swiftmend: hidden with the other squares")
-MW.env.InstinctSquaresToggle:click()
-for number = 1, 3 do setSquare(MW, number, false) end
-eq(visible() .. " " .. tostring(MW.env.InstinctSquaresToggle:IsVisible()), "true true true", "swiftmend: alone, with the button that hides it")
-MW.settings.partySwiftmend:SetValue(false)
-eq(visible() .. " " .. tostring(MW.env.InstinctSquaresToggle:IsVisible()), "false false false", "swiftmend: off")
-contains(diagnosis(), "Swiftmend, in the cell: OFF in the options", "swiftmend: diag, off")
-eq(MW.settings.partySwiftmend.name .. ", " .. F.settings.partySwiftmend.name, "Swiftmend with a click, Prompte guérison d'un clic", "swiftmend: its option")
-MW.settings.partySwiftmend:SetValue(true)
-MW.player.group = 1
-MW.setRaid(MW.player, { name = "Ann", group = 2 })
-eq(tostring(MW.env.InstinctSwiftmend_raid2) .. " " .. tostring(mend(MW, "player"):IsVisible()), "nil true", "swiftmend: in one's own group only")
-clean(MW, "swiftmend")
--- Without the talent, then with it; learned on cooldown.
-local MT = M.newWorld()
-MT.login()
-eq(tostring(mend(MT, "player"):IsVisible()) .. " " .. tostring(mend(MT, "player").place:IsVisible()),
-    "false false", "swiftmend: not without the talent")
-MT.printed = {}
-MT.slash("/inst diag")
-contains(MT.printed, "Swiftmend, in the cell: NOT KNOWN (a talent)", "swiftmend: diag, not known")
-MT.slash("/inst diag")
-MT.spells[18562].known, MT.spells[18562].cooldown = true, { isActive = true, isOnGCD = false }
-MT.fire("SPELLS_CHANGED")
-eq(tostring(mend(MT, "player"):IsVisible()) .. " " .. cast(MT, "player", "LeftButton") .. " " .. mend(MT, "player").auras.alpha,
-    "true Swiftmend player 0", "swiftmend: with the talent, on cooldown")
-clean(MT, "swiftmend, talent")
--- Logged in while it is on cooldown: not ready before the game says so.
-local MC = M.newWorld()
-MC.spells[18562].known, MC.spells[18562].cooldown = true, { isActive = true, isOnGCD = false }
-MC.login()
-MC.setHealth(1)
-eq(mend(MC, "player").auras.alpha, 0, "swiftmend: logged in on cooldown")
-clean(MC, "swiftmend, logged in on cooldown")
-end
-testSwiftmend()
 
 -- 17d. The button that hides and shows these squares (druids) -------------------------------------------
 local function testToggle()

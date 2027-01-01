@@ -75,7 +75,6 @@ ns.DEFAULTS = {
     squaresShown = true, -- these squares, all at once: the +/- button
     missingBuffs = true, -- the player's: an icon for each member without them (MissingBuffs.lua)
     -- Druids
-    partySwiftmend = true, -- its icon in the cells
     sound = true, -- of the procs
     clearcasting = true, -- its alert
     eclipse = true, -- its alert

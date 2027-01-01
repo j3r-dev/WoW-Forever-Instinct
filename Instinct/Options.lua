@@ -2,8 +2,8 @@
 -- or the minimap's addons menu): the bars' size, texts and low health border,
 -- their opacity, their hiding out of combat, what a click on them uses, the
 -- target's bar, debuffs and target, Blizzard's target frame, the enemies' bars, the
--- group's and the raid's cells (their buttons, for druids Swiftmend, and who lacks the
--- player's buffs, for the classes that have some), for druids the procs' sound and alerts and
+-- group's and the raid's cells (their buttons, and who lacks the player's buffs, for the
+-- classes that have some), for druids the procs' sound and alerts and
 -- Innervate's border, and for warriors Battle Shout's icon. The game saves each value
 -- in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and it applies at once (the bars'
 -- and the cells', once out of combat).
@@ -146,10 +146,6 @@ function options.init()
             ns.partyCures.conditions, L.OPTION_SQUARE_WHEN_TOOLTIP)
         when:AddShownPredicate(function() return ns.partyCures.isUsed(number) end)
         table.insert(groupOptions, when)
-    end
-    if ns.isDruid then
-        table.insert(groupOptions, addCheckbox("partySwiftmend", L.OPTION_PARTY_SWIFTMEND, applyGroup,
-            L.OPTION_PARTY_SWIFTMEND_TOOLTIP))
     end
     if ns.missingBuffs.exist() then
         table.insert(groupOptions, addCheckbox("missingBuffs", L.OPTION_MISSING_BUFFS, applyGroup,

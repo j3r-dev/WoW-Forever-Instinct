@@ -18,10 +18,6 @@
 -- the debuffs that they remove, any health missing if one heals, always if they do neither.
 -- Out of the range of the spell whose icon shows, it is dimmed: with the cell for the
 -- heals (40 yards) and the items, checked here for the others.
--- In a druid's own group, inside the cell, left of the percentage: Swiftmend's icon (a
--- talent). It shows only while the druid's own Rejuvenation or Regrowth, which it needs,
--- is on this member, with its time left, and it is off cooldown. A left click there casts
--- it, in any state; a right click opens the game's menu, as on the rest of the cell.
 -- A button over the squares of one's own group, a minus sign, hides them all, the
 -- raid's too; then a plus sign, it shows them again, in combat too. They keep their room: nothing else moves.
 --
@@ -30,8 +26,7 @@
 -- never knows that there is one, nor its type: it can neither choose the spell
 -- nor play a sound, and the squares stay clickable with nothing to cure. The health
 -- is always secret: the game turns it into the opacity of the bright icons. The aura
--- container also finds Rejuvenation and Regrowth for Swiftmend, by the spell IDs of
--- their ranks. It can't tell that a buff isn't there: what it shows of the player's spell
+-- container can't tell that a buff isn't there: what it shows of the player's spell
 -- covers the bright icon with an idle one.
 --
 -- A button that casts a spell is a secure button: the addon creates, sizes and
@@ -41,7 +36,6 @@
 local _, ns = ...
 local L, read = ns.L, ns.read
 
-local SWIFTMEND = 18562
 local MAX_SQUARES = 6
 
 -- The spells that cure or heal, by class, in the options' order: by default, a square tells
@@ -56,7 +50,7 @@ local CLASS_SPELLS = {
         { id = 774, heals = true }, -- Rejuvenation
         { id = 8936, heals = true }, -- Regrowth
         { id = 5185, heals = true }, -- Healing Touch
-        { id = SWIFTMEND, heals = true },
+        { id = 18562, heals = true }, -- Swiftmend, a talent
         { id = 408120, heals = true }, -- Wild Growth, a talent
     },
     PRIEST = {
@@ -120,13 +114,6 @@ for _, threshold in ipairs(HEALTH_THRESHOLDS) do HEALTH_CURVES[threshold] = ns.c
 HEALTH_CURVES[100] = ns.bars.HIDE_WHEN_FULL
 local WHILE_ALIVE = ns.createCurve({ { 0, 1 }, { 1, 1 } })
 local RAID_SQUARES = 2 -- in the cells of a raid bigger than 10
-
--- Every rank of what Swiftmend needs (the same as WoW Classic's, on Rankedboost's Forever pages).
-local SWIFTMEND_NEEDS = {}
-for _, id in ipairs({
-    774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299, -- Rejuvenation
-    8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858, -- Regrowth
-}) do SWIFTMEND_NEEDS[id] = true end
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local BLACK = { r = 0, g = 0, b = 0, a = 1 }
 local IDLE_ICON_ALPHA = 0.35
@@ -153,14 +140,12 @@ ns.partyCures = partyCures
 
 local spells = {} -- the class's, in CLASS_SPELLS
 local spellByID = {}
--- Every cell's button, with its `squares`, in the order of SQUARES, its `swiftmend` (in
--- a druid's own group only), in the cell, and their parent `squaresFrame`.
+-- Every cell's button, with its `squares`, in the order of SQUARES, and their parent
+-- `squaresFrame`.
 local members = {}
 local toggle -- the button that hides and shows the squares
 local healthNeeded = false -- by a square's curve
 local allInRaid = false -- every square on is in the raid's other group too
-local swiftmendOn = false -- in the cells
-local swiftmendReady -- on and off cooldown
 local spellsSetUp -- those that the clicks cast, as set up
 
 -- What a click does, from its setting: nil for nothing, or for a spell not known.
@@ -176,7 +161,7 @@ end
 -- The names of the spells that the clicks cast, in a row, and how many ranks are looked
 -- for: another one once any is learned.
 local function knownSpells()
-    local known = { tostring(ns.knownSpellName(SWIFTMEND)) }
+    local known = {}
     for _, square in ipairs(SQUARES) do
         for _, setting in ipairs(square.settings) do
             local action = actionFor(setting)
@@ -331,44 +316,8 @@ local function createFinder(square, unit, filter, setUp)
     return finder
 end
 
--- Inside the cell: GroupFrames.lua places it. It keeps the cell's right click, and what
--- shows under the mouse. What it shows is under the cell's button too.
-local function createSwiftmend(cellButton)
-    local name = "InstinctSwiftmend_" .. cellButton.unit
-    local square = partyCures.createCastButton(name, cellButton.squaresFrame, cellButton)
-    square:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-    square:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
-    square:SetAttribute("type", "spell") -- Swiftmend: setUp
-    for _, script in ipairs({ "OnEnter", "OnLeave" }) do
-        square:SetScript(script, function() cellButton:GetScript(script)(cellButton) end)
-    end
-    local place = CreateFrame("Frame", nil, cellButton.cell)
-    place:SetAllPoints(square)
-    place:SetFrameLevel(cellButton.health:GetFrameLevel() + 6) -- over the auras, under the texts
-    square.place = place
-    square.auras = CreateFrame("AuraContainer", nil, place, "CustomAuraContainerTemplate")
-    square.auras:SetAllPoints()
-    square.auras:SetUnit(cellButton.unit)
-    square.auras:AddAuraSlot("buff", "HELPFUL|PLAYER", {
-        candidateFilters = { includeSpellIDs = SWIFTMEND_NEEDS },
-        initializeFrame = function(auraButton)
-            auraButton:SetAllPoints(place)
-            ns.bars.addIcon(auraButton):SetTexture(read(C_Spell.GetSpellTexture, SWIFTMEND)) -- not the buff's
-            addTimeLeft(auraButton, auraButton)
-        end,
-    })
-    return square
-end
-
--- What the toggle's click leaves to the addon, as it isn't secure: what Swiftmend's
--- button shows, in the cell, and its own sign.
-local function followToggle()
-    local shown = ns.db.squaresShown
-    for _, button in ipairs(members) do
-        if button.swiftmend then button.swiftmend.place:SetShown(swiftmendOn and shown) end
-    end
-    toggle.plus:SetShown(not shown)
-end
+-- The toggle's sign.
+local function updateSign() toggle.plus:SetShown(not ns.db.squaresShown) end
 
 -- The range of the spells but the heals, for the squares that show only.
 local function updateRange()
@@ -379,16 +328,6 @@ local function updateRange()
                 ns.dimOutOfRange(square.place, does.first.name, button.unit)
             end
         end
-    end
-end
-
--- Swiftmend's icons, while it is off cooldown. event: the one that calls for it, if any.
-local function updateSwiftmend(event)
-    local ready = (swiftmendOn and ns.isSpellReady(SWIFTMEND, event, swiftmendReady)) == true
-    if ready == swiftmendReady then return end
-    swiftmendReady = ready
-    for _, button in ipairs(members) do
-        if button.swiftmend then button.swiftmend.auras:SetAlpha(ready and 1 or 0) end
     end
 end
 
@@ -509,7 +448,7 @@ function partyCures.createToggle(block)
     toggle:SetAttribute("_onclick", TOGGLE_SNIPPET)
     toggle:SetScript("PostClick", function()
         ns.db.squaresShown = toggle:GetAttribute("shown")
-        followToggle()
+        updateSign()
     end)
     toggle:SetScript("OnEnter", function()
         GameTooltip:SetOwner(toggle, "ANCHOR_RIGHT")
@@ -528,7 +467,6 @@ function partyCures.addSquares(cellButton)
     cellButton.squaresFrame = CreateFrame("Frame", nil, cellButton, "SecureFrameTemplate")
     cellButton.squaresFrame:SetAllPoints()
     cellButton.squares = {}
-    if cellButton.own and ns.isDruid then cellButton.swiftmend = createSwiftmend(cellButton) end
     members[#members + 1] = cellButton
     toggle:SetFrameRef("squares" .. #members, cellButton.squaresFrame)
     toggle:SetAttribute("count", #members)
@@ -590,7 +528,6 @@ local function readOptions()
         readCondition(square)
         healthNeeded = healthNeeded or square.curve ~= nil
     end
-    swiftmendOn = ns.isDruid and ns.db.partySwiftmend and ns.knownSpellName(SWIFTMEND) ~= nil
 end
 
 -- number: in SQUARES.
@@ -637,18 +574,13 @@ function partyCures.setUp(oneGroup)
     allInRaid = oneGroup
     spellsSetUp = knownSpells()
     readOptions()
-    updateSwiftmend()
     for _, button in ipairs(members) do
         button.squaresFrame:SetShown(ns.db.squaresShown)
         setUpSquares(button)
-        if button.swiftmend then
-            button.swiftmend:SetAttribute("spell", ns.knownSpellName(SWIFTMEND))
-            button.swiftmend:SetShown(swiftmendOn)
-        end
     end
     toggle:SetAttribute("shown", ns.db.squaresShown)
-    toggle:SetShown(countOn(true) > 0 or swiftmendOn)
-    followToggle()
+    toggle:SetShown(countOn(true) > 0)
+    updateSign()
 end
 
 -- /inst diag: what each click of the squares does, and whether they are hidden.
@@ -669,26 +601,14 @@ function partyCures.diagnose()
     end
     ns.print("Buttons: " .. (countOn(true) == 0 and "none" or ns.db.squaresShown and "shown"
         or "HIDDEN by the +/- button"))
-    if not ns.isDruid then return end
-    ns.print("Swiftmend, in the cell: " .. (not ns.db.partySwiftmend and "OFF in the options"
-        or not swiftmendOn and "NOT KNOWN (a talent)" or swiftmendReady and "ready" or "on cooldown"))
 end
 
 -- SPELLS_CHANGED: a spell learned, or anything else in the spellbook.
--- SPELL_UPDATE_COOLDOWN: for Swiftmend, whose cooldown can end without it.
 function partyCures.init()
-    C_Timer.NewTicker(RANGE_INTERVAL, function()
-        updateRange()
-        if swiftmendOn and not swiftmendReady then updateSwiftmend() end
-    end)
+    C_Timer.NewTicker(RANGE_INTERVAL, updateRange)
     local events = CreateFrame("Frame")
-    events:SetScript("OnEvent", function(_, event)
-        if event == "SPELL_UPDATE_COOLDOWN" then
-            if swiftmendOn then updateSwiftmend(event) end
-        elseif knownSpells() ~= spellsSetUp then
-            ns.groupFrames.applySettings()
-        end
+    events:SetScript("OnEvent", function()
+        if knownSpells() ~= spellsSetUp then ns.groupFrames.applySettings() end
     end)
     events:RegisterEvent("SPELLS_CHANGED")
-    events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 end
