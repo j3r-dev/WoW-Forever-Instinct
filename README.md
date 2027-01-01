@@ -187,14 +187,19 @@ A **left click** targets the member, a **right click** opens the game's menu, as
 
 A hunter and a warlock always have the room of their pet under their cell, as they can call it during a fight, when the game forbids moving the cells. The others have it while they have a pet: one that comes during a fight shows at its end.
 
-**In a raid**, this column is your own group, under its number, you first. The **other groups** show right of it, in smaller cells: a column per group, under its number. A setting puts each group on **a line** instead, after its number. These cells don't have the percentage nor the PvP icon; the pets are under their owners too. Someone who joins or changes group during a fight shows in the right place at its end; meanwhile, a click always goes to the member named in the cell. With a druid's squares, the columns of a raid of more than 30 don't fit beside your group on a 16:9 screen at the default scale: choose the lines, or narrower cells.
+**In a raid**, this column is your own group, under its number, you first. The **other groups** are in smaller cells: a column per group, under its number. In a raid of 10, the other group shows **just above** yours; in a bigger one, they show right of it. A setting puts each group on **a line** instead, after its number. These cells don't have the percentage nor the PvP icon; the pets are under their owners too. Someone who joins or changes group during a fight shows in the right place at its end; meanwhile, a click always goes to the member named in the cell. With a druid's squares, the columns of a raid of more than 30 don't fit beside your group on a 16:9 screen at the default scale: choose the lines, or narrower cells.
 
 ```
-                    A column per group:          A line per group:
-                        1       4
-| Me    |            | Ann | | Dan |             1 | Ann | | Cid |
-| Bob   |            | Cid | | Eve |             4 | Dan | | Eve |             you are in group 2
-| Zoe   |
+You are in group 2:
+
+A raid of 10:       A bigger one:                   A line per group (setting):
+
+   1
+| Ann |                2         1       4             2
+| Cid |             | Me  |   | Ann | | Dan |       | Me  |   1 | Ann | | Cid |
+   2                | Bob |   | Cid | | Eve |       | Bob |   4 | Dan | | Eve |
+| Me  |             | Zoe |                         | Zoe |
+| Bob |
 ```
 
 The role is the one set in the game: by each player, by the group's leader (right click on a cell > Set Role) or by the role check; the raid's main tanks count as tanks. Someone who set none has no icon.
@@ -323,7 +328,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 
 They apply at once, but for the bars' (size, texts, opacity, hiding, clicks) and the group's and raid's cells' changed as a fight goes on with the settings still open: they wait for its end. If a setting changed, the bars show again when the settings close, for the chosen delay, so that you can see the result.
 
-To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid, and the enemies' bars, named "Enemies", also out of combat. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered in the upper part of the screen, with room above for its debuffs and buffs, yours under the character, the enemies' right of it, your group's cells on the left where Blizzard's frames are, the raid's other groups right of these.
+To move the bars, open Blizzard's **Edit Mode** (Esc > Edit Mode): they turn blue and can be dragged with the left button, like the rest of the interface. Your bars move together, dragged from the health bar or the one under it; the target's bar moves on its own, dragged from it. Without a target, its bar shows its place, empty, named "Target". Your cell and your group's move together, on their own too: their whole place shows, named "Group", and they don't take the clicks meanwhile. So do the raid's other groups, named "Raid", also out of a raid, and the enemies' bars, named "Enemies", also out of combat. Out of Edit Mode, the target's bar lets the clicks through again. `/inst unlock` does the same without Edit Mode, then `/inst lock` locks them; `/inst reset`, or the **Defaults** button of the settings, puts them all back in their default place (out of combat): the target's bar centered in the upper part of the screen, with room above for its debuffs and buffs, yours under the character, the enemies' right of it, your group's cells on the left where Blizzard's frames are, the raid's other group just above these, or right of them when there are several, or no room above.
 
 ---
 
@@ -480,7 +485,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] The debuffs and your own buffs in the cells; under the mouse, the tooltip and all the debuffs and buffs beside the cell.
 - [ ] The group's cells moved on their own with `/inst unlock` and in Edit Mode, also without a group; still there after a `/reload`.
 - [ ] "Instinct's character, group and raid frames" unticked: Blizzard's frames come back, up to date, alone, in a group and in a raid; ticked again, they go.
-- [ ] In a raid: your group on the left under its number, you first, the other groups right of it, each in its column under its number, or on its line (setting). Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
+- [ ] In a raid: your group on the left under its number, you first; in a raid of 10, the other group just above it, both numbers readable, nothing over the +/- button; in a bigger one, the other groups right of it, each in its column under its number, or on its line (setting). Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
 - [ ] Mark of the Wild's icon in the corner of the other groups' cells: big enough to click, and it casts on the right member.
 - [ ] The raid's other groups moved on their own, also out of a raid; still there after a `/reload`.
 - [ ] "Spell against the poisons" in the settings: its two choices are named, and a left click casts the chosen one.

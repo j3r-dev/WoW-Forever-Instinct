@@ -30,8 +30,9 @@ local L = ns.L
 
 -- The bars, under the character.
 local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -98 }
--- The group's cells, where Blizzard's are, beside its raid tools' tab.
-local DEFAULT_GROUP_POSITION = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -147 }
+-- The group's cells, on the left where Blizzard's are, beside its raid tools' tab. With
+-- room above for another group, in a raid of 10, and two of its members' pets.
+local DEFAULT_GROUP_POSITION = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -330 }
 -- The enemies' bars, right of the character.
 local DEFAULT_ENEMIES_POSITION = { point = "TOPRIGHT", relativePoint = "RIGHT", x = -260, y = 120 }
 
@@ -177,7 +178,7 @@ function ns.resetPlaces()
     ns.db.position = CopyTable(DEFAULT_POSITION)
     ns.db.targetPlace = nil -- with room for its auras again
     ns.db.groupPosition = CopyTable(DEFAULT_GROUP_POSITION)
-    ns.db.raidPosition = nil -- right of the group's cells again
+    ns.db.raidPlace = nil -- by the group's cells again
     ns.db.enemiesPosition = CopyTable(DEFAULT_ENEMIES_POSITION)
     ns.bars.place()
     ns.groupFrames.applySettings()
@@ -332,6 +333,7 @@ loader:SetScript("OnEvent", function()
     end
     db.position = db.position or CopyTable(DEFAULT_POSITION)
     db.targetPosition = nil -- 1.0.0's: its default place, saved too, has no room for the auras
+    if db.groupPosition and db.groupPosition.y == -147 then db.groupPosition = nil end -- its first default: too high
     db.groupPosition = db.groupPosition or CopyTable(DEFAULT_GROUP_POSITION)
     db.enemiesPosition = db.enemiesPosition or CopyTable(DEFAULT_ENEMIES_POSITION)
     ns.db = db

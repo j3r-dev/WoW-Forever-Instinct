@@ -58,6 +58,7 @@ local BUTTON_LEVEL = 15 -- above all that its cell shows, and under the block's 
 local CELL_GAP = 8 -- from a cell to what shows beside it
 local GROUP_WIDTH, GROUP_HEIGHT = 16, 16 -- of the groups' numbers, left of their line or above their column
 local GROUP_GAP = 4 -- between a number and its cells
+local ABOVE_GAP = 24 -- over one's own group: its number, and the button that hides the squares
 local INNER_GAP = 2 -- between a cell and its class's icon, its square or its pet's cell, borders included
 local RAID_CLASS_SIZE = 16 -- the class's icon in the raid's cells
 local PET_HEIGHT = 16
@@ -579,7 +580,9 @@ end
 
 local function create()
     group = groupFrames.createBlock("InstinctGroup", "groupPosition", L.GROUP_PLACE)
-    raid = groupFrames.createBlock("InstinctRaid", "raidPosition", L.RAID_PLACE)
+    raid = groupFrames.createBlock("InstinctRaid", "raidPlace", L.RAID_PLACE)
+    -- Moved, it may have room above for the raid's, or no longer.
+    group.veil:HookScript("OnDragStop", function() groupFrames.applySettings() end)
     if ns.isDruid then ns.partyCures.createToggle(group) end
     for i, unit in ipairs(UNITS) do
         groupCells[i] = createCell(unit, group)
@@ -695,12 +698,12 @@ end
 local function placeRaid(width, height)
     local ownGroup = ownRaidGroup()
     groupCells[1].groupText:SetText(ownGroup or "")
-    local groups = {} -- by number: its members' buttons
+    local groups, count = {}, 0 -- by number: its members' buttons
     for i, button in ipairs(raidCells) do
         local number = UnitExists(button.unit) and read(raidGroup, i)
         local shown = number and number ~= ownGroup
         if shown then
-            groups[number] = groups[number] or {}
+            if not groups[number] then groups[number], count = {}, count + 1 end
             table.insert(groups[number], button)
         end
         watch(button, shown)
@@ -730,10 +733,14 @@ local function placeRaid(width, height)
         end
     end
     raid:SetSize(right - CELL_SPACING, bottom - CELL_SPACING)
-    if ns.db.raidPosition then
-        ns.bars.moveTo(raid, ns.db.raidPosition)
-    else -- beside the group, their first cells level, clear of Mark of the Wild's icons
-        raid:ClearAllPoints()
+    if ns.db.raidPlace then
+        ns.bars.moveTo(raid, ns.db.raidPlace)
+        return
+    end
+    raid:ClearAllPoints()
+    if count <= 1 and group:GetTop() + ABOVE_GAP + raid:GetHeight() <= UIParent:GetHeight() then
+        raid:SetPoint("BOTTOMLEFT", group, "TOPLEFT", 0, ABOVE_GAP) -- a raid of 10: just above the group
+    else -- beside it, their first cells level, clear of Mark of the Wild's icons
         raid:SetPoint("TOPLEFT", group, "TOPRIGHT", CELL_GAP + (ns.isDruid and height or 0), top)
     end
 end

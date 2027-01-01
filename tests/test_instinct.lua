@@ -2576,7 +2576,7 @@ local lea = { name = "Lea", class = "DRUID", health = 500, healthMax = 500, powe
 GC.setParty(bob, lea)
 eq(shownCells(GC), "player party1 party2", "group: the player and each member, for a warrior too")
 local block = GC.env.InstinctGroup
-eq(groupPlace(GC, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -147", "group: on the left of the screen, as Blizzard's")
+eq(groupPlace(GC, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -330", "group: on the left of the screen, as Blizzard's")
 eq(size(block), "244x254", "group: five cells high")
 check(block.clamped and block.parent == GC.UIParent, "group: kept on the screen")
 for i, name in ipairs(MEMBERS) do
@@ -2976,7 +2976,7 @@ local GR = GM.reload()
 GR.login()
 eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 1091 294", "group's place: kept after a reload")
 GR.slash("/inst reset")
-eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -147", "group's place: reset")
+eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -330", "group's place: reset")
 clean(GM, "group moved")
 clean(GR, "group reset")
 -- Blizzard's frames: hidden while the addon's are on.
@@ -4081,8 +4081,9 @@ MR.slash("/inst unlock")
 check(veil:IsVisible() and veil.mouse, "raid's place: shown out of a raid while unlocked, under the mouse")
 eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 178x270",
     "raid's place: named, dragged with the left button, one group wide")
+eq(place(MR), "BOTTOMLEFT group TOPLEFT 0 24", "raid's place: just above the group, for a raid of 10")
 MR.drag(MR.env.InstinctGroup.veil, "TOP", 5, -200)
-eq(place(MR), "TOPLEFT group TOPRIGHT 54 16", "raid's place: follows the group until it is moved")
+eq(place(MR), "TOPLEFT group TOPRIGHT 54 16", "raid's place: beside the group moved too high, until it is moved itself")
 MR.drag(veil, "TOPLEFT", 40, -50)
 MR.slash("/inst lock")
 eq(place(MR), "TOPLEFT UIParent BOTTOMLEFT 40 718", "raid's place: moved on its own")
@@ -4100,9 +4101,42 @@ local PR = MR.reload()
 PR.login()
 eq(place(PR), "TOPLEFT UIParent BOTTOMLEFT 40 718", "raid's place: kept after a reload")
 PR.slash("/inst reset")
-eq(place(PR), "TOPLEFT group TOPRIGHT 54 16", "raid's place: reset, beside the group again")
+eq(place(PR), "BOTTOMLEFT group TOPLEFT 0 24", "raid's place: reset, above the group again")
 clean(MR, "raid moved")
 clean(PR, "raid reset")
+-- By default: one other group above the player's, while there is room; more of them beside it.
+local function testRaidPlace()
+    local RP = M.newWorld()
+    RP.env.InstinctDB = { groupPosition = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -147 } }
+    RP.login()
+    eq(RP.env.InstinctDB.groupPosition.y, -330, "raid's default place: the group lower than its first default")
+    local function raidOf(...)
+        RP.setRaid(RP.player, ...)
+        return place(RP)
+    end
+    local above, beside = "BOTTOMLEFT group TOPLEFT 0 24", "TOPLEFT group TOPRIGHT 54 16"
+    RP.player.group = 1
+    eq(raidOf({ name = "Bob", group = 1 }), above, "raid's default place: a raid of one group")
+    eq(raidOf({ name = "Ann", group = 2 }, { name = "Bob", group = 1 }, { name = "Cid", group = 2 }), above, "raid's default place: another group above")
+    eq(raidOf({ name = "Ann", group = 2 }, { name = "Dan", group = 3 }), beside, "raid's default place: two others beside")
+    RP.settings.raidLines:SetValue(true)
+    eq(place(RP), "TOPLEFT group TOPRIGHT 54 0", "raid's default place: two lines too")
+    eq(raidOf({ name = "Ann", group = 2 }), above, "raid's default place: one line above")
+    RP.settings.raidLines:SetValue(false)
+    -- The room: 330 px above the group, for 24 + 16 + 5 cells of 46 and their pets' 18, 6 px apart.
+    local hunters = {}
+    for i = 1, 5 do hunters[i] = { name = "H" .. i, group = 2, class = i <= 2 and "HUNTER" or "MAGE" } end
+    eq(raidOf(unpack(hunters)), above, "raid's default place: with the pets of two members")
+    hunters[3].class = "WARLOCK"
+    eq(raidOf(unpack(hunters)), beside, "raid's default place: of three, no room above")
+    RP.enterCombat()
+    hunters[3].class = "MAGE"
+    eq(raidOf(unpack(hunters)), beside, "raid's default place: in combat, not yet")
+    RP.leaveCombat()
+    eq(place(RP), above, "raid's default place: at its end")
+    clean(RP, "raid's default place")
+end
+testRaidPlace()
 -- Mark of the Wild for the whole raid, in the cells' corner.
 local MW = M.newWorld()
 MW.login()
