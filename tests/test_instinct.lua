@@ -2577,13 +2577,13 @@ GC.setParty(bob, lea)
 eq(shownCells(GC), "player party1 party2", "group: the player and each member, for a warrior too")
 local block = GC.env.InstinctGroup
 eq(groupPlace(GC, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -330", "group: on the left of the screen, as Blizzard's")
-eq(size(block), "244x254", "group: five cells high")
+eq(size(block), "244x310", "group: five cells high")
 check(block.clamped and block.parent == GC.UIParent, "group: kept on the screen")
 for i, name in ipairs(MEMBERS) do
     local button, msg = memberCell(GC, name), "group, " .. name
     eq(tostring(button.template) .. " " .. tostring(button.attributes.unit), "SecureUnitButtonTemplate " .. name,
         msg .. ": a secure unit button")
-    eq(size(button) .. " " .. anchor(button, "TOPLEFT", { [block] = "block" }), ("244x46 TOPLEFT block TOPLEFT 0 %g"):format(-(i - 1) * 52),
+    eq(size(button) .. " " .. anchor(button, "TOPLEFT", { [block] = "block" }), ("244x46 TOPLEFT block TOPLEFT 0 %g"):format(-(i - 1) * 66),
         msg .. ": its size, and its place from top to bottom")
     eq(table.concat(button.clicks or {}, " "), "LeftButtonUp RightButtonUp", msg .. ": left and right clicks")
     eq(table.concat(button.passThrough or {}, " "), "MiddleButton Button4 Button5", msg .. ": the other clicks go to the world")
@@ -2904,6 +2904,62 @@ eq(gap(), 2, "group's auras: clear of the name in the lowest cells too")
 GC.settings.cellHeight:SetValue(42)
 eq(anchor(clip, "BOTTOMLEFT", { [his.health] = "health" }) .. ", " .. anchor(hisAuras, "TOPLEFT", { [clip] = "clip" }),
     "BOTTOMLEFT health BOTTOMLEFT 2 2, TOPLEFT clip TOPLEFT 1 -1", "group's auras: at the bottom of the health")
+eq(tostring(hisAuras.groups[1].options.sortMethod) .. " " .. tostring(hisAuras.groups[2].options.sortMethod), "nil 4",
+    "group's auras: of the buffs, the first to end first")
+-- In combat: the names above the cells of one's own group, and bigger auras.
+local function raisedNamesTests()
+    local world = M.newWorld({ class = "DRUID" })
+    world.login()
+    world.player.group = 1
+    local tank = { name = "Bob", group = 1, role = "TANK", leader = true, pvp = true, faction = "Horde", pet = { name = "Rex" } }
+    world.setRaid(world.player, tank, { name = "Zed", group = 2 })
+    local me, member, other = memberCell(world, "player"), memberCell(world, "party1"), memberCell(world, "raid3")
+    local pet = memberCell(world, "partypet1")
+    -- The top of the name's line, where it starts and ends; then the auras' scale, place and width.
+    local function look(button)
+        local first, last = button.nameText:anchor("TOPLEFT"), button.nameText:anchor("TOPRIGHT")
+        return ("%g: %g to %s %g"):format(first[5], first[4], last[3], last[4])
+    end
+    local function line(button)
+        local frame = button.aurasClip
+        local point = frame.points[1]
+        return ("%d x%g %s %g %g, %g"):format(#frame.points, frame:GetScale(), point[1], point[4] * frame:GetScale(), point[5], frame.width)
+    end
+    local function looks() return look(me) .. ", " .. look(member) .. ", " .. look(pet) .. ", " .. look(other) end
+    local before = looks()
+    eq(before, "-2: 3 to TOPRIGHT -3, -2: 29 to TOPRIGHT -16, -2: 3 to TOPRIGHT -32, -2: 3 to TOPRIGHT -3", "raised names: in the cells at rest")
+    eq(line(member) .. " / " .. line(other), "1 x1 BOTTOMLEFT 2 2, 144 / 1 x1 BOTTOMLEFT 2 2, 80", "raised names: small auras at rest")
+    world.enterCombat()
+    eq(looks(), "17: 3 to TOP -8, 17: 29 to TOPRIGHT -3, -2: 3 to TOPRIGHT -32, -2: 3 to TOPRIGHT -3",
+        "raised names: in combat, one's own group's only, one's own short of the group's number")
+    eq(member.roleIcon:anchor("TOPLEFT")[5] .. " " .. member.leaderIcon:anchor("TOPLEFT")[5] .. " " .. member.pvpIcon:anchor("TOPRIGHT")[5],
+        "17 17 -2", "raised names: their icons with them, but the PvP one")
+    eq(line(member) .. " / " .. line(other), "1 x1.75 LEFT 2 0, 80 / 1 x1 BOTTOMLEFT 2 2, 80", "raised names: bigger auras, five of them")
+    check(member.aurasClip.height * 1.75 <= member.height - 9, "raised names: no higher than the health")
+    -- The room above a cell: the name, between the outlines of both.
+    local room = member:anchor("TOPLEFT")[5] - memberCell(world, "party2"):anchor("TOPLEFT")[5] - member.height - 2 - pet.height
+    eq(room, 20, "raised names: their room, under a pet too")
+    world.party[1].name = "Ann"
+    world.fire("UNIT_NAME_UPDATE", "party1")
+    eq(member.nameText.text .. " " .. look(member), "Ann 17: 29 to TOPRIGHT -3", "raised names: still there as the name changes")
+    world.advance(3)
+    eq(looks(), "17: 3 to TOP -8, 17: 29 to TOPRIGHT -3, -2: 3 to TOPRIGHT -32, -2: 3 to TOPRIGHT -3",
+        "raised names: still there later, and the pet's and the other group's still in their cells")
+    world.leaveCombat()
+    eq(looks(), before, "raised names: back in the cells")
+    eq(line(member), "1 x1 BOTTOMLEFT 2 2, 144", "raised names: small auras again")
+    clean(world, "raised names")
+    -- A cell that shows in combat only, and Swiftmend's place left free.
+    local mending = M.newWorld({ class = "DRUID" })
+    mending.spells[18562].known = true
+    mending.login()
+    mending.enterCombat()
+    mending.setParty({ name = "Bob" })
+    local bobs = memberCell(mending, "party1")
+    eq(look(bobs) .. " " .. line(bobs), "17: 3 to TOPRIGHT -3 1 x1.75 LEFT 2 0, 64", "raised names: a new member in combat, four auras beside Swiftmend")
+    clean(mending, "raised names, Swiftmend")
+end
+raisedNamesTests()
 -- Under the mouse: the tooltip, and all the auras beside the cell.
 local all = GC.env.InstinctGroupAuras
 check(not all:IsVisible(), "group, hovered: nothing before")
@@ -2956,7 +3012,7 @@ GC.settings.groupFrames:SetValue(true)
 eq(shownCells(GC), "player party1 party2", "group: on again at once")
 GC.settings.ownGroupWidth:SetValue(120)
 GC.settings.cellHeight:SetValue(48)
-eq(size(block) .. " " .. size(his) .. " " .. his:anchor("TOPLEFT")[5], "145x264 145x48 -54", "group: resized")
+eq(size(block) .. " " .. size(his) .. " " .. his:anchor("TOPLEFT")[5], "145x320 145x48 -68", "group: resized")
 eq(size(his.classIcon) .. " " .. size(his.levelSquare) .. " " .. levelOf(his) .. " " .. cellWidth(his), "23x23 23x23 10 12.5 120",
     "group: the icon and the level follow the height, the cell keeps its width")
 eq(cellWidth(his) .. " " .. his.heals.width .. " " .. clip.width, "120 120 80", "group: what the cells show too")
@@ -3009,7 +3065,7 @@ check(veil:IsVisible() and veil.mouse, "group's place: shown without a group whi
 eq(veil.regions[2].text .. " " .. tostring(veil.dragButton), "Group LeftButton", "group's place: named, dragged with the left button")
 GM.drag(veil, "BOTTOMRIGHT", -30, 40)
 local savedPlace = GM.env.InstinctDB.groupPosition
-eq(("%s %s %g %g"):format(savedPlace.point, savedPlace.relativePoint, savedPlace.x, savedPlace.y), "TOPLEFT BOTTOMLEFT 1091 294",
+eq(("%s %s %g %g"):format(savedPlace.point, savedPlace.relativePoint, savedPlace.x, savedPlace.y), "TOPLEFT BOTTOMLEFT 1091 350",
     "group's place: dragged, its top left corner saved")
 eq(GM.env.InstinctDB.position.y .. " " .. tostring(GM.env.InstinctDB.targetPlace), "-98 nil", "group's place: the bars stay")
 GM.setParty({ name = "Bob" })
@@ -3035,7 +3091,7 @@ GM.setParty()
 eq(shownCells(GM), "player", "group's place: the player's cell only without a group after it")
 local GR = GM.reload()
 GR.login()
-eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 1091 294", "group's place: kept after a reload")
+eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 1091 350", "group's place: kept after a reload")
 GR.slash("/inst reset")
 eq(groupPlace(GR, "TOPLEFT"), "TOPLEFT UIParent TOPLEFT 26 -330", "group's place: reset")
 clean(GM, "group moved")
@@ -3589,7 +3645,7 @@ for _, name in ipairs(MEMBERS) do
     local square, button, msg = mend(MW, name), memberCell(MW, name), "swiftmend, " .. name
     eq(("%s %s %s"):format(tostring(square.template), size(square), anchor(square, "TOPRIGHT", { [button.squaresFrame] = "button" })),
         "SecureActionButtonTemplate 33x33 TOPRIGHT button TOPLEFT 176 -2", msg .. ": a secure button in the health, left of the percentage")
-    eq(button.width .. " " .. cellWidth(button) .. " " .. button.aurasClip.width, "316 184 144", msg .. ": in the cell, without taking room")
+    eq(button.width .. " " .. cellWidth(button) .. " " .. button.aurasClip.width, "316 184 112", msg .. ": in the cell, without taking room, and no aura under it")
     check(square.parent == button.squaresFrame and square.level > button.level, msg .. ": over the cell's button, it takes the clicks")
     eq(table.concat(square.clicks or {}, " ") .. ", " .. table.concat(square.passThrough or {}, " "),
         "LeftButtonDown LeftButtonUp, RightButton MiddleButton Button4 Button5", msg .. ": the left ones only")
@@ -4346,14 +4402,14 @@ local function setPet(world, name, pet)
     world.fire("UNIT_PET", name)
 end
 setPet(PT, "player", { name = "Own" })
-eq(shownPets(PT) .. ", " .. heights(PT), "pet, 0 70 122 174 226 / 272", "pets: one's own, without a group too")
+eq(shownPets(PT) .. ", " .. heights(PT), "pet, 0 84 150 216 282 / 328", "pets: one's own, without a group too")
 setPet(PT, "player", nil)
 local bob, lea, tom = { name = "Bob", class = "HUNTER" }, { name = "Lea", class = "MAGE" }, { name = "Tom", class = "MAGE" }
 PT.setParty(bob, lea, tom)
 eq(shownPets(PT), "", "pets: none yet")
-eq(heights(PT), "0 52 122 174 226 / 272", "pets: the room of a hunter's, without it too")
+eq(heights(PT), "0 66 150 216 282 / 328", "pets: the room of a hunter's, without it too")
 setPet(PT, "party1", { name = "Rex", class = "WARRIOR", health = 50, healthMax = 200, pvp = true })
-eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 52 122 174 226 / 272", "pets: a hunter's, nothing moves")
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 66 150 216 282 / 328", "pets: a hunter's, nothing moves")
 local hunter, rex = memberCell(PT, "party1"), memberCell(PT, "partypet1")
 eq(tostring(rex.template) .. " " .. tostring(rex.attributes.unit) .. " " .. size(rex), "SecureUnitButtonTemplate partypet1 220x16",
     "pets: a secure unit button, lower")
@@ -4389,28 +4445,28 @@ PT.hover(rex, false)
 -- In combat, nothing can move: it shows where its room is kept.
 PT.enterCombat()
 setPet(PT, "party1", nil)
-eq(shownPets(PT) .. ", " .. heights(PT), ", 0 52 122 174 226 / 272", "pets: dismissed in combat")
+eq(shownPets(PT) .. ", " .. heights(PT), ", 0 66 150 216 282 / 328", "pets: dismissed in combat")
 setPet(PT, "party1", { name = "Max", health = 1, healthMax = 1 })
 eq(shownPets(PT) .. " " .. rex.nameText.text, "partypet1 Max", "pets: another one called in combat")
 setPet(PT, "party1", { name = "Kit", health = 1, healthMax = 1 })
 eq(rex.nameText.text, "Kit", "pets: replaced at once")
 setPet(PT, "party2", { name = "Imp" })
-eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 52 122 174 226 / 272", "pets: without a room, not before the end of combat")
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 66 150 216 282 / 328", "pets: without a room, not before the end of combat")
 PT.leaveCombat()
-eq(shownPets(PT) .. ", " .. heights(PT), "partypet1 partypet2, 0 52 122 192 244 / 290", "pets: then in its room")
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1 partypet2, 0 66 150 234 300 / 346", "pets: then in its room")
 setPet(PT, "party2", nil)
-eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 52 122 174 226 / 272", "pets: gone, its room too")
+eq(shownPets(PT) .. ", " .. heights(PT), "partypet1, 0 66 150 216 282 / 328", "pets: gone, its room too")
 setPet(PT, "player", { name = "Own" })
-eq(shownPets(PT) .. ", " .. heights(PT), "pet partypet1, 0 70 140 192 244 / 290", "pets: one's own")
+eq(shownPets(PT) .. ", " .. heights(PT), "pet partypet1, 0 84 168 234 300 / 346", "pets: one's own")
 -- Moved, the block keeps its top whatever its height.
 PT.slash("/inst unlock")
 PT.drag(PT.env.InstinctGroup.veil, "LEFT", 10, 0)
 PT.slash("/inst lock")
-eq(groupPlace(PT, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 10 529", "pets: the block moved")
+eq(groupPlace(PT, "TOPLEFT"), "TOPLEFT UIParent BOTTOMLEFT 10 557", "pets: the block moved")
 setPet(PT, "player", nil)
-eq(groupPlace(PT, "TOPLEFT") .. " " .. PT.env.InstinctGroup.height, "TOPLEFT UIParent BOTTOMLEFT 10 529 272", "pets: its top stays")
+eq(groupPlace(PT, "TOPLEFT") .. " " .. PT.env.InstinctGroup.height, "TOPLEFT UIParent BOTTOMLEFT 10 557 328", "pets: its top stays")
 PT.setParty(lea)
-eq(shownPets(PT) .. ", " .. heights(PT), ", 0 52 104 156 208 / 254", "pets: gone with their owner")
+eq(shownPets(PT) .. ", " .. heights(PT), ", 0 66 132 198 264 / 310", "pets: gone with their owner")
 clean(PT, "pets")
 -- The happiness of a hunter's own pet.
 local PH = M.newWorld({ class = "HUNTER" })
@@ -4419,7 +4475,7 @@ local own = memberCell(PH, "pet")
 local function mood()
     return own.roleIcon:IsVisible() and own.roleIcon.atlas .. " " .. own.nameText:anchor("TOPLEFT")[4] or "none"
 end
-eq(heights(PH), "0 70 122 174 226 / 272", "pets: the room of one's own, for a hunter")
+eq(heights(PH), "0 84 150 216 282 / 328", "pets: the room of one's own, for a hunter")
 setPet(PH, "player", { name = "Rex", happiness = 3 })
 eq(mood(), "UI-PetHappiness 16", "pets: happy, left of its name")
 PH.player.pet.happiness = 2
@@ -4480,7 +4536,7 @@ clean(PD, "raid's pets")
 local PS = M.newWorld({ secret = true })
 PS.login()
 PS.setParty({ name = "Bob", class = "HUNTER" }, { name = "Lea", class = "HUNTER", pet = { name = "Rex", health = 1, healthMax = 2 } })
-eq(heights(PS) .. " " .. shownPets(PS) .. " " .. memberCell(PS, "partypet2").nameText.text, "0 52 104 174 226 / 272 partypet2 Rex",
+eq(heights(PS) .. " " .. shownPets(PS) .. " " .. memberCell(PS, "partypet2").nameText.text, "0 66 132 216 282 / 328 partypet2 Rex",
     "pets, secret: a room only for who has one, while the class isn't known")
 clean(PS, "pets, secret")
 end

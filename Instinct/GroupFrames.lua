@@ -19,6 +19,8 @@
 --   way, another phase or another group;
 --   a white outline for the player's target, a yellow to red one for who has the
 --   enemies' attention. Out of range, the cell is dimmed.
+-- In combat, the names of one's own group go above their cells, and the auras, bigger,
+-- take their place. The room above is there out of combat too: the cells never move.
 -- Under the mouse: the game's tooltip, and all the debuffs and buffs beside it.
 -- A left click targets the member, a right click opens the game's menu. For
 -- druids, squares at the end of the cell cure and heal (PartyCures.lua).
@@ -41,6 +43,8 @@ local L, read = ns.L, ns.read
 local UNITS = { "player", "party1", "party2", "party3", "party4" }
 local MAX_RAID_GROUPS = 8
 local CELL_SPACING = 6 -- the outlines of two neighbors touch, no more
+local OWN_SPACING = 20 -- in one's own group: room for a name in combat
+local NAME_ABOVE = 17 -- from a cell's top to the top of its name above it: clear of both outlines
 local INSET = 3 -- from a cell's sides to its texts and icons
 local POWER_HEIGHT = 8
 local NAME_SIZE = 13 -- in one's own group
@@ -53,6 +57,8 @@ local STATUS_ICON_SIZE = 20
 local AURA_SIZE = 14
 local AURA_STEP = AURA_SIZE + 2 -- with its border
 local AURA_COUNT_SIZE = 9
+local COMBAT_AURA_SCALE = 1.75 -- in one's own group
+local SORT_BY_TIME_LEFT = 4 -- AuraContainerSortMethod.Expiration, which the addons don't see: the shortest first
 local MAX_AURAS = 4 -- debuffs, then as many buffs: as far as the cell's room allows
 local ALL_BUFF_LINES = 3 -- beside the cell under the mouse
 local BUTTON_LEVEL = 15 -- above all that its cell shows, and under the block's veil
@@ -108,6 +114,7 @@ local groupCells = {} -- the group's members, in the order of UNITS
 local raidCells = {} -- "raid1", "raid2"..., as many as the biggest raid so far
 local allAuras -- the debuffs and buffs of the member under the mouse
 local readyTimer
+local inCombat = false
 local casting = false -- the player, a spell with a cast time
 local castTime = C_DurationUtil.CreateDuration()
 
@@ -232,6 +239,11 @@ local function updateLevel(button)
     button.classIcon:SetPoint("LEFT", button, "LEFT", 0, shown and (button.classIcon:GetHeight() + INNER_GAP) / 2 or 0)
 end
 
+-- Whether the member's name goes above its cell.
+local function isRaised(button)
+    return inCombat and button.own and not button.isPet
+end
+
 -- Who it is. The name can be secret: the text accepts it. The icons left of it
 -- give it their room when they hide.
 local function updateMember(button)
@@ -253,17 +265,23 @@ local function updateMember(button)
     showIcon(button.leaderIcon, read(UnitIsGroupLeader, unit) and LEADER_ATLAS or nil)
     showIcon(button.pvpIcon, button.own and not button.isPet and pvpAtlas(unit) or nil)
     local left, right = INSET, button.isPet and button.own and STATUS_ROOM or INSET -- a pet's are on one line
+    local above = isRaised(button)
+    local top = above and NAME_ABOVE or -INSET + 1
     for _, icon in ipairs(button.nameIcons) do
         if icon:IsShown() then
-            icon:SetPoint("TOPLEFT", left, -INSET + 1)
+            icon:SetPoint("TOPLEFT", left, top)
             left = left + ICON_SIZE + 1
         end
     end
     if button.pvpIcon:IsShown() then right = right + ICON_SIZE + 1 end
     if unit == "player" and updateRest(button, right) then right = right + ICON_SIZE + 1 end
+    local rightEdge = "TOPRIGHT"
+    if above then -- one's own, short of the raid group's number, in the middle
+        if unit == "player" then rightEdge, right = "TOP", GROUP_WIDTH / 2 else right = INSET end
+    end
     button.nameText:SetText(UnitName(unit))
-    button.nameText:SetPoint("TOPLEFT", left, -INSET + 1)
-    button.nameText:SetPoint("TOPRIGHT", -right, -INSET + 1)
+    button.nameText:SetPoint("TOPLEFT", left, top)
+    button.nameText:SetPoint("TOPRIGHT", button.health, rightEdge, -right, top)
 end
 
 -- In the middle, one at a time: what is asked of the member first.
@@ -514,8 +532,7 @@ end
 -- health. The game places them, without telling how many: those that don't fit
 -- are cut off.
 local function createAuras(button, cell)
-    local clip = CreateFrame("Frame", nil, cell) -- its width comes from setUp
-    clip:SetPoint("BOTTOMLEFT", button.health, "BOTTOMLEFT", INSET - 1, INSET - 1)
+    local clip = CreateFrame("Frame", nil, cell) -- placed by sizeAuras
     clip:SetHeight(AURA_STEP)
     clip:SetFrameLevel(button.health:GetFrameLevel() + 3) -- over the heals and shields, under the texts
     clip:SetClipsChildren(true)
@@ -524,10 +541,13 @@ local function createAuras(button, cell)
     auras:SetUnit(button.unit)
     for _, kind in ipairs({
         { key = "debuffs", filter = "HARMFUL" },
-        { key = "buffs", filter = "HELPFUL|PLAYER|RAID" }, -- the player's, of those that can be cast on others
+        -- The player's, of those that can be cast on others. The heals before the
+        -- long ones (Mark of the Wild), as few fit in combat.
+        { key = "buffs", filter = "HELPFUL|PLAYER|RAID", sortMethod = SORT_BY_TIME_LEFT },
     }) do
         auras:AddAuraGroup(kind.key, kind.filter, {
             maxFrameCount = MAX_AURAS,
+            sortMethod = kind.sortMethod,
             initializeFrame = function(icon) ns.targetAuras.setUpIcon(icon, AURA_SIZE, AURA_COUNT_SIZE) end,
             layout = { elementSpacing = AURA_STEP - AURA_SIZE },
         })
@@ -667,6 +687,19 @@ local function widthsOf(own)
     return classSize(own) + INNER_GAP + width + heals, width - cures
 end
 
+-- The line of auras: at the bottom of the health, or bigger, in the middle of its
+-- height, without the name. Not secure: in combat too.
+local function sizeAuras(button)
+    local clip, raised = button.aurasClip, isRaised(button)
+    local scale = raised and COMBAT_AURA_SCALE or 1
+    local point, y = "BOTTOMLEFT", INSET - 1
+    if raised then point, y = "LEFT", 0 end
+    clip:SetScale(scale)
+    clip:ClearAllPoints()
+    clip:SetPoint(point, button.health, point, (INSET - 1) / scale, y)
+    clip:SetWidth(math.floor(button.auraRoom / (AURA_STEP * scale)) * AURA_STEP) -- no icon cut in two
+end
+
 -- A member's button, its class's icon, its cell and its pet's, under it.
 local function sizeMember(button, height, width, cellWidth)
     local iconSize = classSize(button.own)
@@ -682,14 +715,15 @@ local function sizeMember(button, height, width, cellWidth)
             x = x + square:GetWidth() + INNER_GAP
         end
     end
-    local room = cellWidth - 2 * INSET - (button.own and STATUS_ROOM or 0)
-    button.aurasClip:SetWidth(math.floor(room / AURA_STEP) * AURA_STEP) -- no icon cut in two
+    button.auraRoom = cellWidth - 2 * INSET - (button.own and STATUS_ROOM or 0)
     if button.swiftmend then -- druids: in the health, left of the percentage
         local side = height - POWER_HEIGHT - 1 - 2 * INNER_GAP
         button.swiftmend:SetSize(side, side)
         button.swiftmend:SetPoint("TOPRIGHT", button.squaresFrame, "TOPLEFT",
             left + cellWidth - STATUS_ROOM, -INNER_GAP)
+        if button.swiftmend:IsShown() then button.auraRoom = button.auraRoom - side end
     end
+    sizeAuras(button)
     local pet = button.pet
     pet:SetPoint("TOPLEFT", button, "BOTTOMLEFT", left, -INNER_GAP)
     pet:SetSize(cellWidth, PET_HEIGHT)
@@ -700,7 +734,8 @@ end
 
 -- From the top of a member's cell to the next one's.
 local function lineHeight(button)
-    return button:GetHeight() + (button.pet.hasRoom and INNER_GAP + PET_HEIGHT or 0) + CELL_SPACING
+    return button:GetHeight() + (button.pet.hasRoom and INNER_GAP + PET_HEIGHT or 0)
+        + (button.own and OWN_SPACING or CELL_SPACING)
 end
 
 local function placeGroup(width)
@@ -709,7 +744,7 @@ local function placeGroup(width)
         button:SetPoint("TOPLEFT", 0, -y)
         y = y + lineHeight(button)
     end
-    group:SetSize(width, y - CELL_SPACING)
+    group:SetSize(width, y - OWN_SPACING)
     ns.bars.moveTo(group, ns.db.groupPosition)
 end
 
@@ -822,6 +857,15 @@ local function finishReadyCheck()
     end)
 end
 
+-- Just before its restrictions: the names go up, and the auras grow.
+local function startCombat()
+    inCombat = true
+    for _, button in ipairs(groupCells) do
+        sizeAuras(button)
+        if button:IsVisible() then updateMember(button) end
+    end
+end
+
 -- The player starts a cast, is hit during it (it takes longer), or ends it.
 local function onCast()
     local _, _, _, from, to = UnitCastingInfo("player") -- never secret for the player
@@ -840,7 +884,10 @@ end
 -- after a login in combat. GROUP_ROSTER_UPDATE, PLAYER_ENTERING_WORLD: who is in
 -- the group, in combat too.
 local function onEvent(_, event)
-    if event == "READY_CHECK_FINISHED" then
+    if event == "PLAYER_REGEN_ENABLED" then inCombat = false end
+    if event == "PLAYER_REGEN_DISABLED" then
+        startCombat()
+    elseif event == "READY_CHECK_FINISHED" then
         finishReadyCheck()
     elseif GROUP_EVENTS[event] then
         if event == "READY_CHECK" and readyTimer then readyTimer:Cancel() end -- the last one's answers
@@ -873,8 +920,8 @@ function groupFrames.init()
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)
     for event in pairs(GROUP_EVENTS) do events:RegisterEvent(event) end
-    for _, event in ipairs({ "READY_CHECK_FINISHED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-                             "GROUP_ROSTER_UPDATE" }) do
+    for _, event in ipairs({ "READY_CHECK_FINISHED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
+                             "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do
         events:RegisterEvent(event)
     end
     local casts = CreateFrame("Frame")

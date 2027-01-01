@@ -179,10 +179,12 @@ On the left of the screen, Instinct shows a **cell for you**, always, in a group
 - the **health**, in the color of the class, and its percentage; over it, the **heals on their way** (green), the **shields** (light blue) and what **absorbs the heals** (dark red); "Dead", "Ghost" or "Offline" in place of the percentage; and the **power** under it (mana, energy or rage);
 - **your heal being cast** on the member: in place of its power, a green bar that fills until the end of the cast. It shows for the spells with a cast time only, not for the instant ones or the channeled ones, and lights up every member that the heal will reach;
 - the **name**, after the icon of a **tank**, a **healer** or the raid's main assist, and the **leader**'s crown; on the right, the **PvP** icon while it is on, and in your cell the **resting** one;
-- its **debuffs**, then the **buffs you cast** on it, as many as fit;
+- its **debuffs**, then the **buffs you cast** on it, as many as fit, bigger in combat;
 - its **pet**, in a lower cell under it: its name, its health and its percentage, and for a hunter, the happiness of your own;
 - in the middle, the answer to a **ready check**, a **summon**, a **resurrection** on its way, **another phase** or another group;
 - a **white outline** for your target, a **yellow to red** one for who draws the enemies' attention; out of range (40 yards), the cell is dimmed.
+
+**In combat**, the names of your group, with their icons, go **above the cells**, and the debuffs and buffs take their place: they are almost twice as big (25 px instead of 14), so fewer fit, five for a druid and four with Swiftmend, six for the other classes. The debuffs come first, then your buffs, those that end first before the long ones: your heals before Mark of the Wild. The names come back in the cells at the end of the fight. Their room above each cell is there out of combat too, as the game forbids moving the cells during a fight. The pets and the raid's other groups don't change.
 
 A **left click** targets the member, a **right click** opens the game's menu, as on Blizzard's frames. Under the mouse, the game's tooltip shows, and all the member's debuffs and buffs beside its cell, with their time left.
 
@@ -485,6 +487,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] A hunter's own pet: its happiness left of its name, which changes when you feed it.
 - [ ] The pets under their owners, with their name and their health, in a group and in a raid; one called, dismissed or replaced during a fight, without an "action blocked" message.
 - [ ] The debuffs and your own buffs in the cells; under the mouse, the tooltip and all the debuffs and buffs beside the cell.
+- [ ] In combat, your group's names above their cells, readable, clear of the cell above, of your raid group's number and of the − button; the debuffs and buffs bigger, your heals before Mark of the Wild, not under Swiftmend's icon. All back at rest at the end of the fight, without an "action blocked" message.
 - [ ] The group's cells moved on their own with `/inst unlock` and in Edit Mode, also without a group; still there after a `/reload`.
 - [ ] "Instinct's character, group and raid frames" unticked: Blizzard's frames come back, up to date, alone, in a group and in a raid; ticked again, they go.
 - [ ] In a raid: your group on the left under its number, you first; in a raid of 10, the other group just above it, both numbers readable, nothing over the +/- button; in a bigger one, the other groups right of it, each in its column under its number, or on its line (setting). Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
