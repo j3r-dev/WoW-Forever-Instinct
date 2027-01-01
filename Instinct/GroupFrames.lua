@@ -149,7 +149,7 @@ local function updateHealth(button)
         end
     end
     button.statusText:SetText(status)
-    if button.heal then ns.partyCures.updateHeals(button, alive) end
+    if button.squares then ns.partyCures.updateHeals(button, alive) end
 end
 
 -- Secret, but for 0 without any. healer: that one's only.
@@ -305,7 +305,9 @@ end
 local function updateRange(button)
     local inRange, checked = UnitInRange(button.unit)
     local choose = C_CurveUtil.EvaluateColorValueFromBoolean
-    button.cell:SetAlpha(choose(checked, choose(inRange, 1, OUT_OF_RANGE_ALPHA), 1))
+    local alpha = choose(checked, choose(inRange, 1, OUT_OF_RANGE_ALPHA), 1)
+    button.cell:SetAlpha(alpha)
+    if button.squares then ns.partyCures.updateOpacity(button, alpha) end
 end
 
 -- In Blizzard's colors: from yellow, close to drawing an enemy, to red, attacked.
@@ -343,7 +345,9 @@ end
 local function renewCell(button)
     updateCell(button)
     if button.auras then button.auras:UpdateAllAuras() end
-    if button.square then button.square.auras:UpdateAllAuras() end
+    for _, square in ipairs(button.squares or {}) do
+        if square.auras then square.auras:UpdateAllAuras() end
+    end
     if button.swiftmend then button.swiftmend.auras:UpdateAllAuras() end
 end
 

@@ -165,9 +165,13 @@ function M.newWorld(opts)
         [21849] = { name = "Gift of the Wild" },
         [17116] = { name = "Nature's Swiftness", texture = "swiftness.blp" }, -- a talent
         [18562] = { name = "Swiftmend", texture = "swiftmend.blp" }, -- a talent
+        [408120] = { name = "Wild Growth", texture = "growth.blp" }, -- a talent
+        [467] = { name = "Thorns", texture = "thorns.blp" },
+        [20484] = { name = "Rebirth", texture = "rebirth.blp" },
+        [437138] = { name = "Revive", texture = "revive.blp" },
         [5185] = { name = "Healing Touch", known = true, cost = 50, texture = "touch.blp" },
         [774] = { name = "Rejuvenation", known = true, cost = 40, texture = "rejuvenation.blp" },
-        [8936] = { name = "Regrowth", known = true },
+        [8936] = { name = "Regrowth", known = true, texture = "regrowth.blp" },
         [8921] = { name = "Moonfire", known = true, cost = 30, harmful = true },
         [16864] = { name = "Omen of Clarity", known = true, passive = true },
         [16870] = { name = "Clearcasting", texture = "clearcasting.blp" },
@@ -542,9 +546,11 @@ function M.newWorld(opts)
     env.C_Spell = {
         GetSpellName = function(id) return W.spells[id] and W.spells[id].name end,
         -- nil when it can't tell: a spell not known, no such unit, or one too far.
-        IsSpellInRange = function(id, name)
+        IsSpellInRange = function(spellName, name)
             local u = unit(name)
-            if u and not u.far and W.spells[id] and W.spells[id].known then return not u.outOfRange end
+            for _, spell in pairs(W.spells) do
+                if u and not u.far and spell.name == spellName and spell.known then return not u.outOfRange end
+            end
         end,
         GetSpellTexture = function(id) return W.spells[id] and W.spells[id].texture end,
         IsSpellHarmful = function(id) return W.spells[id] ~= nil and W.spells[id].harmful == true end,

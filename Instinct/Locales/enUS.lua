@@ -89,19 +89,14 @@ ns.L = {
     OPTION_RAID_LINES = "One line per group of the raid",
     OPTION_RAID_LINES_TOOLTIP = "Each of the raid's other groups on its own line after its number, instead of in a "
         .. "column under it. Someone who joins or changes group during a fight shows at its end.",
-    OPTION_PARTY_CURES = "Cure the poisons and curses",
-    OPTION_PARTY_CURES_TOOLTIP = "A square at the end of each cell. A poison (green) or a curse (purple) blinks "
-        .. "there: a left click on it cures the poison, a right click removes the curse.",
-    OPTION_POISON_SPELL = "Spell against the poisons",
-    OPTION_POISON_SPELL_TOOLTIP = "The one a left click on the square casts. Until you know it, the other one is cast.",
-    OPTION_PARTY_HEALS = "Heal with a click",
-    OPTION_PARTY_HEALS_TOOLTIP = "Another square at the end of each cell. Rejuvenation's icon shows there while the "
-        .. "member lacks health: a left click on it casts Rejuvenation, a right click Regrowth.",
-    OPTION_PARTY_TOUCH = "Healing Touch with a click",
-    OPTION_PARTY_TOUCH_TOOLTIP = "One more square at the end of your group's cells, and of the other group's in a raid "
-        .. "of 10. Healing Touch's icon shows there while the member lacks health: a left click on it casts Healing "
-        .. "Touch, a right click Nature's Swiftness (a talent) then Healing Touch, instant. The small icon in the "
-        .. "corner tells that Nature's Swiftness is ready.",
+    -- %d: 1 to 3, from left to right
+    OPTION_SQUARE_LEFT = "Square %d, left click",
+    OPTION_SQUARE_RIGHT = "Square %d, right click",
+    OPTION_SQUARE_TOOLTIP = "What this click on the square, at the end of each cell, casts on the member. In grey, the "
+        .. "spells you don't know yet: a cure is replaced by the other one, if you know it. The square shows the icon of its "
+        .. "left click. If one of its two clicks cures, it blinks for a poison (green) or a curse (purple) on the member; "
+        .. "if one heals, it lights up while the member lacks health. With nothing on both clicks, it hides.",
+    OPTION_THIRD_SQUARE_TOOLTIP = " The third square shows in your group only, and in the other group of a raid of 10.",
     OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
     OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
         .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "

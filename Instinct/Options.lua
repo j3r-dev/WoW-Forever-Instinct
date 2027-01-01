@@ -52,15 +52,6 @@ function options.open()
     Settings.OpenToCategory(category:GetID())
 end
 
--- The choices of the spell against the poisons, named by the game.
-local function poisonSpells()
-    local container = Settings.CreateControlTextContainer()
-    for _, spell in ipairs(ns.partyCures.POISON_SPELLS) do
-        container:Add(spell.id, tostring(ns.read(C_Spell.GetSpellName, spell.id)))
-    end
-    return container:GetData()
-end
-
 local function percent(value) return L.PERCENT:format(value) end
 -- A bar's opacity, 10% at least: it can't be lost.
 local function addOpacity(key, name, tooltip)
@@ -140,15 +131,15 @@ function options.init()
         addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
     }
     if ns.isDruid then
-        table.insert(groupOptions, addCheckbox("partyCures", L.OPTION_PARTY_CURES, applyGroup,
-            L.OPTION_PARTY_CURES_TOOLTIP))
-        table.insert(groupOptions, Settings.CreateDropdown(category,
-            register("poisonSpell", L.OPTION_POISON_SPELL, Settings.VarType.Number, applyGroup),
-            poisonSpells, L.OPTION_POISON_SPELL_TOOLTIP))
-        table.insert(groupOptions, addCheckbox("partyHeals", L.OPTION_PARTY_HEALS, applyGroup,
-            L.OPTION_PARTY_HEALS_TOOLTIP))
-        table.insert(groupOptions, addCheckbox("partyTouch", L.OPTION_PARTY_TOUCH, applyGroup,
-            L.OPTION_PARTY_TOUCH_TOOLTIP))
+        for number = 1, 3 do
+            local tooltip = L.OPTION_SQUARE_TOOLTIP .. (number == 3 and L.OPTION_THIRD_SQUARE_TOOLTIP or "")
+            for _, side in ipairs({ "Left", "Right" }) do
+                local name = side == "Left" and L.OPTION_SQUARE_LEFT or L.OPTION_SQUARE_RIGHT
+                table.insert(groupOptions, Settings.CreateDropdown(category,
+                    register("square" .. number .. side, name:format(number), Settings.VarType.Number, applyGroup),
+                    ns.partyCures.choices, tooltip))
+            end
+        end
         table.insert(groupOptions, addCheckbox("partySwiftmend", L.OPTION_PARTY_SWIFTMEND, applyGroup,
             L.OPTION_PARTY_SWIFTMEND_TOOLTIP))
         table.insert(groupOptions, addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyGroup,

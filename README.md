@@ -11,7 +11,7 @@ An addon for **World of Warcraft: Forever** that helps in combat, with features 
 - **you, the group and the raid** in cells of its own, in place of Blizzard's frames, with the same information;
 - bars that **hide at rest** out of combat;
 - a **spell or an item** of your choice with a click on your health or mana bar (for druids, **Barkskin** and **Innervate** by default);
-- for druids, **Clearcasting** (Omen of Clarity) and **Eclipse** alerts, the **poisons and curses** of the group and the raid cured with a click, **Rejuvenation and Regrowth** cast with another, **Healing Touch**, instant with Nature's Swiftness, with a third, **Swiftmend** in the cell itself, and who lacks **Mark of the Wild**;
+- for druids, **Clearcasting** (Omen of Clarity) and **Eclipse** alerts, the **poisons and curses** of the group and the raid cured with a click, **Rejuvenation, Regrowth and Healing Touch**, instant with Nature's Swiftness, with others, or the spells you choose instead, **Swiftmend** in the cell itself, and who lacks **Mark of the Wild**;
 - for warriors, **Battle Shout**'s icon while it is up.
 
 Current version: **1.1.0**. Available in English and French (used automatically on a French client). The settings are saved per character.
@@ -70,6 +70,7 @@ On the left of the screen, you, then your group, for a druid:
 |42| | ======== mana =========   | +----+ +----+ +----+  +----+
      +---------------------------+
   Cl: the class, with the level under it, except at the highest one
+  Po, Re and HT: three squares, whose clicks are yours to choose; by default:
   Po: green for a poison, purple for a curse, with its time left; left click: cures the poison, right click: removes the curse
   Re: while health is missing; left click: Rejuvenation, right click: Regrowth
   HT: while health is missing; left click: Healing Touch, right click: Nature's Swiftness (a talent), then Healing Touch
@@ -209,38 +210,31 @@ The role is the one set in the game: by each player, by the group's leader (righ
 
 Your group's cells and the raid's move each on their own (see [Settings](#settings)), and have their own width; the raid's follow your group's until you move them. The settings can turn all of it off: Blizzard's frames come back at once. Not taken over from them: the portraits, the voice chat's icon, and from your own frame, the time left before your PvP ends and your pet's power.
 
-### Poisons and curses (druids)
+### The squares that cure and heal (druids)
 
-At the end of each cell, a dark and discreet **square**, with the icon of your spell against the poisons, grey and faint. When the member gets a poison or a curse that you can cure, it takes its color, **green for a poison, purple for a curse**, and shows its icon, both blinking, with its time left. Then, on this square:
+At the end of each cell, up to three dark and discreet **squares** each cast a spell on the member with a left click, and another one with a right click. You choose all of them in the settings; by default:
 
-- a **left click** casts Abolish Poison or Cure Poison on this member: the one chosen in the settings (Abolish Poison by default), or the other one until you learn it;
-- a **right click** casts Remove Curse.
+| Square | Left click | Right click |
+|---|---|---|
+| 1 | Abolish Poison | Remove Curse |
+| 2 | Rejuvenation | Regrowth |
+| 3 | Healing Touch | Nature's Swiftness, then Healing Touch |
 
-Nothing is cured on its own: the game wants a click for each spell. The color tells which one, as the addon can't know what the debuff is (see [Secret values](#secret-values)); for the same reason, it can't play a sound. With several debuffs on a member, the square shows one of them, then the next one. It is dimmed out of the spells' range (30 yards), and takes the clicks even with nothing to cure: a click then casts the spell for nothing.
+The choices are the spells that go on a member: those, Cure Poison, Swiftmend, Wild Growth, Innervate, Mark of the Wild, Gift of the Wild, Thorns, Rebirth and Revive, or nothing. They are cast at the highest rank you know. In the list, those you don't know yet are in grey: they cast nothing, but for the spells against the poisons, the other one being cast if you know it (Cure Poison from level 14, Abolish Poison from level 26). A square with nothing to cast hides and leaves its room.
 
-The squares show once you know one of these spells: Cure Poison (level 14, from a quest), Remove Curse (level 24) or Abolish Poison (level 26). The settings can turn them off: the cells take their room.
+A square shows the icon of its left click, or of the right one if the left one casts nothing. What it tells follows its two spells:
 
-### Rejuvenation and Regrowth (druids)
+- **one cures**: when the member gets a poison or a curse that it removes, the square takes its color, **green for a poison, purple for a curse**, and shows its icon, both blinking, with its time left. With several of them, it shows one, then the next one;
+- **one heals**: its icon is in full color while the member's health isn't full;
+- **with nothing to do**, its icon is grey and faint. If its spells neither cure nor heal, it always stays in full color.
 
-A second **square**, after the first one, heals. While the member's health isn't full, Rejuvenation's icon shows in it in full color; at full health, dead or offline, it is grey and faint. On this square:
+It is dimmed out of the range of the spell whose icon it shows: 40 yards for the heals, like the cell, 30 for the others.
 
-- a **left click** casts **Rejuvenation** on this member;
-- a **right click** casts **Regrowth**.
+Nothing is cast on its own: the game wants a click for each spell. As it hides the health and the debuffs from addons (see [Secret values](#secret-values)), the addon can't play a sound for them, and the squares take the clicks at full health or with nothing to cure too: a click then casts the spell for nothing.
 
-Both at the highest rank you know. The icon is dimmed with the cell, out of range (40 yards, the range of both spells). As the game hides the health from addons (see [Secret values](#secret-values)), the square takes the clicks at full health too: a click then casts the spell for nothing.
+**Nature's Swiftness, then Healing Touch** needs the talent, and casts both in one click, the second one instant thanks to the first one. For an emergency: to go at once, it stops the cast you may have in progress and leaves your form. Nature's Swiftness's small icon shows in the corner of the square while it is ready. While it is on cooldown (3 minutes), the click casts Healing Touch alone, with its usual cast time.
 
-This square adds to the width of the cells, which keep theirs. It shows once you know one of the two spells, and the settings can turn it off.
-
-### Healing Touch (druids)
-
-A third **square**, at the end of your group's cells, and in a raid of 10 of the other group's too, works like the one before it, with Healing Touch's icon. On this square:
-
-- a **left click** casts **Healing Touch** on this member;
-- a **right click**, with the **Nature's Swiftness** talent, casts it, then **Healing Touch**, instant thanks to it, in one click. For an emergency: to go at once, it stops the cast you may have in progress and leaves your form.
-
-Nature's Swiftness's small icon shows in the corner of Healing Touch's while it is ready: the right click is then instant. While it is on cooldown (3 minutes), a right click casts Healing Touch alone, with its usual cast time. Without the talent, it does nothing.
-
-In a raid with more than two groups, the square shows in your own group only: like the one before it, it adds to the width of the cells, and the columns would no longer fit on the screen. The cells change width out of combat only: a third group that comes during a fight waits for its end. The settings can turn it off.
+The first square takes its room from the cell; the two others add to its width. The **third one** shows in your own group only, and in the other group of a raid of 10: in a bigger raid, the columns would no longer fit on the screen. The cells change width out of combat only: a third group that comes during a fight waits for its end.
 
 ### Swiftmend (druids)
 
@@ -277,7 +271,7 @@ While **Battle Shout** is up on you, yours or another warrior's, its icon shows 
 | `/inst reset` | Puts your bars, the target's, the enemies', your group's cells and the raid's back in their default place (out of combat), as the settings' Defaults button does |
 | `/inst test` | Shows fake Clearcasting and Eclipse procs for 15 s (druids) |
 | `/inst sound` | Turns the sound of the procs on or off (druids), like its setting |
-| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, the target's classification and its dragon, why the bars stay shown, what a click on the health and mana bars uses, whether it is on, and whether it acts on the press or the release, whether the group's cells show, and your group in the raid; for druids, Omen of Clarity, Starfire's and Wrath's cast times for Eclipse and its buff (out of combat), Innervate's border with its cooldown, the spells that cure and heal the group, whether their squares are on, or hidden by their button, whether Nature's Swiftness is ready and Mark of the Wild known; for warriors, Battle Shout's highest rank known, its buff (out of combat) and whether its icon is on. Then logs the procs and the cast times in the chat, until `/inst diag` again |
+| `/inst diag` | Diagnostics: the addon's version, what the game hides from it, the target's classification and its dragon, why the bars stay shown, what a click on the health and mana bars uses, whether it is on, and whether it acts on the press or the release, whether the group's cells show, and your group in the raid; for druids, Omen of Clarity, Starfire's and Wrath's cast times for Eclipse and its buff (out of combat), Innervate's border with its cooldown, what each click on the group's squares casts, whether they are hidden by their button, whether Nature's Swiftness is ready and Mark of the Wild known; for warriors, Battle Shout's highest rank known, its buff (out of combat) and whether its icon is on. Then logs the procs and the cast times in the chat, until `/inst diag` again |
 
 When something doesn't work, paste the output of `/inst diag` in an issue: it isn't translated, so that the developer can read it.
 
@@ -313,14 +307,13 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Show who each enemy targets | on | right of these bars |
 | Show the enemies' debuffs and buffs | on | under these bars: crowd controls, your own debuffs, the enemy's buffs |
 | Instinct's character, group and raid frames | on | off, Blizzard's come back; see [The group and the raid](#the-group-and-the-raid) |
-| Width of your group's cells | 220 | yours too; 120 to 300, the druids' square that cures included; the class's icon and the squares that heal add to it |
+| Width of your group's cells | 220 | yours too; 120 to 300, the druids' first square included; the class's icon and the two other squares add to it |
 | Height of the cells | 46 | 44 to 56; the raid's too |
 | Width of the raid's other cells | 130 | 60 to 160, the icon and the druids' squares likewise |
 | One line per group of the raid | off | instead of one column per group |
-| Cure the poisons and curses | on | druids; the cells' square, see [Poisons and curses](#poisons-and-curses-druids) |
-| Spell against the poisons | Abolish Poison | druids; or Cure Poison, on a left click on the square |
-| Heal with a click | on | druids; the cells' second square, see [Rejuvenation and Regrowth](#rejuvenation-and-regrowth-druids) |
-| Healing Touch with a click | on | druids; the third square of your group's cells, and of the other group's in a raid of 10, see [Healing Touch](#healing-touch-druids) |
+| Square 1, left and right click | Abolish Poison, Remove Curse | druids; what each click casts, or nothing, see [The squares](#the-squares-that-cure-and-heal-druids) |
+| Square 2, left and right click | Rejuvenation, Regrowth | druids; likewise |
+| Square 3, left and right click | Healing Touch, Nature's Swiftness then Healing Touch | druids; likewise; in your group, and in the other one of a raid of 10 |
 | Swiftmend with a click | on | druids with this talent; its icon inside your group's cells, see [Swiftmend](#swiftmend-druids) |
 | Show who lacks Mark of the Wild | on | druids; off, the buff shows in the cells again; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
@@ -368,7 +361,7 @@ WoW Forever runs on the Midnight client. The game hides some values from addons 
 - **The group's and the raid's health and power**, the heals on their way, the shields and what absorbs the heals are always secret: they go as they are to their bars. Each of these three starts where another bar's fill ends, and what goes beyond the full health is cut off, without the addon computing anything. Whether a member is in range is secret too: the game itself turns it into the cell's opacity (`C_CurveUtil.EvaluateColorValueFromBoolean`), as it does for the outline of your target. Who you are casting a heal on isn't told either, but how much your own cast will heal each member is, as a secret: the green bar over the power is as wide as another bar, which any amount fills and which stays empty without one. The auras in the cells come from Blizzard's aura container, like the target's.
 - **The enemies' health and names**, and those of who they target, go as they are to their bars, like the target's. The class of who they target may be secret too: the game turns it into a color, which the text accepts (`C_ClassColor`). The threat can be secret too: the game itself fills the yellow edge from the threat's level (0 to 3), without the addon reading it, and turns whether the enemy attacks you into the opacity of the red one. The exact threat isn't shown. The debuffs and buffs come from Blizzard's aura container, like the target's: the game sorts them itself (the `CROWD_CONTROL` and `PLAYER` filters), and doesn't tell the addon how many there are, so their line always keeps its room. Whether an enemy fights isn't secret: the addon can choose which bars show, in combat too, as they aren't secure. The bars only follow the game's events, without any timer, and only whether the enemies fight is read while the bars are hidden.
 - **The poisons and curses** are secret in combat too: Blizzard's aura container finds them itself, by their dispel type, then shows the debuff's icon, its time left and its type's color. The addon never knows that there is one, so it can neither choose the spell for the click, nor play a sound, nor show the square only when it is needed. A member's name may be secret: it goes as it is to its text. So may a role: the last one known stays.
-- **Who needs a heal** is as secret as the health: the game itself turns it into the opacity of Rejuvenation's and Healing Touch's icons, through a curve, as it does to hide a full bar. The addon doesn't know the result, so these squares can't turn their clicks off at full health.
+- **Who needs a heal** is as secret as the health: the game itself turns it into the opacity of the heals' icons, through a curve, as it does to hide a full bar. The addon doesn't know the result, so these squares can't turn their clicks off at full health.
 - **Your Rejuvenation and Regrowth on a member** are secret in combat too: Blizzard's aura container finds them itself, by the spell IDs of their ranks (11 and 9 on WoW Forever, the same as WoW Classic's), and shows Swiftmend's icon with their time left. The addon doesn't know the result, so the icon's place can't turn its clicks off without them; nor can the game do it for the addon, as it keeps the buttons in an aura's icon from working.
 - **Whether Nature's Swiftness or Swiftmend is ready** isn't secret. Two spells in a click go through a macro on the secure button, which works as Nature's Swiftness has no global cooldown. The macro can't ask whether it is ready: hence Healing Touch alone while it isn't.
 - **Who lacks Mark of the Wild**: Blizzard's aura container shows the buffs that are there, not those that aren't. So the addon reads the members' buffs itself, by the spells' names, the same for all their ranks, while the game lets it (`C_Secrets.ShouldAurasBeSecret`): out of combat, as the game says that their buffs changed (`UNIT_AURA`), and every 3 s for who comes closer or back to life.
@@ -493,7 +486,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] In a raid: your group on the left under its number, you first; in a raid of 10, the other group just above it, both numbers readable, nothing over the +/- button; in a bigger one, the other groups right of it, each in its column under its number, or on its line (setting). Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
 - [ ] Mark of the Wild's icon in the corner of the other groups' cells: big enough to click, and it casts on the right member.
 - [ ] The raid's other groups moved on their own, also out of a raid; still there after a `/reload`.
-- [ ] "Spell against the poisons" in the settings: its two choices are named, and a left click casts the chosen one.
+- [ ] The squares' clicks in the settings: the lists show the spells' names and icons, those not known in grey; another spell chosen for each click is cast on the right member, and the square follows it: its icon, blinking or not, bright or not. Nothing on both clicks: it hides. Wild Growth and Revive, new in WoW Forever, have their name in the list.
 - [ ] A poison on a member: the square blinks green, with its icon and its time left, in and out of combat; a left click cures it. A curse: purple, a right click removes it. On yourself too.
 - [ ] Rejuvenation's icon in the second square: while a member lacks health, gone at full health, in and out of combat, on yourself too. A left click casts Rejuvenation, a right click Regrowth, at your highest rank, without an "action blocked" message.
 - [ ] Healing Touch's square: a left click casts it on the right member, in the other group of a raid of 10 too; with a third group, only your own group keeps it. With Nature's Swiftness, a right click casts both, instantly, in and out of combat, also while casting something else or in a form, without an "action blocked" message. Nature's Swiftness's small icon goes once used, and comes back 3 minutes later.

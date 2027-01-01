@@ -63,15 +63,18 @@ ns.DEFAULTS = {
     healthClick = "none", -- druids: Barkskin (at login, below)
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
     groupFrames = true, -- the player's, the group's and the raid's cells, in place of Blizzard's frames
-    ownGroupWidth = 220, -- a cell of the player's own group, with the square that cures (druids)
+    ownGroupWidth = 220, -- a cell of the player's own group, with the first square (druids)
     cellHeight = 46, -- all the cells': room between the name and the auras
-    raidCellWidth = 130, -- a cell of the raid's other groups, with its square too
+    raidCellWidth = 130, -- a cell of the raid's other groups, with its first square too
     raidLines = false, -- these groups one per line, instead of one per column
     -- Druids
-    partyCures = true, -- the cells' square, to cure poisons and curses
-    poisonSpell = 2893, -- cast on a poison: Abolish Poison, or Cure Poison (8946)
-    partyHeals = true, -- a second square, to heal
-    partyTouch = true, -- a third one, for Healing Touch, instant too with Nature's Swiftness
+    -- What a click on the cells' squares casts: a spell's ID, or 0 (PartyCures.lua).
+    square1Left = 2893, -- Abolish Poison
+    square1Right = 2782, -- Remove Curse
+    square2Left = 774, -- Rejuvenation
+    square2Right = 8936, -- Regrowth
+    square3Left = 5185, -- Healing Touch
+    square3Right = 17116, -- Nature's Swiftness, then Healing Touch
     partySwiftmend = true, -- one in the cell, for Swiftmend
     squaresShown = true, -- these squares, all at once: the +/- button
     missingMark = true, -- Mark of the Wild's icon for each member without it

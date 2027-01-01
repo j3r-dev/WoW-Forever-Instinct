@@ -1,25 +1,23 @@
--- Curing and healing the group (druids): a square at the end of each cell of the group's and
--- the raid's frames (GroupFrames.lua). When a poison or a curse that the druid
--- can cure is on this member, the square takes the color of its type (green for a
--- poison, purple for a curse) and shows its icon, both blinking, and its time
--- left. On the square, in any state:
---   a left click casts Abolish Poison or Cure Poison on that member: the one
---   chosen in the options, or the other one until it is learned;
---   a right click casts Remove Curse.
--- Out of the spells' range, it is dimmed. The squares are on once one of these
--- spells is known, unless the options turn them off.
--- A second square heals: while the member lacks health, Rejuvenation's icon shows
--- in it. In any state too, a left click casts Rejuvenation, a right click Regrowth,
--- at their highest rank known. Both have the range that dims the cell (40 yards):
--- what the square shows is dimmed with it.
--- In one's own group, and in the only other one of a raid of 10 (a bigger raid lacks
--- the room), a third square works the same for Healing Touch: a left click casts it,
--- a right click casts Nature's Swiftness (a talent) then Healing Touch, instant with
--- it: a macro. Nature's Swiftness's small icon shows in the corner while it is ready.
--- While it isn't, a right click casts Healing Touch alone.
--- With nothing to do, each square shows its spell's icon, grey and faint, to tell
--- one from the other.
--- In one's own group too, inside the cell, left of the percentage: Swiftmend's icon (a
+-- Curing and healing the group (druids): three squares at the end of each cell of the
+-- group's and the raid's frames (GroupFrames.lua). The options choose what a left and a
+-- right click on each one cast on the member, at the highest rank known. By default:
+--   the first one: Abolish Poison (Cure Poison until it is learned), Remove Curse;
+--   the second one: Rejuvenation, Regrowth;
+--   the third one: Healing Touch, and Nature's Swiftness (a talent) then Healing Touch,
+--   instant with it: a macro. It shows in one's own group, and in the only other one of
+--   a raid of 10: a bigger raid lacks the room.
+-- A square shows the icon of its left click, or of the right one without any, and hides
+-- without both. What it tells depends on what they cast:
+--   a cure: when a poison or a curse that it removes is on the member, the square takes
+--   the color of its type (green for a poison, purple for a curse) and shows its icon,
+--   both blinking, and its time left;
+--   a heal: its icon is bright while the member lacks health;
+--   with nothing to do, its icon is grey and faint; always bright if it does neither.
+-- Out of the range of the spell whose icon shows, it is dimmed: with the cell for the
+-- heals (40 yards), checked here for the others (30 yards). Nature's Swiftness's small
+-- icon shows in the corner while it is ready. While it isn't, its click casts Healing
+-- Touch alone.
+-- In one's own group, inside the cell, left of the percentage: Swiftmend's icon (a
 -- talent). It shows only while the druid's own Rejuvenation or Regrowth, which it needs,
 -- is on this member, with its time left, and it is off cooldown. A left click there casts
 -- it, in any state; a right click opens the game's menu, as on the rest of the cell.
@@ -35,7 +33,7 @@
 -- nor play a sound, and the squares stay clickable with nothing to cure. Nor does
 -- it know who lacks a buff, which the container can't show: hence the marks out
 -- of combat only. The health is always secret: the game turns it into the opacity
--- of Rejuvenation's icon. The aura container also finds Rejuvenation and Regrowth
+-- of the heals' icons. The aura container also finds Rejuvenation and Regrowth
 -- for Swiftmend, by the spell IDs of their ranks.
 --
 -- A button that casts a spell is a secure button: the addon creates, sizes and
@@ -45,24 +43,46 @@
 local _, ns = ...
 local L, read = ns.L, ns.read
 
--- click: the mouse button's number, in the secure buttons' attributes.
-local CURES = {
-    { dispelType = "Poison", click = 1, clickName = "left", spells = {
-        { id = 2893, level = 26 }, -- Abolish Poison
-        { id = 8946, level = 14 }, -- Cure Poison
-    } },
-    { dispelType = "Curse", click = 2, clickName = "right", spells = {
-        { id = 2782, level = 24 }, -- Remove Curse
-    } },
-}
-local HEALS = {
-    { id = 774, click = 1, clickName = "left" }, -- Rejuvenation: the square's icon
-    { id = 8936, click = 2, clickName = "right" }, -- Regrowth
-}
 local SWIFTNESS = 17116 -- Nature's Swiftness: no global cooldown, so that both spells go in one click
 local HEALING_TOUCH = 5185
 local SWIFTMEND = 18562
--- Every rank of what it needs (the same as WoW Classic's, on Rankedboost's Forever pages).
+-- The buff whose absence shows. Told by its name, the same for all its ranks.
+local MARK = 1126 -- Mark of the Wild
+local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
+
+-- What a click on a square can cast: the options' choices, in this order.
+-- cures: the type of the debuffs it removes. heals: for who lacks health.
+-- name: nil unless the player knows it (readSpells).
+local SPELLS = {
+    { id = 2893, cures = "Poison" }, -- Abolish Poison
+    { id = 8946, cures = "Poison" }, -- Cure Poison
+    { id = 2782, cures = "Curse" }, -- Remove Curse
+    { id = 774, heals = true }, -- Rejuvenation
+    { id = 8936, heals = true }, -- Regrowth
+    { id = HEALING_TOUCH, heals = true },
+    { id = SWIFTNESS, heals = true }, -- then Healing Touch
+    { id = SWIFTMEND, heals = true },
+    { id = 408120, heals = true }, -- Wild Growth, a talent
+    { id = 29166 }, -- Innervate
+    { id = MARK },
+    { id = GIFT },
+    { id = 467 }, -- Thorns
+    { id = 20484 }, -- Rebirth
+    { id = 437138 }, -- Revive
+}
+local SPELL_BY_ID = {}
+for _, spell in ipairs(SPELLS) do SPELL_BY_ID[spell.id] = spell end
+local NOTHING = 0 -- the options' other choice
+local SIDES = { "Left", "Right" } -- of a click, by its number in the secure buttons' attributes
+
+-- The squares, in their order, with what setUp makes of the options:
+--   1 and 2: the spell of each click, nil for none; first: the one whose icon shows, nil
+--   if the square is off; debuffs: the types it cures, nil for none;
+--   heals, swift: whether a click heals, and casts Nature's Swiftness.
+-- key: of its two settings, with the side of the click.
+local SQUARES = { { key = "square1" }, { key = "square2" }, { key = "square3" } }
+
+-- Every rank of what Swiftmend needs (the same as WoW Classic's, on Rankedboost's Forever pages).
 local SWIFTMEND_NEEDS = {}
 for _, id in ipairs({
     774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299, -- Rejuvenation
@@ -71,14 +91,12 @@ for _, id in ipairs({
 -- For an emergency: stops the cast in progress, and leaves the form, in which
 -- neither can be cast. The two spells' names, the member between them.
 local SWIFT_MACRO = "/stopcasting\n/cancelform\n/cast %s\n/cast [@%s] %s"
--- The buff whose absence shows. Told by its name, the same for all its ranks.
-local MARK = 1126 -- Mark of the Wild
-local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
--- Every rank of both (Rankedboost's Forever pages): left out of the cells' buffs.
+-- Every rank of Mark and Gift of the Wild (Rankedboost's Forever pages): left out of the cells' buffs.
 local MARK_RANKS = {}
 for _, id in ipairs({ 1126, 5232, 6756, 5234, 8907, 9884, 9885, 21849, 21850 }) do MARK_RANKS[id] = true end
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local IDLE_ICON_ALPHA = 0.35
+local UNKNOWN_SPELL = "|cff808080%s|r" -- in the options: grey
 local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrower
 local MARK_GAP = 4 -- right of the cell
 local MARGIN = 6 -- above and under Mark of the Wild's icon, and the squares in one's own group
@@ -86,7 +104,7 @@ local RAID_MARK_SIZE = 14
 local TOGGLE_SIZE = 18
 local TOGGLE_GAP = 4 -- over the first cell
 local SIGN_LENGTH, SIGN_THICKNESS = 10, 2 -- its plus or its minus
-local SWIFT_ICON_SIZE = 14 -- in the corner of Healing Touch's icon
+local SWIFT_ICON_SIZE = 14 -- in the corner of its square's icon
 local TIME_LEFT_SIZE = 12
 local RANGE_INTERVAL = 0.3 -- seconds between two checks of the spells' range, which has no event
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -103,49 +121,43 @@ local TOGGLE_SNIPPET = [[
 local partyCures = {}
 ns.partyCures = partyCures
 
--- Every cell's button, with its `square` (the cures'), its `heal`, its `touch`
--- (Healing Touch's), all in its `squares`, its `swiftmend` (in one's own group only),
--- in the cell, their parent `squaresFrame`, and its `mark`.
+-- Every cell's button, with its `squares`, in the order of SQUARES, its `swiftmend` (in
+-- one's own group only), in the cell, their parent `squaresFrame`, and its `mark`.
 local members = {}
 local toggle -- the button that hides and shows the squares
-local curing, healing, touchOn, swiftmendOn = false, false, false, false -- which squares are on
-local raidTouch = false -- Healing Touch's square, if on, is in the raid's other group too
-local swiftOn = false -- Healing Touch's square is on, with the talent
-local swiftReady, swiftmendReady -- Nature's Swiftness and Swiftmend, on and off cooldown
-local firstCure -- the first cure known: the square's icon, and to check the range, the same for all (30 yards)
+local healing = false -- a square heals
+local thirdInRaid = false -- the third square, if on, is in the raid's other group too
+local swiftOn, swiftmendOn = false, false -- Nature's Swiftness in a square, Swiftmend in the cells
+local swiftReady, swiftmendReady -- both on and off cooldown
+local nearSpell -- to check the range of what reaches 30 yards, the same for all: a spell's name, if any shows
 local markNames = {} -- Mark of the Wild's, then Gift of the Wild's
 local markOn -- in the options, and known
-local spellsSetUp -- the spells known as setUp last ran: knownSpells()
 
--- The spell that a cure casts, nil without any known: for the poisons, the one
--- chosen in the options if it is known.
-local function knownSpell(cure)
-    local known
-    for _, spell in ipairs(cure.spells) do
-        if ns.isKnown(spell.id) then
-            if spell.id == ns.db.poisonSpell then return spell.id end
-            known = known or spell.id
-        end
+-- Which spells the player knows: their names, the same for all their ranks. Cast by
+-- name, they are at the highest one known. Returns whether any changed.
+local function readSpells()
+    local changed = false
+    for _, spell in ipairs(SPELLS) do
+        local name = read(C_Spell.GetSpellName, spell.id)
+        name = read(C_Spell.GetSpellInfo, name) and name -- by name: the player's own spells only
+        if name ~= spell.name then spell.name, changed = name, true end
     end
-    return known
+    return changed
 end
 
--- A spell's name, the same for all its ranks, nil if the player knows none: cast
--- by name, it is at the highest one.
-local function knownName(id)
-    local name = read(C_Spell.GetSpellName, id)
-    return read(C_Spell.GetSpellInfo, name) and name -- by name: the player's own spells only
+-- The spell that a click casts, nil for none or one not known: the options' choice. For
+-- a cure not known, the other one of the same debuffs.
+local function spellFor(setting)
+    local chosen = SPELL_BY_ID[ns.db[setting]]
+    if not chosen or chosen.name then return chosen end
+    for _, spell in ipairs(SPELLS) do
+        if chosen.cures and spell.cures == chosen.cures and spell.name then return spell end
+    end
 end
 
--- What setUp makes of the player's spells, to tell whether it changed.
-local function knownSpells()
-    local spells = {}
-    for _, id in ipairs({ MARK, SWIFTNESS, HEALING_TOUCH, SWIFTMEND }) do
-        spells[#spells + 1] = tostring(knownName(id))
-    end
-    for _, cure in ipairs(CURES) do spells[#spells + 1] = tostring(knownSpell(cure)) end
-    for _, heal in ipairs(HEALS) do spells[#spells + 1] = tostring(knownName(heal.id)) end
-    return table.concat(spells, " ")
+-- Whether a square, by its number, shows in this cell. own: in one's own group.
+local function isOn(number, own)
+    return SQUARES[number].first ~= nil and (number < 3 or own or thirdInRaid)
 end
 
 -- The time left of an aura, which the game writes over `picture`, a part of its icon.
@@ -209,63 +221,48 @@ local function createMark(cellButton)
     return mark
 end
 
--- A square, with a spell for each click. What it shows is in `parent`, under the
--- cell's button too, whose icons would take the mouse. Returns it and its place.
-local function createSquare(name, cellButton, parent)
-    local square = createCastButton(name .. cellButton.unit, cellButton.squaresFrame, cellButton)
+-- A square. What it shows is in its `place`, under the cell's button too, whose icons
+-- would take the mouse.
+local function createSquare(number, cellButton)
+    local name = "InstinctSquare" .. number .. "_" .. cellButton.unit
+    local square = createCastButton(name, cellButton.squaresFrame, cellButton)
     -- On the press or on the release, as the game's "Cast on key down" says:
     -- both are needed (BarClicks.lua).
     square:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
     square:SetPassThroughButtons("MiddleButton", "Button4", "Button5")
 
-    local place = CreateFrame("Frame", nil, parent or square)
-    place:SetAllPoints(square)
+    local place = CreateFrame("Frame", nil, square)
+    square.place = place
+    place:SetAllPoints()
     place:SetFrameLevel(cellButton.cell:GetFrameLevel())
     ns.bars.addBorder(place)
     local background = place:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
     background:SetColorTexture(SQUARE_COLOR.r, SQUARE_COLOR.g, SQUARE_COLOR.b, SQUARE_COLOR.a)
-    square.iconPlace = CreateFrame("Frame", nil, place) -- sized by setUp
+    square.iconPlace = CreateFrame("Frame", nil, place) -- the bright icon, sized by setUp
     square.iconPlace:SetPoint("CENTER")
-    square.idleIcon = place:CreateTexture(nil, "ARTWORK") -- under what iconPlace shows
+    square.icon = ns.bars.addIcon(square.iconPlace)
+    square.idleIcon = place:CreateTexture(nil, "ARTWORK") -- under it
     square.idleIcon:SetAllPoints(square.iconPlace)
     square.idleIcon:SetDesaturated(true)
     square.idleIcon:SetAlpha(IDLE_ICON_ALPHA)
     ns.bars.cropIcon(square.idleIcon)
-    return square, place
-end
-
-local function createCure(cellButton)
-    local square, place = createSquare("InstinctCure_", cellButton)
-    square.auras = CreateFrame("AuraContainer", nil, place, "CustomAuraContainerTemplate")
-    square.auras:SetAllPoints()
-    square.auras:SetUnit(cellButton.unit)
-    square.auras:AddAuraSlot("debuff", "HARMFUL", {
-        candidateFilters = { includeDispelTypes = {} }, -- those of the spells known: setUp
-        initializeFrame = function(auraButton) setUpDebuff(auraButton, place, square.iconPlace) end,
-    })
-    return square
-end
-
--- Its place is the cell's child, to be dimmed with it: showPlaces shows and hides it.
--- iconSpell: whose icon shows.
-local function createHeal(name, cellButton, iconSpell)
-    local square, place = createSquare(name, cellButton, cellButton.cell)
-    square.place = place
-    local icon = read(C_Spell.GetSpellTexture, iconSpell)
-    square.idleIcon:SetTexture(icon)
-    ns.bars.addIcon(square.iconPlace):SetTexture(icon)
-    return square
-end
-
-local function createTouch(cellButton)
-    local square = createHeal("InstinctTouch_", cellButton, HEALING_TOUCH)
-    square:SetAttribute("*type2", "macro") -- its text is set by setUp, nil without the talent
-    square.swiftIcon = CreateFrame("Frame", nil, square.iconPlace) -- shown by updateSwiftness
+    square.swiftIcon = CreateFrame("Frame", nil, square.iconPlace) -- shown by updateCooldowns
     square.swiftIcon:SetPoint("BOTTOMRIGHT")
     square.swiftIcon:SetSize(SWIFT_ICON_SIZE, SWIFT_ICON_SIZE)
     ns.bars.addIcon(square.swiftIcon):SetTexture(read(C_Spell.GetSpellTexture, SWIFTNESS))
     return square
+end
+
+-- The debuff that a square cures, found and shown by the game. Created once needed.
+local function createDebuff(square, unit)
+    square.auras = CreateFrame("AuraContainer", nil, square.place, "CustomAuraContainerTemplate")
+    square.auras:SetAllPoints()
+    square.auras:SetUnit(unit)
+    square.auras:AddAuraSlot("debuff", "HARMFUL", {
+        candidateFilters = { includeDispelTypes = {} }, -- setUp's
+        initializeFrame = function(auraButton) setUpDebuff(auraButton, square.place, square.iconPlace) end,
+    })
 end
 
 -- Inside the cell: GroupFrames.lua places it. It keeps the cell's right click, and what
@@ -295,35 +292,35 @@ local function createSwiftmend(cellButton)
     return square
 end
 
--- Whether Healing Touch's square is on in this cell.
-local function hasTouch(own)
-    return touchOn and (own or raidTouch)
-end
-
--- What the toggle's click leaves to the addon, as it isn't secure: what the heals'
--- squares show, and its own sign.
-local function showPlaces()
+-- What the toggle's click leaves to the addon, as it isn't secure: what Swiftmend's
+-- button shows, in the cell, and its own sign.
+local function followToggle()
     local shown = ns.db.squaresShown
     for _, button in ipairs(members) do
-        button.heal.place:SetShown(healing and shown)
-        button.touch.place:SetShown(hasTouch(button.own) and shown)
         if button.own then button.swiftmend.place:SetShown(swiftmendOn and shown) end
     end
     toggle.plus:SetShown(not shown)
 end
 
+-- The opacity of what reaches 30 yards, by the last check of its member.
+local function nearAlpha(button)
+    return button.inSpellRange == false and OUT_OF_RANGE_ALPHA or 1
+end
+
 -- The game says nothing (nil) when it can't tell: dimmed only for who is too far
 -- for the game to see, in another zone for instance.
 local function updateRange()
-    if not firstCure then return end
+    if not nearSpell then return end
     for _, button in ipairs(members) do
         if button.unit ~= "player" and button:IsVisible() then
-            local inRange = read(C_Spell.IsSpellInRange, firstCure, button.unit)
+            local inRange = read(C_Spell.IsSpellInRange, nearSpell, button.unit)
             if inRange == nil then inRange = read(UnitIsVisible, button.unit) ~= false end
             if inRange ~= button.inSpellRange then
                 button.inSpellRange = inRange
-                button.square:SetAlpha(inRange and 1 or OUT_OF_RANGE_ALPHA)
-                button.mark:SetAlpha(inRange and 1 or OUT_OF_RANGE_ALPHA)
+                for number, square in ipairs(button.squares) do
+                    if SQUARES[number].near then square.place:SetAlpha(nearAlpha(button)) end
+                end
+                button.mark:SetAlpha(nearAlpha(button))
             end
         end
     end
@@ -337,7 +334,9 @@ local function updateCooldowns(event)
     if swift == swiftReady and mend == swiftmendReady then return end
     swiftReady, swiftmendReady = swift, mend
     for _, button in ipairs(members) do
-        button.touch.swiftIcon:SetShown(swift)
+        for number, square in ipairs(button.squares) do
+            square.swiftIcon:SetShown(swift and SQUARES[number].swift)
+        end
         if button.own then button.swiftmend.auras:SetAlpha(mend and 1 or 0) end
     end
 end
@@ -355,7 +354,23 @@ end
 -- Called by GroupFrames.lua, Core.lua and Options.lua
 ---------------------------------------------------------------------------
 
-partyCures.POISON_SPELLS = CURES[1].spells -- the options' choices
+-- What the options list for a click: nothing, then the spells, in grey those that the
+-- player doesn't know.
+function partyCures.choices()
+    local container = Settings.CreateControlTextContainer()
+    container:Add(NOTHING, L.CLICK_NOTHING)
+    for _, spell in ipairs(SPELLS) do
+        local name = read(C_Spell.GetSpellName, spell.id)
+        if name then -- else not in the game
+            if spell.id == SWIFTNESS then
+                name = name .. " + " .. tostring(read(C_Spell.GetSpellName, HEALING_TOUCH))
+            end
+            container:Add(spell.id, ("|T%s:16|t %s"):format(tostring(read(C_Spell.GetSpellTexture, spell.id)),
+                spell.name and name or UNKNOWN_SPELL:format(name)))
+        end
+    end
+    return container:GetData()
+end
 
 -- Whether a cell's member lacks Mark of the Wild.
 -- Out of combat only: the marks are secure buttons, and the buffs are secret
@@ -367,11 +382,19 @@ end
 
 -- The heals' icons, while the member lacks health. alive: neither dead nor offline.
 function partyCures.updateHeals(button, alive)
-    if not (healing or touchOn) then return end
+    if not healing then return end
     local alpha = 0
     if alive then alpha = UnitHealthPercent(button.unit, true, ns.bars.HIDE_WHEN_FULL) end
-    button.heal.iconPlace:SetAlpha(alpha)
-    button.touch.iconPlace:SetAlpha(alpha)
+    for number, square in ipairs(button.squares) do
+        if SQUARES[number].heals then square.iconPlace:SetAlpha(alpha) end
+    end
+end
+
+-- The heals' squares, as opaque as the cell: dimmed out of their range, 40 yards.
+function partyCures.updateOpacity(button, alpha)
+    for number, square in ipairs(button.squares) do
+        if not SQUARES[number].near then square.place:SetAlpha(alpha) end
+    end
 end
 
 -- Before the cells. block: the player's own group's.
@@ -395,7 +418,7 @@ function partyCures.createToggle(block)
     toggle:SetAttribute("_onclick", TOGGLE_SNIPPET)
     toggle:SetScript("PostClick", function()
         ns.db.squaresShown = toggle:GetAttribute("shown")
-        showPlaces()
+        followToggle()
     end)
     toggle:SetScript("OnEnter", function()
         GameTooltip:SetOwner(toggle, "ANCHOR_RIGHT")
@@ -413,11 +436,9 @@ end
 function partyCures.addSquares(cellButton)
     cellButton.squaresFrame = CreateFrame("Frame", nil, cellButton, "SecureFrameTemplate")
     cellButton.squaresFrame:SetAllPoints()
-    cellButton.square = createCure(cellButton)
-    cellButton.heal = createHeal("InstinctHeal_", cellButton, HEALS[1].id)
-    cellButton.touch = createTouch(cellButton)
+    cellButton.squares = {}
+    for number in ipairs(SQUARES) do cellButton.squares[number] = createSquare(number, cellButton) end
     if cellButton.own then cellButton.swiftmend = createSwiftmend(cellButton) end
-    cellButton.squares = { cellButton.square, cellButton.heal, cellButton.touch } -- placed in this order
     cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
     toggle:SetFrameRef("squares" .. #members, cellButton.squaresFrame)
@@ -438,108 +459,111 @@ local function squareSize(own)
     return side, side
 end
 
--- The room of the squares on, with a gap before each: the cures', which the cell
--- leaves it, then the heals', added to it.
+-- The room of the squares on, with a gap before each: the first one's, which the cell
+-- leaves it, then the others', added to it.
 function partyCures.rooms(own, gap)
     local room = gap + squareSize(own)
-    return curing and room or 0, (healing and room or 0) + (hasTouch(own) and room or 0)
+    return isOn(1, own) and room or 0, (isOn(2, own) and room or 0) + (isOn(3, own) and room or 0)
 end
 
 -- spell: nil for none.
-local function setClick(square, click, spell)
-    square:SetAttribute("*type" .. click, spell and "spell")
-    square:SetAttribute("*spell" .. click, spell)
+local function setClick(button, click, spell, unit)
+    local swift = spell ~= nil and spell.id == SWIFTNESS
+    button:SetAttribute("*type" .. click, spell and (swift and "macro" or "spell"))
+    button:SetAttribute("*spell" .. click, spell and spell.name)
+    button:SetAttribute("*macrotext" .. click,
+        swift and SWIFT_MACRO:format(spell.name, unit, tostring(read(C_Spell.GetSpellName, HEALING_TOUCH))) or nil)
 end
 
-local function setUpSquare(square, on, width, height)
+-- What each square does, from the options and the spells known.
+local function readOptions()
+    healing, swiftOn, markOn = false, false, ns.db.missingMark and SPELL_BY_ID[MARK].name ~= nil
+    local near = markOn
+    for _, square in ipairs(SQUARES) do
+        square.debuffs, square.heals, square.swift = nil, false, false
+        for click, side in ipairs(SIDES) do
+            local spell = spellFor(square.key .. side)
+            square[click] = spell
+            if spell then
+                if spell.cures then
+                    square.debuffs = square.debuffs or {}
+                    square.debuffs[spell.cures] = true
+                end
+                square.heals = square.heals or spell.heals == true
+                square.swift = square.swift or spell.id == SWIFTNESS
+            end
+        end
+        square.first = square[1] or square[2]
+        square.near = square.first ~= nil and not square.first.heals
+        healing, swiftOn, near = healing or square.heals, swiftOn or square.swift, near or square.near
+    end
+    nearSpell = near and SPELL_BY_ID[MARK].name or nil -- it reaches 30 yards, and who is alive
+    swiftmendOn = ns.db.partySwiftmend and SPELL_BY_ID[SWIFTMEND].name ~= nil
+end
+
+-- number: in SQUARES.
+local function setUpSquare(square, number, cellButton)
+    local does, width, height = SQUARES[number], squareSize(cellButton.own)
     square:SetSize(width, height)
     square.iconPlace:SetSize(width, width)
-    square:SetShown(on)
+    square:SetShown(isOn(number, cellButton.own))
+    if not square:IsShown() then return end
+    for click in ipairs(SIDES) do setClick(square, click, does[click], cellButton.unit) end
+    local icon = read(C_Spell.GetSpellTexture, does.first.id)
+    square.icon:SetTexture(icon)
+    square.idleIcon:SetTexture(icon)
+    if not does.heals then square.iconPlace:SetAlpha(does.debuffs and 0 or 1) end -- else by updateHeals
+    if does.near then square.place:SetAlpha(nearAlpha(cellButton)) end -- else by updateOpacity
+    square.swiftIcon:SetShown(does.swift and swiftReady)
+    if does.debuffs then
+        if not square.auras then createDebuff(square, cellButton.unit) end
+        square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = does.debuffs })
+    end
+    if square.auras then square.auras:SetShown(does.debuffs ~= nil) end
 end
 
--- The spells known, the squares' sizes, on or off. Out of combat only.
--- oneGroup: the raid has one other group at most, with the room for Healing Touch.
+-- The spells known, what the squares do, their sizes, on or off. Out of combat only.
+-- oneGroup: the raid has one other group at most, with the room for the third square.
 function partyCures.setUp(oneGroup)
-    local dispelTypes = {}
-    firstCure = nil
-    for _, cure in ipairs(CURES) do
-        local spell = knownSpell(cure)
-        if spell then
-            dispelTypes[cure.dispelType] = true
-            firstCure = firstCure or spell
-        end
-        for _, button in ipairs(members) do setClick(button.square, cure.click, spell) end
-    end
-    local knowsHeal = false
-    for _, heal in ipairs(HEALS) do
-        local name = knownName(heal.id)
-        knowsHeal = knowsHeal or name ~= nil
-        for _, button in ipairs(members) do setClick(button.heal, heal.click, name) end
-    end
-    local swiftness, touch = knownName(SWIFTNESS), knownName(HEALING_TOUCH)
-    touchOn = ns.db.partyTouch and touch ~= nil
-    raidTouch = oneGroup
-    swiftOn = touchOn and swiftness ~= nil
-    local swiftmend = knownName(SWIFTMEND)
-    swiftmendOn = ns.db.partySwiftmend and swiftmend ~= nil
+    thirdInRaid = oneGroup
+    readSpells()
+    readOptions()
     updateCooldowns()
     markNames = { read(C_Spell.GetSpellName, MARK), read(C_Spell.GetSpellName, GIFT) }
-    markOn = ns.db.missingMark and knownName(MARK) ~= nil
-    spellsSetUp = knownSpells()
-
-    curing = ns.db.partyCures and firstCure ~= nil
-    local cureIcon = firstCure and read(C_Spell.GetSpellTexture, firstCure)
-    healing = ns.db.partyHeals and knowsHeal
     for _, button in ipairs(members) do
-        local width, height = squareSize(button.own)
         button.squaresFrame:SetShown(ns.db.squaresShown)
-        setUpSquare(button.square, curing, width, height)
-        button.square.idleIcon:SetTexture(cureIcon)
-        button.square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = dispelTypes })
-        setUpSquare(button.heal, healing, width, height)
+        for number, square in ipairs(button.squares) do setUpSquare(square, number, button) end
         if button.own then
-            setClick(button.swiftmend, 1, swiftmend)
+            setClick(button.swiftmend, 1, SPELL_BY_ID[SWIFTMEND])
             button.swiftmend:SetShown(swiftmendOn)
+            button.mark:SetSize(squareSize(true))
         end
-        setUpSquare(button.touch, hasTouch(button.own), width, height)
-        setClick(button.touch, 1, touch)
-        button.touch:SetAttribute("*macrotext2",
-            swiftOn and SWIFT_MACRO:format(swiftness, button.unit, touch) or nil)
-        button.touch.swiftIcon:SetShown(swiftReady) -- a new cell's too
         button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
-        if button.own then button.mark:SetSize(width, height) end
         -- Its absence shows: its presence takes the room of the heals for nothing.
         button.auras:SetAuraGroupCandidateFilters("buffs", { excludeSpellIDs = markOn and MARK_RANKS or nil })
     end
     toggle:SetAttribute("shown", ns.db.squaresShown)
-    toggle:SetShown(curing or healing or touchOn or swiftmendOn)
-    showPlaces()
+    toggle:SetShown(isOn(1, true) or isOn(2, true) or isOn(3, true) or swiftmendOn)
+    followToggle()
 end
 
--- /inst diag: the spell each click casts, whether the squares and the marks are on.
+-- /inst diag: the spell each click casts, whether the squares are hidden and the marks on.
 function partyCures.diagnose()
-    for _, cure in ipairs(CURES) do
-        local spell = knownSpell(cure)
-        local first = cure.spells[#cure.spells] -- the first one learned
-        ns.print(("Party cures, %s click (%s): %s"):format(cure.clickName, cure.dispelType,
-            spell and ("%s (%d)"):format(tostring(read(C_Spell.GetSpellName, spell)), spell)
-                or ("NOT KNOWN (level %d)"):format(first.level)))
+    for number, square in ipairs(SQUARES) do
+        for click, side in ipairs(SIDES) do
+            local chosen, spell = ns.db[square.key .. side], square[click]
+            ns.print(("Square %d, %s click: %s"):format(number, side:lower(), spell and spell.name
+                or chosen == NOTHING and "nothing (in the options)"
+                or tostring(read(C_Spell.GetSpellName, chosen)) .. ", NOT KNOWN"))
+        end
     end
-    ns.print("Party cures: " .. (ns.db.partyCures and "on" or "OFF in the options"))
-    for _, heal in ipairs(HEALS) do
-        ns.print(("Party heals, %s click: %s"):format(heal.clickName, knownName(heal.id)
-            or tostring(read(C_Spell.GetSpellName, heal.id)) .. ", NOT KNOWN"))
-    end
-    ns.print("Party heals: " .. (ns.db.partyHeals and "on" or "OFF in the options"))
-    ns.print("Healing Touch, left click: " .. (not ns.db.partyTouch and "OFF in the options"
-        or touchOn and "on" or "NOT KNOWN"))
-    ns.print("Nature's Swiftness, right click: " .. (not swiftOn and "off, or NOT KNOWN"
+    ns.print("Nature's Swiftness: " .. (not swiftOn and "in no square, or NOT KNOWN"
         or swiftReady and "ready" or "on cooldown"))
     ns.print("Swiftmend, in the cell: " .. (not ns.db.partySwiftmend and "OFF in the options"
         or not swiftmendOn and "NOT KNOWN (a talent)" or swiftmendReady and "ready" or "on cooldown"))
-    ns.print("Cure and heal squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the +/- button"))
+    ns.print("Squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the +/- button"))
     ns.print(("Missing buff: %s, %s"):format(tostring(markNames[1]),
-        not ns.db.missingMark and "OFF in the options" or knownName(MARK) and "known" or "NOT KNOWN"))
+        not ns.db.missingMark and "OFF in the options" or SPELL_BY_ID[MARK].name and "known" or "NOT KNOWN"))
 end
 
 -- PLAYER_REGEN_DISABLED: just before combat, the last time the marks can hide.
@@ -557,7 +581,7 @@ function partyCures.init()
             for _, button in ipairs(members) do button.mark:Hide() end
         elseif event == "SPELL_UPDATE_COOLDOWN" then
             if swiftOn or swiftmendOn then updateCooldowns(event) end
-        elseif knownSpells() ~= spellsSetUp then
+        elseif readSpells() then
             ns.groupFrames.applySettings()
         end
     end)
