@@ -233,20 +233,20 @@ This square adds to the width of the cells, which keep theirs. It shows once you
 
 ### Healing Touch (druids)
 
-A third **square**, at the end of your group's cells, works like the one before it, with Healing Touch's icon. On this square:
+A third **square**, at the end of your group's cells, and in a raid of 10 of the other group's too, works like the one before it, with Healing Touch's icon. On this square:
 
 - a **left click** casts **Healing Touch** on this member;
 - a **right click**, with the **Nature's Swiftness** talent, casts it, then **Healing Touch**, instant thanks to it, in one click. For an emergency: to go at once, it stops the cast you may have in progress and leaves your form.
 
 Nature's Swiftness's small icon shows in the corner of Healing Touch's while it is ready: the right click is then instant. While it is on cooldown (3 minutes), a right click casts Healing Touch alone, with its usual cast time. Without the talent, it does nothing.
 
-The square shows in your own group only, not in the raid's other groups, whose cells are narrower. Like the one before it, it adds to the width of the cells. The settings can turn it off.
+In a raid with more than two groups, the square shows in your own group only: like the one before it, it adds to the width of the cells, and the columns would no longer fit on the screen. The cells change width out of combat only: a third group that comes during a fight waits for its end. The settings can turn it off.
 
 ### Swiftmend (druids)
 
 With the **Swiftmend** talent, its icon shows **inside your group's cells**, left of the percentage, only while you can use it: your Rejuvenation or your Regrowth, which the spell needs, is on this member, and Swiftmend is off cooldown (15 seconds). It shows the time left of one of them. A **left click** on it casts Swiftmend on this member; a right click opens the game's menu, as on the rest of the cell.
 
-Only yours count, as for the spell: not another druid's. The icon is dimmed with the cell, out of range (40 yards, the spell's). As the game hides the auras from addons in combat (see [Secret values](#secret-values)), its place, which lights up under the mouse, takes the left clicks without the icon too: the spell is then refused, and the member isn't targeted. It shows in your own group only, like Healing Touch's square; the settings can turn it off, and the button below hides it with the squares.
+Only yours count, as for the spell: not another druid's. The icon is dimmed with the cell, out of range (40 yards, the spell's). As the game hides the auras from addons in combat (see [Secret values](#secret-values)), its place, which lights up under the mouse, takes the left clicks without the icon too: the spell is then refused, and the member isn't targeted. It shows in your own group only, as the raid's other cells are narrower; the settings can turn it off, and the button below hides it with the squares.
 
 ### Hide the squares (druids)
 
@@ -320,7 +320,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Cure the poisons and curses | on | druids; the cells' square, see [Poisons and curses](#poisons-and-curses-druids) |
 | Spell against the poisons | Abolish Poison | druids; or Cure Poison, on a left click on the square |
 | Heal with a click | on | druids; the cells' second square, see [Rejuvenation and Regrowth](#rejuvenation-and-regrowth-druids) |
-| Healing Touch with a click | on | druids; the third square of your group's cells, see [Healing Touch](#healing-touch-druids) |
+| Healing Touch with a click | on | druids; the third square of your group's cells, and of the other group's in a raid of 10, see [Healing Touch](#healing-touch-druids) |
 | Swiftmend with a click | on | druids with this talent; its icon inside your group's cells, see [Swiftmend](#swiftmend-druids) |
 | Show who lacks Mark of the Wild | on | druids; off, the buff shows in the cells again; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
@@ -496,7 +496,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] "Spell against the poisons" in the settings: its two choices are named, and a left click casts the chosen one.
 - [ ] A poison on a member: the square blinks green, with its icon and its time left, in and out of combat; a left click cures it. A curse: purple, a right click removes it. On yourself too.
 - [ ] Rejuvenation's icon in the second square: while a member lacks health, gone at full health, in and out of combat, on yourself too. A left click casts Rejuvenation, a right click Regrowth, at your highest rank, without an "action blocked" message.
-- [ ] Healing Touch's square: a left click casts it on the right member. With Nature's Swiftness, a right click casts both, instantly, in and out of combat, also while casting something else or in a form, without an "action blocked" message. Nature's Swiftness's small icon goes once used, and comes back 3 minutes later.
+- [ ] Healing Touch's square: a left click casts it on the right member, in the other group of a raid of 10 too; with a third group, only your own group keeps it. With Nature's Swiftness, a right click casts both, instantly, in and out of combat, also while casting something else or in a form, without an "action blocked" message. Nature's Swiftness's small icon goes once used, and comes back 3 minutes later.
 - [ ] Swiftmend's icon in the cells, with this talent: it shows with your Rejuvenation or your Regrowth on a member, at any rank, with its time left, in and out of combat, on yourself too; not with another druid's, and nothing shows without them. A left click casts it on the right member, without an "action blocked" message; then no icon for the 15 seconds of the cooldown. A right click there opens the game's menu, and the member's tooltip and auras still show under the mouse.
 - [ ] The cells with all their squares: nothing overlaps, in a group and in a raid. With nothing to do, their grey icons tell one from the other, and don't look like something to cure or heal.
 - [ ] The − above the right end of your cell: a click hides them all and makes a + of it, in a group and in a raid, another one shows them, in and out of combat, without an "action blocked" message; the spells still cast afterwards. Still hidden after a `/reload`.

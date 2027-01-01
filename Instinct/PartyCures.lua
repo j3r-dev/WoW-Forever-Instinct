@@ -12,10 +12,11 @@
 -- in it. In any state too, a left click casts Rejuvenation, a right click Regrowth,
 -- at their highest rank known. Both have the range that dims the cell (40 yards):
 -- what the square shows is dimmed with it.
--- In one's own group, a third square works the same for Healing Touch: a left click
--- casts it, a right click casts Nature's Swiftness (a talent) then Healing Touch,
--- instant with it: a macro. Nature's Swiftness's small icon shows in the corner while
--- it is ready. While it isn't, a right click casts Healing Touch alone.
+-- In one's own group, and in the only other one of a raid of 10 (a bigger raid lacks
+-- the room), a third square works the same for Healing Touch: a left click casts it,
+-- a right click casts Nature's Swiftness (a talent) then Healing Touch, instant with
+-- it: a macro. Nature's Swiftness's small icon shows in the corner while it is ready.
+-- While it isn't, a right click casts Healing Touch alone.
 -- With nothing to do, each square shows its spell's icon, grey and faint, to tell
 -- one from the other.
 -- In one's own group too, inside the cell, left of the percentage: Swiftmend's icon (a
@@ -103,11 +104,12 @@ local partyCures = {}
 ns.partyCures = partyCures
 
 -- Every cell's button, with its `square` (the cures'), its `heal`, its `touch`
--- (Healing Touch's, in one's own group only), all in its `squares`, its `swiftmend`
--- (the same), in the cell, their parent `squaresFrame`, and its `mark`.
+-- (Healing Touch's), all in its `squares`, its `swiftmend` (in one's own group only),
+-- in the cell, their parent `squaresFrame`, and its `mark`.
 local members = {}
 local toggle -- the button that hides and shows the squares
 local curing, healing, touchOn, swiftmendOn = false, false, false, false -- which squares are on
+local raidTouch = false -- Healing Touch's square, if on, is in the raid's other group too
 local swiftOn = false -- Healing Touch's square is on, with the talent
 local swiftReady, swiftmendReady -- Nature's Swiftness and Swiftmend, on and off cooldown
 local firstCure -- the first cure known: the square's icon, and to check the range, the same for all (30 yards)
@@ -293,16 +295,19 @@ local function createSwiftmend(cellButton)
     return square
 end
 
+-- Whether Healing Touch's square is on in this cell.
+local function hasTouch(own)
+    return touchOn and (own or raidTouch)
+end
+
 -- What the toggle's click leaves to the addon, as it isn't secure: what the heals'
 -- squares show, and its own sign.
 local function showPlaces()
     local shown = ns.db.squaresShown
     for _, button in ipairs(members) do
         button.heal.place:SetShown(healing and shown)
-        if button.own then
-            button.touch.place:SetShown(touchOn and shown)
-            button.swiftmend.place:SetShown(swiftmendOn and shown)
-        end
+        button.touch.place:SetShown(hasTouch(button.own) and shown)
+        if button.own then button.swiftmend.place:SetShown(swiftmendOn and shown) end
     end
     toggle.plus:SetShown(not shown)
 end
@@ -332,10 +337,8 @@ local function updateCooldowns(event)
     if swift == swiftReady and mend == swiftmendReady then return end
     swiftReady, swiftmendReady = swift, mend
     for _, button in ipairs(members) do
-        if button.own then
-            button.touch.swiftIcon:SetShown(swift)
-            button.swiftmend.auras:SetAlpha(mend and 1 or 0)
-        end
+        button.touch.swiftIcon:SetShown(swift)
+        if button.own then button.swiftmend.auras:SetAlpha(mend and 1 or 0) end
     end
 end
 
@@ -368,7 +371,7 @@ function partyCures.updateHeals(button, alive)
     local alpha = 0
     if alive then alpha = UnitHealthPercent(button.unit, true, ns.bars.HIDE_WHEN_FULL) end
     button.heal.iconPlace:SetAlpha(alpha)
-    if button.touch then button.touch.iconPlace:SetAlpha(alpha) end
+    button.touch.iconPlace:SetAlpha(alpha)
 end
 
 -- Before the cells. block: the player's own group's.
@@ -412,10 +415,8 @@ function partyCures.addSquares(cellButton)
     cellButton.squaresFrame:SetAllPoints()
     cellButton.square = createCure(cellButton)
     cellButton.heal = createHeal("InstinctHeal_", cellButton, HEALS[1].id)
-    if cellButton.own then
-        cellButton.touch = createTouch(cellButton)
-        cellButton.swiftmend = createSwiftmend(cellButton)
-    end
+    cellButton.touch = createTouch(cellButton)
+    if cellButton.own then cellButton.swiftmend = createSwiftmend(cellButton) end
     cellButton.squares = { cellButton.square, cellButton.heal, cellButton.touch } -- placed in this order
     cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
@@ -441,7 +442,7 @@ end
 -- leaves it, then the heals', added to it.
 function partyCures.rooms(own, gap)
     local room = gap + squareSize(own)
-    return curing and room or 0, (healing and room or 0) + (touchOn and own and room or 0)
+    return curing and room or 0, (healing and room or 0) + (hasTouch(own) and room or 0)
 end
 
 -- spell: nil for none.
@@ -457,7 +458,8 @@ local function setUpSquare(square, on, width, height)
 end
 
 -- The spells known, the squares' sizes, on or off. Out of combat only.
-function partyCures.setUp()
+-- oneGroup: the raid has one other group at most, with the room for Healing Touch.
+function partyCures.setUp(oneGroup)
     local dispelTypes = {}
     firstCure = nil
     for _, cure in ipairs(CURES) do
@@ -476,6 +478,7 @@ function partyCures.setUp()
     end
     local swiftness, touch = knownName(SWIFTNESS), knownName(HEALING_TOUCH)
     touchOn = ns.db.partyTouch and touch ~= nil
+    raidTouch = oneGroup
     swiftOn = touchOn and swiftness ~= nil
     local swiftmend = knownName(SWIFTMEND)
     swiftmendOn = ns.db.partySwiftmend and swiftmend ~= nil
@@ -497,11 +500,12 @@ function partyCures.setUp()
         if button.own then
             setClick(button.swiftmend, 1, swiftmend)
             button.swiftmend:SetShown(swiftmendOn)
-            setUpSquare(button.touch, touchOn, width, height)
-            setClick(button.touch, 1, touch)
-            button.touch:SetAttribute("*macrotext2",
-                swiftOn and SWIFT_MACRO:format(swiftness, button.unit, touch) or nil)
         end
+        setUpSquare(button.touch, hasTouch(button.own), width, height)
+        setClick(button.touch, 1, touch)
+        button.touch:SetAttribute("*macrotext2",
+            swiftOn and SWIFT_MACRO:format(swiftness, button.unit, touch) or nil)
+        button.touch.swiftIcon:SetShown(swiftReady) -- a new cell's too
         button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
         if button.own then button.mark:SetSize(width, height) end
         -- Its absence shows: its presence takes the room of the heals for nothing.

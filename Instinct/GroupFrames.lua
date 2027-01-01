@@ -759,24 +759,30 @@ local function ownRaidGroup()
     return index and read(raidGroup, index)
 end
 
--- The raid's members, one column per group under its number, in the groups' order,
--- or one line per group (raidLines), as high as its highest cell, pet included. Not
--- the player's own group, already in its block, under its number too, nor the empty
--- ones. The block is as big as its cells, and has room for one group at least: its place while unlocked,
--- out of a raid too.
-local function placeRaid(width, height)
+-- The raid's other groups, by number: their members' buttons. And how many they are.
+-- The player's own group is already in its block, under its number too: its members'
+-- buttons here hide, as those of nobody.
+local function otherGroups()
     local ownGroup = ownRaidGroup()
     groupCells[1].groupText:SetText(ownGroup or "")
-    local groups, count = {}, 0 -- by number: its members' buttons
+    local groups, count = {}, 0
     for i, button in ipairs(raidCells) do
         local number = UnitExists(button.unit) and read(raidGroup, i)
-        local shown = number and number ~= ownGroup
-        if shown then
+        if number and number ~= ownGroup then
             if not groups[number] then groups[number], count = {}, count + 1 end
             table.insert(groups[number], button)
+        else
+            watch(button, false)
         end
-        watch(button, shown)
     end
+    return groups, count
+end
+
+-- groups: the raid's others, one column per group under its number, in their order,
+-- or one line per group (raidLines), as high as its highest cell, pet included.
+-- oneGroup: there is one at most. The block is as big as its cells, and has room for
+-- one group at least: its place while unlocked, out of a raid too.
+local function placeRaid(groups, oneGroup, width, height)
     local inLines = ns.db.raidLines
     local left, top = 0, GROUP_HEIGHT -- the numbers' room
     if inLines then left, top = GROUP_WIDTH, 0 end
@@ -787,6 +793,7 @@ local function placeRaid(width, height)
     for number = 1, MAX_RAID_GROUPS do
         for i, button in ipairs(groups[number] or {}) do
             button:SetPoint("TOPLEFT", x, -y)
+            watch(button, true)
             right, bottom = math.max(right, x + columnWidth), math.max(bottom, y + lineHeight(button))
             if inLines then x = x + columnWidth else y = y + lineHeight(button) end
             button.groupText:SetText(i == 1 and number or "")
@@ -807,7 +814,7 @@ local function placeRaid(width, height)
         return
     end
     raid:ClearAllPoints()
-    if count <= 1 and group:GetTop() + ABOVE_GAP + raid:GetHeight() <= UIParent:GetHeight() then
+    if oneGroup and group:GetTop() + ABOVE_GAP + raid:GetHeight() <= UIParent:GetHeight() then
         raid:SetPoint("BOTTOMLEFT", group, "TOPLEFT", 0, ABOVE_GAP) -- a raid of 10: just above the group
     else -- beside it, their first cells level, clear of Mark of the Wild's icons
         raid:SetPoint("TOPLEFT", group, "TOPRIGHT", CELL_GAP + (ns.isDruid and height or 0), top)
@@ -829,14 +836,16 @@ local function setUp()
     end
 
     local height = ns.db.cellHeight
-    if ns.isDruid then ns.partyCures.setUp() end -- their squares, sized
+    local groups, count = otherGroups()
+    local oneGroup = count <= 1 -- a raid of 10
+    if ns.isDruid then ns.partyCures.setUp(oneGroup) end -- their squares, sized
     for _, button in ipairs(cells) do
         if button.pet then sizeMember(button, height, widthsOf(button.own)) end
     end
     local width, cellWidth = widthsOf(true)
     placeGroup(width)
     if ns.isDruid then ns.partyCures.placeToggle(classSize(true) + INNER_GAP + cellWidth) end
-    placeRaid((widthsOf(false)), height)
+    placeRaid(groups, oneGroup, (widthsOf(false)), height)
 
     group:SetShown(ns.db.groupFrames)
     raid:SetShown(ns.db.groupFrames) -- out of a raid, its cells are all hidden

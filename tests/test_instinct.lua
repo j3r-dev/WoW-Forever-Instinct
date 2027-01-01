@@ -3459,6 +3459,7 @@ eq(HW.env.InstinctHeal_pet, nil, "heals: none for the pets")
 clean(HW, "heals")
 -- In a raid.
 local HR = M.newWorld()
+HR.env.InstinctDB = { partyTouch = false }
 HR.login()
 HR.player.group = 1
 HR.setRaid(HR.player, { name = "Ann", group = 2, health = 1, healthMax = 2 })
@@ -3497,7 +3498,7 @@ end
 testHeals()
 
 -- 17c. Healing Touch (druids) --------------------------------------------------------------------------
--- A third square in one's own group: Healing Touch, and on a right click Nature's Swiftness first.
+-- A third square: Healing Touch, and on a right click Nature's Swiftness first.
 local function testTouch()
 local function touch(world, name) return world.env["InstinctTouch_" .. name] or NO_BUTTON end
 -- What a click casts: a spell, or a macro's text.
@@ -3588,11 +3589,46 @@ TW.slash("/inst diag")
 eq(TW.settings.partyTouch.name .. ", " .. F.settings.partyTouch.name, "Healing Touch with a click, Toucher guérisseur d'un clic",
     "touch: its option")
 TW.settings.partyTouch:SetValue(true)
--- Not in the raid's other groups, whose cells are narrow.
+-- In the other group of a raid of 10 too; not in a bigger raid, which lacks the room.
+TW.settings.partyHeals:SetValue(true)
 TW.player.group = 1
-TW.setRaid(TW.player, { name = "Ann", group = 2 })
-eq(tostring(TW.env.InstinctTouch_raid2) .. " " .. memberCell(TW, "raid2").width .. " " .. tostring(touch(TW, "player"):IsVisible()), "nil 148 true",
-    "touch: in one's own group only")
+local ann, cid = { name = "Ann", group = 2, health = 50, healthMax = 100 }, { name = "Cid", group = 2, health = 100, healthMax = 100 }
+TW.setRaid(TW.player, ann)
+local function raidTouch(name)
+    local square, button = touch(TW, name), memberCell(TW, name)
+    return ("%s %s %g of %g"):format(tostring(square:IsVisible()), tostring(square.place:IsVisible()), cellWidth(button), button.width)
+end
+local hers = touch(TW, "raid2")
+eq(raidTouch("raid2") .. ", " .. size(hers) .. " " .. size(hers.iconPlace) .. " "
+    .. anchor(hers, "LEFT", { [memberCell(TW, "raid2").squaresFrame] = "button" }),
+    "true true 100 of 208, 28x46 28x28 LEFT button LEFT 180 0", "touch: in a raid of 10, right of the other group's heals, narrower")
+eq(TW.env.InstinctRaid.width .. " " .. tostring(touch(TW, "player"):IsVisible()), "208 true", "touch: the other group's column wider, one's own as before")
+eq(cast(TW, "raid2", "LeftButton") .. " " .. cast(TW, "raid2", "RightButton"), "Healing Touch raid2 " .. macroFor("raid2"),
+    "touch: in the other group, the same clicks")
+eq(("%g %s"):format(hers.iconPlace:seenAlpha(), swiftIcon(TW, "raid2")), "1 true", "touch: in the other group, the icon for who lacks health")
+ann.health = 100
+TW.fire("UNIT_HEALTH", "raid2")
+eq(hers.iconPlace:seenAlpha(), 0, "touch: in the other group, gone at full health")
+TW.spells[17116].cooldown = { isActive = true, isOnGCD = false }
+TW.fire("SPELL_UPDATE_COOLDOWN")
+cid.health = 1
+TW.setRaid(TW.player, ann, cid)
+eq(swiftIcon(TW, "raid2") .. " " .. raidTouch("raid3") .. " " .. swiftIcon(TW, "raid3"), "false true true 100 of 208 false",
+    "touch: on cooldown, no small icon, nor for a new member")
+TW.spells[17116].cooldown = nil
+TW.advance(0.3)
+eq(swiftIcon(TW, "raid2") .. " " .. swiftIcon(TW, "raid3"), "true true", "touch: ready again, in the other group too")
+TW.enterCombat()
+TW.setRaid(TW.player, ann, cid, { name = "Dan", group = 3 })
+eq(raidTouch("raid2"), "true true 100 of 208", "touch: a third group during a fight, not yet")
+TW.leaveCombat()
+eq(raidTouch("raid2") .. ", " .. raidTouch("raid4"), "false false 100 of 178, false false 100 of 178", "touch: with a third group, in none of the others")
+eq(cast(TW, "raid2", "LeftButton") .. tostring(touch(TW, "player"):IsVisible()), "true", "touch: no click there, still in one's own group")
+TW.setRaid(TW.player, ann, cid)
+eq(raidTouch("raid2"), "true true 100 of 208", "touch: back with two groups")
+TW.settings.partyTouch:SetValue(false)
+eq(raidTouch("raid2"), "false false 100 of 178", "touch: off in the options, in the other group too")
+TW.settings.partyTouch:SetValue(true)
 clean(TW, "touch")
 -- Without the talent, then with it, then without it again; logged in on cooldown.
 local TT = M.newWorld()
@@ -3795,29 +3831,29 @@ end
 local cell = memberCell(TG, "party1")
 eq(cell.squaresFrame.points[1][1] .. " " .. tostring(cell.squaresFrame.parent == cell) .. " " .. tostring(cell.squaresFrame.template),
     "ALL true SecureFrameTemplate", "toggle: the squares' frame, as big as the cell, secure for the snippet to reach it in combat")
-eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 -", "toggle: all shown at first, a minus sign")
+eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 11 -", "toggle: all shown at first, a minus sign")
 local widths = cell.width .. " " .. cellWidth(cell) .. " " .. size(TG.env.InstinctRaid)
 toggle:click()
-eq(squaresSeen(TG, all) .. " " .. sign(TG), "00 00 00, 00 00 00, 00 00 +", "toggle: all hidden with a click, the raid's too, then a plus sign")
+eq(squaresSeen(TG, all) .. " " .. sign(TG), "00 00 00, 00 00 00, 00 00 00 +", "toggle: all hidden with a click, the raid's too, then a plus sign")
 eq(cell.width .. " " .. cellWidth(cell) .. " " .. size(TG.env.InstinctRaid), widths, "toggle: they keep their room")
 eq(castsOf(TG, "party1"), "", "toggle: hidden, no click on them")
 check(TG.env.InstinctMark_party1:IsVisible(), "toggle: Mark of the Wild's icon stays")
 toggle:click()
-eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 -", "toggle: shown again with another one")
+eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 11 -", "toggle: shown again with another one")
 -- In combat.
 TG.enterCombat()
 toggle:click()
-eq(squaresSeen(TG, all) .. " " .. sign(TG) .. " " .. tostring(TG.env.InstinctDB.squaresShown), "00 00 00, 00 00 00, 00 00 + false", "toggle: in combat too")
+eq(squaresSeen(TG, all) .. " " .. sign(TG) .. " " .. tostring(TG.env.InstinctDB.squaresShown), "00 00 00, 00 00 00, 00 00 00 + false", "toggle: in combat too")
 TG.fire("GROUP_ROSTER_UPDATE")
 TG.leaveCombat()
-eq(squaresSeen(TG, all), "00 00 00, 00 00 00, 00 00", "toggle: still hidden after it")
+eq(squaresSeen(TG, all), "00 00 00, 00 00 00, 00 00 00", "toggle: still hidden after it")
 TG.setRaid(TG.player, { name = "Bob", group = 1 }, { name = "Ann", group = 2 }, { name = "Eve", group = 2 })
-eq(squaresSeen(TG, { "raid3", "raid4" }), "00 00, 00 00", "toggle: a new member's too")
+eq(squaresSeen(TG, { "raid3", "raid4" }), "00 00 00, 00 00 00", "toggle: a new member's too")
 TG.enterCombat()
 toggle:click()
-eq(squaresSeen(TG, { "player", "raid4" }) .. ", " .. castsOf(TG, "raid4"), "11 11 11, 11 11, 2893 raid4, 2782 raid4", "toggle: shown in combat, they cast")
+eq(squaresSeen(TG, { "player", "raid4" }) .. ", " .. castsOf(TG, "raid4"), "11 11 11, 11 11 11, 2893 raid4, 2782 raid4", "toggle: shown in combat, they cast")
 TG.leaveCombat()
-eq(squaresSeen(TG, { "player", "raid4" }), "11 11 11, 11 11", "toggle: still shown after it")
+eq(squaresSeen(TG, { "player", "raid4" }), "11 11 11, 11 11 11", "toggle: still shown after it")
 -- Its tooltip, and the diagnosis.
 TG.hover(toggle, true)
 eq(tostring(TG.tooltip) .. " " .. tostring(TG.tooltipOwner == toggle), "Show or hide the squares that cure and heal true", "toggle: its tooltip")
@@ -3834,7 +3870,7 @@ TG.slash("/inst diag")
 -- With the squares turned off one by one in the options.
 TG.settings.partyHeals:SetValue(false)
 toggle:click()
-eq(squaresSeen(TG, all), "11 00 11, 11 00 11, 11 00", "toggle: only those that the options turn on")
+eq(squaresSeen(TG, all), "11 00 11, 11 00 11, 11 00 11", "toggle: only those that the options turn on")
 for _, key in ipairs({ "partyCures", "partyHeals", "partyTouch" }) do
     for _, other in ipairs({ "partyCures", "partyHeals", "partyTouch" }) do TG.settings[other]:SetValue(other == key) end
     check(toggle:IsVisible(), "toggle: there with " .. key .. " alone")
@@ -4207,7 +4243,7 @@ local veil = MR.env.InstinctRaid.veil
 check(not veil:IsVisible(), "raid's place: no veil while locked")
 MR.slash("/inst unlock")
 check(veil:IsVisible() and veil.mouse, "raid's place: shown out of a raid while unlocked, under the mouse")
-eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 178x270",
+eq(veil.regions[2].text .. " " .. tostring(veil.dragButton) .. " " .. size(MR.env.InstinctRaid), "Raid LeftButton 208x270",
     "raid's place: named, dragged with the left button, one group wide")
 eq(place(MR), "BOTTOMLEFT group TOPLEFT 0 24", "raid's place: just above the group, for a raid of 10")
 MR.drag(MR.env.InstinctGroup.veil, "TOP", 5, -200)
@@ -4538,7 +4574,7 @@ PD.settings.raidLines:SetValue(false)
 local hunters = { PD.player }
 for i = 1, 5 do hunters[i + 1] = { name = "H" .. i, class = "HUNTER", group = 2 } end
 PD.setRaid(unpack(hunters))
-eq(raidPlaces(PD), "0,16 0,86 0,156 0,226 0,296 / 178x360", "raid's pets: five hunters")
+eq(raidPlaces(PD), "0,16 0,86 0,156 0,226 0,296 / 208x360", "raid's pets: five hunters")
 PD.player.group = 2
 PD.setRaid(PD.player, { name = "Ann", class = "HUNTER", group = 2, pet = rex2 })
 eq(shownPets(PD) .. " " .. tostring(memberCell(PD, "raidpet2"):IsVisible()), "partypet1 false", "raid's pets: one's own group's, in its block only")

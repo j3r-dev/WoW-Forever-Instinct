@@ -98,9 +98,10 @@ ns.L = {
     OPTION_PARTY_HEALS_TOOLTIP = "Another square at the end of each cell. Rejuvenation's icon shows there while the "
         .. "member lacks health: a left click on it casts Rejuvenation, a right click Regrowth.",
     OPTION_PARTY_TOUCH = "Healing Touch with a click",
-    OPTION_PARTY_TOUCH_TOOLTIP = "One more square at the end of your group's cells. Healing Touch's icon shows there "
-        .. "while the member lacks health: a left click on it casts Healing Touch, a right click Nature's Swiftness (a "
-        .. "talent) then Healing Touch, instant. The small icon in the corner tells that Nature's Swiftness is ready.",
+    OPTION_PARTY_TOUCH_TOOLTIP = "One more square at the end of your group's cells, and of the other group's in a raid "
+        .. "of 10. Healing Touch's icon shows there while the member lacks health: a left click on it casts Healing "
+        .. "Touch, a right click Nature's Swiftness (a talent) then Healing Touch, instant. The small icon in the "
+        .. "corner tells that Nature's Swiftness is ready.",
     OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
     OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
         .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "
