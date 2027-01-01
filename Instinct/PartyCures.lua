@@ -23,32 +23,26 @@
 -- it, in any state; a right click opens the game's menu, as on the rest of the cell.
 -- A button over the squares of one's own group, a minus sign, hides them all, the
 -- raid's too; then a plus sign, it shows them again, in combat too. They keep their room: nothing else moves.
--- Out of combat, the icon of Mark of the Wild shows beside the cell of each member
--- without it (in the cell's corner for the raid's other groups): a left click
--- casts it.
 --
 -- Auras are secret in combat: Blizzard's aura container (as for the target's
 -- auras) finds the debuff itself, by its dispel type, and shows it. The addon
 -- never knows that there is one, nor its type: it can neither choose the spell
--- nor play a sound, and the squares stay clickable with nothing to cure. Nor does
--- it know who lacks a buff, which the container can't show: hence the marks out
--- of combat only. The health is always secret: the game turns it into the opacity
--- of the heals' icons. The aura container also finds Rejuvenation and Regrowth
--- for Swiftmend, by the spell IDs of their ranks.
+-- nor play a sound, and the squares stay clickable with nothing to cure. The health
+-- is always secret: the game turns it into the opacity of the heals' icons. The aura
+-- container also finds Rejuvenation and Regrowth for Swiftmend, by the spell IDs of
+-- their ranks.
 --
 -- A button that casts a spell is a secure button: the addon creates, sizes and
 -- sets them up out of combat only (GroupFrames.lua's setUp). The squares show and
--- hide with their cell; the marks hide just before combat. The button that hides the
--- squares is a secure one: the game itself runs what its click does.
+-- hide with their cell. The button that hides the squares is a secure one: the game
+-- itself runs what its click does.
 local _, ns = ...
 local L, read = ns.L, ns.read
 
 local SWIFTNESS = 17116 -- Nature's Swiftness: no global cooldown, so that both spells go in one click
 local HEALING_TOUCH = 5185
 local SWIFTMEND = 18562
--- The buff whose absence shows. Told by its name, the same for all its ranks.
 local MARK = 1126 -- Mark of the Wild
-local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
 
 -- What a click on a square can cast: the options' choices, in this order.
 -- cures: the type of the debuffs it removes. heals: for who lacks health.
@@ -65,7 +59,7 @@ local SPELLS = {
     { id = 408120, heals = true }, -- Wild Growth, a talent
     { id = 29166 }, -- Innervate
     { id = MARK },
-    { id = GIFT },
+    { id = 21849 }, -- Gift of the Wild
     { id = 467 }, -- Thorns
     { id = 20484 }, -- Rebirth
     { id = 437138 }, -- Revive
@@ -91,23 +85,17 @@ for _, id in ipairs({
 -- For an emergency: stops the cast in progress, and leaves the form, in which
 -- neither can be cast. The two spells' names, the member between them.
 local SWIFT_MACRO = "/stopcasting\n/cancelform\n/cast %s\n/cast [@%s] %s"
--- Every rank of Mark and Gift of the Wild (Rankedboost's Forever pages): left out of the cells' buffs.
-local MARK_RANKS = {}
-for _, id in ipairs({ 1126, 5232, 6756, 5234, 8907, 9884, 9885, 21849, 21850 }) do MARK_RANKS[id] = true end
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local IDLE_ICON_ALPHA = 0.35
 local UNKNOWN_SPELL = "|cff808080%s|r" -- in the options: grey
 local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrower
-local MARK_GAP = 4 -- right of the cell
-local MARGIN = 6 -- above and under Mark of the Wild's icon, and the squares in one's own group
-local RAID_MARK_SIZE = 14
+local MARGIN = 6 -- above and under the squares in one's own group
 local TOGGLE_SIZE = 18
 local TOGGLE_GAP = 4 -- over the first cell
 local SIGN_LENGTH, SIGN_THICKNESS = 10, 2 -- its plus or its minus
 local SWIFT_ICON_SIZE = 14 -- in the corner of its square's icon
 local TIME_LEFT_SIZE = 12
 local RANGE_INTERVAL = 0.3 -- seconds between two checks of the spells' range, which has no event
-local OUT_OF_RANGE_ALPHA = 0.4
 -- What a click on the toggle does, run by the game: allowed in combat.
 local TOGGLE_SNIPPET = [[
     local shown = not self:GetAttribute("shown")
@@ -122,7 +110,7 @@ local partyCures = {}
 ns.partyCures = partyCures
 
 -- Every cell's button, with its `squares`, in the order of SQUARES, its `swiftmend` (in
--- one's own group only), in the cell, their parent `squaresFrame`, and its `mark`.
+-- one's own group only), in the cell, and their parent `squaresFrame`.
 local members = {}
 local toggle -- the button that hides and shows the squares
 local healing = false -- a square heals
@@ -130,16 +118,12 @@ local thirdInRaid = false -- the third square, if on, is in the raid's other gro
 local swiftOn, swiftmendOn = false, false -- Nature's Swiftness in a square, Swiftmend in the cells
 local swiftReady, swiftmendReady -- both on and off cooldown
 local nearSpell -- to check the range of what reaches 30 yards, the same for all: a spell's name, if any shows
-local markNames = {} -- Mark of the Wild's, then Gift of the Wild's
-local markOn -- in the options, and known
 
--- Which spells the player knows: their names, the same for all their ranks. Cast by
--- name, they are at the highest one known. Returns whether any changed.
+-- Which spells the player knows. Returns whether any changed.
 local function readSpells()
     local changed = false
     for _, spell in ipairs(SPELLS) do
-        local name = read(C_Spell.GetSpellName, spell.id)
-        name = read(C_Spell.GetSpellInfo, name) and name -- by name: the player's own spells only
+        local name = ns.knownSpellName(spell.id)
         if name ~= spell.name then spell.name, changed = name, true end
     end
     return changed
@@ -196,36 +180,20 @@ local function addLight(button)
     light:SetColorTexture(1, 1, 1, 0.25)
 end
 
--- A secure button that casts on a member, over the cell's, as its child.
-local function createCastButton(name, parent, cellButton)
+-- A secure button that casts on a member, over the cell's, as its child. Who lacks a
+-- buff has one too (MissingBuffs.lua).
+function partyCures.createCastButton(name, parent, cellButton)
     local button = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
     button:SetAttribute("unit", cellButton.unit)
     addLight(button)
     return button
 end
 
--- Mark of the Wild's icon: the cell's child, to hide with it. updateMark shows it.
-local function createMark(cellButton)
-    local mark = createCastButton("InstinctMark_" .. cellButton.unit, cellButton, cellButton)
-    mark:Hide()
-    mark:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-    mark:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
-    mark:SetAttribute("type", "spell")
-    ns.bars.addIcon(mark):SetTexture(read(C_Spell.GetSpellTexture, MARK))
-    if cellButton.own then
-        mark:SetPoint("LEFT", cellButton, "RIGHT", MARK_GAP, 0)
-    else
-        mark:SetPoint("TOPRIGHT", cellButton.cell)
-        mark:SetSize(RAID_MARK_SIZE, RAID_MARK_SIZE)
-    end
-    return mark
-end
-
 -- A square. What it shows is in its `place`, under the cell's button too, whose icons
 -- would take the mouse.
 local function createSquare(number, cellButton)
     local name = "InstinctSquare" .. number .. "_" .. cellButton.unit
-    local square = createCastButton(name, cellButton.squaresFrame, cellButton)
+    local square = partyCures.createCastButton(name, cellButton.squaresFrame, cellButton)
     -- On the press or on the release, as the game's "Cast on key down" says:
     -- both are needed (BarClicks.lua).
     square:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonDown", "RightButtonUp")
@@ -268,7 +236,8 @@ end
 -- Inside the cell: GroupFrames.lua places it. It keeps the cell's right click, and what
 -- shows under the mouse. What it shows is under the cell's button too.
 local function createSwiftmend(cellButton)
-    local square = createCastButton("InstinctSwiftmend_" .. cellButton.unit, cellButton.squaresFrame, cellButton)
+    local name = "InstinctSwiftmend_" .. cellButton.unit
+    local square = partyCures.createCastButton(name, cellButton.squaresFrame, cellButton)
     square:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
     square:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
     for _, script in ipairs({ "OnEnter", "OnLeave" }) do
@@ -302,25 +271,17 @@ local function followToggle()
     toggle.plus:SetShown(not shown)
 end
 
--- The opacity of what reaches 30 yards, by the last check of its member.
-local function nearAlpha(button)
-    return button.inSpellRange == false and OUT_OF_RANGE_ALPHA or 1
-end
-
--- The game says nothing (nil) when it can't tell: dimmed only for who is too far
--- for the game to see, in another zone for instance.
+-- The opacity of what reaches 30 yards: each button's `nearAlpha`, nil while not checked.
 local function updateRange()
     if not nearSpell then return end
     for _, button in ipairs(members) do
         if button.unit ~= "player" and button:IsVisible() then
-            local inRange = read(C_Spell.IsSpellInRange, nearSpell, button.unit)
-            if inRange == nil then inRange = read(UnitIsVisible, button.unit) ~= false end
-            if inRange ~= button.inSpellRange then
-                button.inSpellRange = inRange
+            local alpha = ns.rangeAlpha(nearSpell, button.unit)
+            if alpha ~= button.nearAlpha then
+                button.nearAlpha = alpha
                 for number, square in ipairs(button.squares) do
-                    if SQUARES[number].near then square.place:SetAlpha(nearAlpha(button)) end
+                    if SQUARES[number].near then square.place:SetAlpha(alpha) end
                 end
-                button.mark:SetAlpha(nearAlpha(button))
             end
         end
     end
@@ -341,17 +302,8 @@ local function updateCooldowns(event)
     end
 end
 
--- Not a member too far for the game to know its buffs, nor a dead one.
-local function lacksMark(unit)
-    if not read(UnitIsVisible, unit) or read(UnitIsDeadOrGhost, unit) then return false end
-    for _, name in ipairs(markNames) do
-        if read(C_UnitAuras.GetAuraDataBySpellName, unit, name, "HELPFUL") then return false end
-    end
-    return true
-end
-
 ---------------------------------------------------------------------------
--- Called by GroupFrames.lua, Core.lua and Options.lua
+-- Called by GroupFrames.lua, Core.lua, Options.lua and MissingBuffs.lua
 ---------------------------------------------------------------------------
 
 -- What the options list for a click: nothing, then the spells, in grey those that the
@@ -370,14 +322,6 @@ function partyCures.choices()
         end
     end
     return container:GetData()
-end
-
--- Whether a cell's member lacks Mark of the Wild.
--- Out of combat only: the marks are secure buttons, and the buffs are secret
--- in combat. In a battleground, they are out of combat too: no marks there.
-function partyCures.updateMark(button)
-    if InCombatLockdown() then return end
-    button.mark:SetShown(markOn and read(C_Secrets.ShouldAurasBeSecret) == false and lacksMark(button.unit))
 end
 
 -- The heals' icons, while the member lacks health. alive: neither dead nor offline.
@@ -432,27 +376,21 @@ function partyCures.placeToggle(x)
     toggle:SetPoint("BOTTOMRIGHT", toggle:GetParent(), "TOPLEFT", x, TOGGLE_GAP)
 end
 
--- A new cell: its squares and its mark, which follows the member's buffs.
+-- A new cell: its squares.
 function partyCures.addSquares(cellButton)
     cellButton.squaresFrame = CreateFrame("Frame", nil, cellButton, "SecureFrameTemplate")
     cellButton.squaresFrame:SetAllPoints()
     cellButton.squares = {}
     for number in ipairs(SQUARES) do cellButton.squares[number] = createSquare(number, cellButton) end
     if cellButton.own then cellButton.swiftmend = createSwiftmend(cellButton) end
-    cellButton.mark = createMark(cellButton)
     members[#members + 1] = cellButton
     toggle:SetFrameRef("squares" .. #members, cellButton.squaresFrame)
     toggle:SetAttribute("count", #members)
-    local buffs = CreateFrame("Frame", nil, cellButton)
-    buffs:RegisterUnitEvent("UNIT_AURA", cellButton.unit)
-    buffs:SetScript("OnEvent", function()
-        if cellButton:IsVisible() then partyCures.updateMark(cellButton) end
-    end)
 end
 
--- A square's width and height. own: in the player's own group, as big as Mark of
--- the Wild's icon, else in the raid's others, as high as the cell.
-local function squareSize(own)
+-- A square's width and height. own: in the player's own group, as big as the icon of a
+-- missing buff, else in the raid's others, as high as the cell.
+function partyCures.squareSize(own)
     local height = ns.db.cellHeight
     if not own then return RAID_SQUARE_WIDTH, height end
     local side = height - 2 * MARGIN
@@ -462,7 +400,7 @@ end
 -- The room of the squares on, with a gap before each: the first one's, which the cell
 -- leaves it, then the others', added to it.
 function partyCures.rooms(own, gap)
-    local room = gap + squareSize(own)
+    local room = gap + partyCures.squareSize(own)
     return isOn(1, own) and room or 0, (isOn(2, own) and room or 0) + (isOn(3, own) and room or 0)
 end
 
@@ -477,8 +415,8 @@ end
 
 -- What each square does, from the options and the spells known.
 local function readOptions()
-    healing, swiftOn, markOn = false, false, ns.db.missingMark and SPELL_BY_ID[MARK].name ~= nil
-    local near = markOn
+    healing, swiftOn = false, false
+    local near = false
     for _, square in ipairs(SQUARES) do
         square.debuffs, square.heals, square.swift = nil, false, false
         for click, side in ipairs(SIDES) do
@@ -503,7 +441,7 @@ end
 
 -- number: in SQUARES.
 local function setUpSquare(square, number, cellButton)
-    local does, width, height = SQUARES[number], squareSize(cellButton.own)
+    local does, width, height = SQUARES[number], partyCures.squareSize(cellButton.own)
     square:SetSize(width, height)
     square.iconPlace:SetSize(width, width)
     square:SetShown(isOn(number, cellButton.own))
@@ -513,7 +451,7 @@ local function setUpSquare(square, number, cellButton)
     square.icon:SetTexture(icon)
     square.idleIcon:SetTexture(icon)
     if not does.heals then square.iconPlace:SetAlpha(does.debuffs and 0 or 1) end -- else by updateHeals
-    if does.near then square.place:SetAlpha(nearAlpha(cellButton)) end -- else by updateOpacity
+    if does.near then square.place:SetAlpha(cellButton.nearAlpha or 1) end -- else by updateOpacity
     square.swiftIcon:SetShown(does.swift and swiftReady)
     if does.debuffs then
         if not square.auras then createDebuff(square, cellButton.unit) end
@@ -529,25 +467,21 @@ function partyCures.setUp(oneGroup)
     readSpells()
     readOptions()
     updateCooldowns()
-    markNames = { read(C_Spell.GetSpellName, MARK), read(C_Spell.GetSpellName, GIFT) }
     for _, button in ipairs(members) do
         button.squaresFrame:SetShown(ns.db.squaresShown)
+        if not nearSpell then button.nearAlpha = nil end
         for number, square in ipairs(button.squares) do setUpSquare(square, number, button) end
         if button.own then
             setClick(button.swiftmend, 1, SPELL_BY_ID[SWIFTMEND])
             button.swiftmend:SetShown(swiftmendOn)
-            button.mark:SetSize(squareSize(true))
         end
-        button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
-        -- Its absence shows: its presence takes the room of the heals for nothing.
-        button.auras:SetAuraGroupCandidateFilters("buffs", { excludeSpellIDs = markOn and MARK_RANKS or nil })
     end
     toggle:SetAttribute("shown", ns.db.squaresShown)
     toggle:SetShown(isOn(1, true) or isOn(2, true) or isOn(3, true) or swiftmendOn)
     followToggle()
 end
 
--- /inst diag: the spell each click casts, whether the squares are hidden and the marks on.
+-- /inst diag: the spell each click casts, and whether the squares are hidden.
 function partyCures.diagnose()
     for number, square in ipairs(SQUARES) do
         for click, side in ipairs(SIDES) do
@@ -562,11 +496,8 @@ function partyCures.diagnose()
     ns.print("Swiftmend, in the cell: " .. (not ns.db.partySwiftmend and "OFF in the options"
         or not swiftmendOn and "NOT KNOWN (a talent)" or swiftmendReady and "ready" or "on cooldown"))
     ns.print("Squares: " .. (ns.db.squaresShown and "shown" or "HIDDEN by the +/- button"))
-    ns.print(("Missing buff: %s, %s"):format(tostring(markNames[1]),
-        not ns.db.missingMark and "OFF in the options" or SPELL_BY_ID[MARK].name and "known" or "NOT KNOWN"))
 end
 
--- PLAYER_REGEN_DISABLED: just before combat, the last time the marks can hide.
 -- SPELLS_CHANGED: a spell learned, or anything else in the spellbook.
 -- SPELL_UPDATE_COOLDOWN: for Nature's Swiftness and Swiftmend, whose cooldown can end
 -- without it.
@@ -577,15 +508,12 @@ function partyCures.init()
     end)
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" then
-            for _, button in ipairs(members) do button.mark:Hide() end
-        elseif event == "SPELL_UPDATE_COOLDOWN" then
+        if event == "SPELL_UPDATE_COOLDOWN" then
             if swiftOn or swiftmendOn then updateCooldowns(event) end
         elseif readSpells() then
             ns.groupFrames.applySettings()
         end
     end)
-    events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("SPELLS_CHANGED")
     events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 end

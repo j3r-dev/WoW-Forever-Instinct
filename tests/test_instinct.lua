@@ -883,7 +883,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, targetCast, hideBlizzardTarget, "
-    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, square1Left, square1Right, square2Left, square2Right, square3Left, square3Right, partySwiftmend, missingMark, "
+    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, square1Left, square1Right, square2Left, square2Right, square3Left, square3Right, partySwiftmend, missingBuffs, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -921,7 +921,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
                             enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, square1Left = 2893, square1Right = 2782, square2Left = 774,
-                            square2Right = 8936, square3Left = 5185, square3Right = 17116, partySwiftmend = true, missingMark = true }) do
+                            square2Right = 8936, square3Left = 5185, square3Right = 17116, partySwiftmend = true, missingBuffs = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -2602,7 +2602,7 @@ for i, name in ipairs(MEMBERS) do
     local picture = button.classIcon
     eq(size(picture) .. " " .. shownEdges({ unpack(picture.regions, 1, 4) }), "22x22 4", msg .. ": its class's icon, small, in a thin black border")
     check(picture.parent == cell and picture.texture.points[1][1] == "ALL", msg .. ": dimmed with it")
-    check(button.squares == nil and button.mark == nil, msg .. ": no cures for a warrior")
+    check(button.squares == nil and button.missingBuff == nil, msg .. ": no cures for a warrior")
     eq(anchor(button.health, "BOTTOMRIGHT", { [cell] = "cell" }), "BOTTOMRIGHT cell BOTTOMRIGHT 0 9", msg .. ": its health")
     eq(anchor(button.power, "BOTTOMLEFT", { [cell] = "cell" }) .. " " .. button.power.height, "BOTTOMLEFT cell BOTTOMLEFT 0 0 8",
         msg .. ": its power under it")
@@ -3024,7 +3024,7 @@ for _, key in ipairs({ "ownGroupWidth", "cellHeight", "raidCellWidth", "raidLine
     eq(initializer.modifier(), false, "group: " .. key .. " greyed out when it is off")
     GC.env.InstinctDB.groupFrames = true
 end
-for _, key in ipairs({ "square1Left", "square1Right", "square2Left", "square2Right", "square3Left", "square3Right", "partySwiftmend", "missingMark" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
+for _, key in ipairs({ "square1Left", "square1Right", "square2Left", "square2Right", "square3Left", "square3Right", "partySwiftmend", "missingBuffs" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
 GC.printed = {}
 GC.slash("/inst diag")
 contains(GC.printed, "Group frames: shown", "group: diag, shown")
@@ -3289,7 +3289,7 @@ PC.settings.square1Left:SetValue(2893)
 eq(castsOf(PC, "party1"), "Cure Poison party1, Remove Curse party1", "cures: another choice in combat, not yet")
 PC.leaveCombat()
 eq(castsOf(PC, "party1"), "Abolish Poison party1, Remove Curse party1", "cures: Abolish Poison chosen, at the end of combat")
-for _, key in ipairs({ "square1Left", "square1Right", "square2Left", "square2Right", "square3Left", "square3Right", "partySwiftmend", "missingMark" }) do
+for _, key in ipairs({ "square1Left", "square1Right", "square2Left", "square2Right", "square3Left", "square3Right", "partySwiftmend", "missingBuffs" }) do
     check(PC.settings[key].initializer.parent == PC.settings.groupFrames.initializer, "cures: " .. key .. " under the group's checkbox")
 end
 PC.printed = {}
@@ -3723,7 +3723,8 @@ CW.fire("UNIT_IN_RANGE_UPDATE", "party1")
 eq(dims(1) .. " " .. dims(2), "0.4 0.4", "squares: the heals, dimmed out of 40 yards")
 -- A cure back in it, while the member is out of both ranges, then back in them.
 choose(CW, 1, 2782, 0)
-eq(state(CW, 1, "party1") .. " " .. dims(1), "Remove Curse party1 | curse.blp 0 | Curse 0.4", "squares: a cure, for its debuffs only, already dimmed")
+CW.advance(0.3)
+eq(state(CW, 1, "party1") .. " " .. dims(1), "Remove Curse party1 | curse.blp 0 | Curse 0.4", "squares: a cure, for its debuffs only, dimmed at the next check")
 CW.party[1].notInRange = nil
 CW.fire("UNIT_IN_RANGE_UPDATE", "party1")
 eq(dims(1) .. " " .. dims(2), "0.4 1", "squares: back in the heals' range only")
@@ -3787,13 +3788,13 @@ eq(state(CW, 2, "party1"), "Regrowth party1 | regrowth.blp 1 | -", "squares: at 
 local checks, inRange = 0, CW.env.C_Spell.IsSpellInRange
 CW.env.C_Spell.IsSpellInRange = function(...) checks = checks + 1; return inRange(...) end
 choose(CW, 1, 774, 0)
-CW.settings.missingMark:SetValue(false)
+CW.settings.missingBuffs:SetValue(false)
 CW.advance(0.9)
 eq(checks, 0, "squares: no range checked with heals only")
-CW.settings.missingMark:SetValue(true)
+CW.settings.missingBuffs:SetValue(true)
 CW.party[2].outOfRange = true
 CW.advance(0.3)
-eq(checks .. " " .. memberCell(CW, "party2").mark.alpha .. " " .. square(CW, 1, "party2").place.alpha, "2 0.4 1", "squares: once per member for Mark of the Wild's icon")
+eq(checks .. " " .. memberCell(CW, "party2").missingBuff.alpha .. " " .. square(CW, 1, "party2").place.alpha, "2 0.4 1", "squares: once per member for Mark of the Wild's icon")
 CW.spells[437138] = nil
 eq(#CW.settings.square1Left.initializer.options(), 15, "squares: a spell that the game doesn't have, not in the list")
 clean(CW, "squares' choices")
@@ -3981,7 +3982,7 @@ toggle:click()
 eq(squaresSeen(TG, all) .. " " .. sign(TG), "00 00 00, 00 00 00, 00 00 00 +", "toggle: all hidden with a click, the raid's too, then a plus sign")
 eq(cell.width .. " " .. cellWidth(cell) .. " " .. size(TG.env.InstinctRaid), widths, "toggle: they keep their room")
 eq(castsOf(TG, "party1"), "", "toggle: hidden, no click on them")
-check(TG.env.InstinctMark_party1:IsVisible(), "toggle: Mark of the Wild's icon stays")
+check(TG.env.InstinctBuff_party1:IsVisible(), "toggle: Mark of the Wild's icon stays")
 toggle:click()
 eq(squaresSeen(TG, all) .. " " .. sign(TG), "11 11 11, 11 11 11, 11 11 11 -", "toggle: shown again with another one")
 -- In combat.
@@ -4042,7 +4043,7 @@ testToggle()
 -- 18. Who lacks Mark of the Wild (druids) -------------------------------------------------------------
 -- Out of combat, its icon beside the cell of each member without it.
 local function testMissingMark()
-local function mark(world, name) return world.env["InstinctMark_" .. name] or NO_BUTTON end
+local function mark(world, name) return world.env["InstinctBuff_" .. name] or NO_BUTTON end
 local function marks(world)
     local list = {}
     for _, name in ipairs(MEMBERS) do if mark(world, name):IsVisible() then list[#list + 1] = name end end
@@ -4061,7 +4062,7 @@ for _, name in ipairs(MEMBERS) do
         msg .. ": a secure button on this member")
     check(button.parent == cellButton, msg .. ": hides with its cell")
     eq(anchor(button, "LEFT", { [cellButton] = "cell" }) .. " " .. size(button), "LEFT cell RIGHT 4 0 34x34", msg .. ": right of the cell")
-    eq((texture(button, "ARTWORK") or {}).texture, "mark.blp", msg .. ": the spell's icon")
+    if button:IsVisible() then eq((texture(button, "ARTWORK") or {}).texture, "mark.blp", msg .. ": the spell's icon") end
     eq(shownEdges({ unpack(button.regions, 2, 5) }), 4, msg .. ": in a thin black border")
     eq(table.concat((texture(button, "HIGHLIGHT") or {}).color or {}, " "), "1 1 1 0.25", msg .. ": lit under the mouse")
     eq(table.concat(button.passThrough or {}, " "), "RightButton MiddleButton Button4 Button5",
@@ -4108,8 +4109,8 @@ eq(marks(W1), "", "mark: hidden as combat starts")
 W1.party[1].buffs = {}
 W1.fire("UNIT_AURA", "party1")
 W1.advance(3)
-W1.settings.missingMark:SetValue(false)
-W1.settings.missingMark:SetValue(true)
+W1.settings.missingBuffs:SetValue(false)
+W1.settings.missingBuffs:SetValue(true)
 eq(marks(W1), "", "mark: none in combat")
 W1.leaveCombat()
 eq(marks(W1), "party1 party2", "mark: back at once at the end of combat")
@@ -4120,7 +4121,7 @@ W1.battleground = nil
 W1.advance(3)
 eq(marks(W1), "party1 party2", "mark: back once out of there")
 -- The options, and the size of the cells.
-eq(W1.settings.missingMark.name, "Show who lacks Mark of the Wild", "mark: its option")
+eq(W1.settings.missingBuffs.name, "Show who lacks your buffs", "mark: its option")
 -- The spells left out of a cell's buffs: every rank of both, while who lacks them shows.
 local function leftOut(name)
     local groups, ids = memberCell(W1, name).auras.groupsByKey, {}
@@ -4131,7 +4132,7 @@ local function leftOut(name)
 end
 eq(leftOut("player"), "1126 5232 5234 6756 8907 9884 9885 21849 21850", "mark: left out of the cell's buffs, at any rank")
 eq(leftOut("party1"), leftOut("player"), "mark: left out of everyone's buffs")
-W1.settings.missingMark:SetValue(false)
+W1.settings.missingBuffs:SetValue(false)
 eq(marks(W1), "", "mark: off in the options, at once")
 eq(leftOut("party1"), "", "mark: off in the options, back among the buffs")
 W1.fire("UNIT_AURA", "party1")
@@ -4140,7 +4141,7 @@ eq(marks(W1), "", "mark: still off")
 W1.printed = {}
 W1.slash("/inst diag")
 contains(W1.printed, "Missing buff: Mark of the Wild, OFF in the options", "mark: diag, off")
-W1.settings.missingMark:SetValue(true)
+W1.settings.missingBuffs:SetValue(true)
 W1.slash("/inst diag")
 W1.slash("/inst diag")
 contains(W1.printed, "Missing buff: Mark of the Wild, known", "mark: diag, known")
@@ -4183,9 +4184,163 @@ W3.advance(1)
 W3.leaveCombat()
 eq(marks(W3), "player party1", "mark: logged in in combat, at its end")
 clean(W3, "mark, logged in in combat")
-eq(F.settings.missingMark.name, "Montrer qui n'a pas la Marque du fauve", "mark: its option in French")
+eq(F.settings.missingBuffs.name, "Montrer qui n'a pas vos buffs", "mark: its option in French")
 end
 testMissingMark()
+
+-- The other classes' buffs, the same way: one icon per member, for the first buff missing.
+local function testMissingBuffs()
+local SPELLS = {
+    MAGE = { [1459] = { name = "Arcane Intellect", known = true }, [23028] = { name = "Arcane Brilliance" } },
+    PRIEST = { [1243] = { name = "Power Word: Fortitude", known = true }, [21562] = { name = "Prayer of Fortitude" },
+               [14752] = { name = "Divine Spirit", known = true }, [27681] = { name = "Prayer of Spirit" } },
+    PALADIN = { [20217] = { name = "Blessing of Kings", known = true }, [25898] = { name = "Greater Blessing of Kings" },
+                [19742] = { name = "Blessing of Wisdom", known = true }, [25894] = { name = "Greater Blessing of Wisdom" },
+                [19740] = { name = "Blessing of Might", known = true }, [25782] = { name = "Greater Blessing of Might" } },
+}
+local function newWorld(class, unknown)
+    local world = M.newWorld({ class = class })
+    for id, spell in pairs(SPELLS[class] or {}) do
+        world.spells[id] = { name = spell.name, known = spell.known and id ~= unknown, texture = spell.name .. ".blp" }
+    end
+    return world
+end
+-- What a click on each icon shown casts: "<unit> <spell>", with the texture if it isn't the spell's.
+local function icons(world)
+    local list = {}
+    for _, name in ipairs(MEMBERS) do
+        local buffIcon = world.env["InstinctBuff_" .. name] or NO_BUTTON
+        if buffIcon:IsVisible() then
+            world.casts = {}
+            buffIcon:click()
+            local cast = world.casts[1] or {}
+            local picture = buffIcon.picture.texture == tostring(cast[1]) .. ".blp" and "" or " " .. tostring(buffIcon.picture.texture)
+            list[#list + 1] = name .. (cast[2] == name and " " or " on another one ") .. tostring(cast[1]) .. picture
+        end
+    end
+    return table.concat(list, ", ")
+end
+local function setBuffs(world, number, ...)
+    world.party[number].buffs = { ... }
+    world.fire("UNIT_AURA", "party" .. number)
+end
+local function leftOut(world)
+    local options, ids = memberCell(world, "party1").auras.groupsByKey.buffs.options, {}
+    for id in pairs((options.candidateFilters or {}).excludeSpellIDs or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return table.concat(ids, " ")
+end
+
+-- Mages: who has mana only.
+local MA = newWorld("MAGE")
+MA.login()
+MA.setParty({ name = "Bob", class = "WARRIOR" }, { name = "Lea", class = "DRUID" }, { name = "Tom", class = "ROGUE" }, { name = "Ann", class = "PRIEST" })
+eq(icons(MA), "player Arcane Intellect, party2 Arcane Intellect, party4 Arcane Intellect", "buffs, mage: for who has mana")
+local lea = MA.env.InstinctBuff_party2
+eq(anchor(lea, "LEFT", { [memberCell(MA, "party2")] = "cell" }) .. " " .. size(lea), "LEFT cell RIGHT 4 0 34x34", "buffs, mage: right of the cell")
+eq(leftOut(MA), "1459 1460 1461 10156 10157 23028", "buffs, mage: left out of the cells' buffs")
+setBuffs(MA, 2, { name = "Arcane Brilliance" })
+setBuffs(MA, 4, { name = "Mark of the Wild" })
+eq(icons(MA), "player Arcane Intellect, party4 Arcane Intellect", "buffs, mage: the whole group's version is as good")
+MA.party[4].outOfRange = true
+MA.advance(0.3)
+eq(MA.env.InstinctBuff_party4.alpha, 0.4, "buffs, mage: dimmed out of range")
+MA.party[4].outOfRange = nil
+MA.advance(0.3)
+eq(MA.env.InstinctBuff_party4.alpha, 1, "buffs, mage: back in range")
+-- Its range is checked for the icons shown only, and not in combat.
+local checks, inRange = 0, MA.env.C_Spell.IsSpellInRange
+MA.env.C_Spell.IsSpellInRange = function(...) checks = checks + 1; return inRange(...) end
+MA.advance(3)
+eq(checks, 10, "buffs, mage: the range, once per icon, not one's own")
+MA.enterCombat()
+eq(icons(MA), "", "buffs, mage: hidden as combat starts")
+checks = 0
+MA.auraReads = 0
+MA.advance(3)
+MA.fire("UNIT_AURA", "party4")
+eq(checks .. " " .. MA.auraReads, "0 0", "buffs, mage: nothing checked in combat")
+MA.leaveCombat()
+eq(icons(MA), "player Arcane Intellect, party4 Arcane Intellect", "buffs, mage: back at its end")
+eq(MA.settings.missingBuffs.initializer.parent, MA.settings.groupFrames.initializer, "buffs, mage: the option, under the cells'")
+check(MA.settings.square1Left == nil and memberCell(MA, "party1").squares == nil, "buffs, mage: no squares")
+MA.printed = {}
+MA.slash("/inst diag")
+contains(MA.printed, "Missing buff: Arcane Intellect, known", "buffs, mage: diag")
+MA.settings.missingBuffs:SetValue(false)
+eq(icons(MA) .. leftOut(MA), "", "buffs, mage: off, and back among the cells' buffs")
+MA.settings.missingBuffs:SetValue(true)
+-- Beside the group in a big raid, clear of the icons, as for druids.
+MA.player.group = 1
+MA.setRaid(MA.player, { name = "Bob", class = "MAGE", group = 2 }, { name = "Lea", class = "MAGE", group = 3 })
+eq(anchor(MA.env.InstinctRaid, "TOPLEFT", { [MA.env.InstinctGroup] = "group" }), "TOPLEFT group TOPRIGHT 54 16", "buffs, mage: the raid's other groups, clear of the icons")
+local bob = MA.env.InstinctBuff_raid2
+check(bob:IsVisible() and bob.attributes.spell == "Arcane Intellect", "buffs, mage: in the raid's other groups too")
+eq(size(bob), "14x14", "buffs, mage: small there")
+clean(MA, "buffs, mage")
+
+-- Priests: two buffs, one after the other.
+local PR = newWorld("PRIEST")
+PR.login()
+PR.setParty({ name = "Bob", class = "WARRIOR" }, { name = "Lea", class = "MAGE" })
+eq(icons(PR), "player Power Word: Fortitude, party1 Power Word: Fortitude, party2 Power Word: Fortitude", "buffs, priest: Fortitude first")
+setBuffs(PR, 1, { name = "Power Word: Fortitude", mine = true })
+setBuffs(PR, 2, { name = "Prayer of Fortitude", mine = true })
+eq(icons(PR), "player Power Word: Fortitude, party2 Divine Spirit", "buffs, priest: then Divine Spirit, for who has mana")
+setBuffs(PR, 2, { name = "Prayer of Fortitude" }, { name = "Prayer of Spirit" })
+eq(icons(PR), "player Power Word: Fortitude", "buffs, priest: then nothing")
+setBuffs(PR, 2, { name = "Divine Spirit" })
+eq(icons(PR), "player Power Word: Fortitude, party2 Power Word: Fortitude", "buffs, priest: Fortitude again once it is over")
+eq(leftOut(PR), "1243 1244 1245 2791 10937 10938 14752 14818 14819 21562 21564 27681 27841", "buffs, priest: both left out of the cells' buffs")
+clean(PR, "buffs, priest")
+-- Divine Spirit not known yet, then learned.
+local PY = newWorld("PRIEST", 14752)
+PY.login()
+PY.setParty({ name = "Bob", class = "MAGE", buffs = { { name = "Power Word: Fortitude" } } })
+PY.buffs = { { name = "Power Word: Fortitude" } }
+PY.fire("UNIT_AURA", "player")
+eq(icons(PY), "", "buffs, young priest: nothing for a spell not known")
+eq(leftOut(PY), "1243 1244 1245 2791 10937 10938 21562 21564", "buffs, young priest: another priest's still shows")
+PY.slash("/inst diag")
+contains(PY.printed, "Missing buff: Power Word: Fortitude, known", "buffs, young priest: diag")
+contains(PY.printed, "Missing buff: Divine Spirit, NOT KNOWN", "buffs, young priest: diag, not known")
+PY.spells[14752].known = true
+PY.fire("SPELLS_CHANGED")
+eq(icons(PY), "player Divine Spirit, party1 Divine Spirit", "buffs, young priest: once learned")
+clean(PY, "buffs, young priest")
+
+-- Paladins: one blessing of theirs per member, whichever it is.
+local PA = newWorld("PALADIN")
+PA.login()
+PA.setParty({ name = "Bob", class = "WARRIOR" }, { name = "Lea", class = "MAGE" })
+eq(icons(PA), "player Blessing of Kings, party1 Blessing of Kings, party2 Blessing of Kings", "buffs, paladin: Kings")
+setBuffs(PA, 1, { name = "Blessing of Kings" })
+setBuffs(PA, 2, { name = "Greater Blessing of Kings" })
+eq(icons(PA), "player Blessing of Kings, party1 Blessing of Might, party2 Blessing of Wisdom", "buffs, paladin: with another one's Kings, one that helps the member")
+setBuffs(PA, 1, { name = "Blessing of Wisdom", mine = true })
+setBuffs(PA, 2, { name = "Blessing of Kings" }, { name = "Greater Blessing of Might", mine = true })
+eq(icons(PA), "player Blessing of Kings", "buffs, paladin: nothing with any of one's own")
+eq(leftOut(PA), "", "buffs, paladin: the cells show which blessing is on")
+clean(PA, "buffs, paladin")
+local PK = newWorld("PALADIN", 20217)
+PK.login()
+PK.setParty({ name = "Bob", class = "WARRIOR" })
+eq(icons(PK), "player Blessing of Wisdom, party1 Blessing of Might", "buffs, young paladin: until Kings is learned")
+clean(PK, "buffs, young paladin")
+
+-- The others have none.
+for _, class in ipairs({ "WARRIOR", "ROGUE", "HUNTER", "SHAMAN", "WARLOCK" }) do
+    local world = newWorld(class)
+    world.login()
+    world.setParty({ name = "Bob" })
+    world.slash("/inst diag")
+    eq(world.env.InstinctBuff_party1, nil, "buffs, " .. class .. ": no icon")
+    eq(world.settings.missingBuffs, nil, "buffs, " .. class .. ": no option")
+    check(not table.concat(world.printed, "\n"):find("Missing buff", 1, true), "buffs, " .. class .. ": not in diag")
+    clean(world, "buffs, " .. class)
+end
+end
+testMissingBuffs()
 
 -- 19. The raid's other groups ---------------------------------------------------------------------------
 -- The same cells, narrower, in a second block: one column per group under its number.
@@ -4454,12 +4609,12 @@ MW.setRaid(MW.player, lea, tom, { name = "Bob", group = 1 })
 local function raidMarks(world)
     local list = {}
     for _, name in ipairs({ "player", "party1", "raid1", "raid2", "raid3", "raid4" }) do
-        if (world.env["InstinctMark_" .. name] or NO_BUTTON):IsVisible() then list[#list + 1] = name end
+        if (world.env["InstinctBuff_" .. name] or NO_BUTTON):IsVisible() then list[#list + 1] = name end
     end
     return table.concat(list, " ")
 end
 eq(raidMarks(MW), "party1 raid2", "raid's marks: each member without it, once")
-local leaMark, leaButton = MW.env.InstinctMark_raid2, button(MW, 2)
+local leaMark, leaButton = MW.env.InstinctBuff_raid2, button(MW, 2)
 check(leaMark.parent == leaButton and leaMark.level > leaButton.level, "raid's marks: over the cell, they take the click")
 eq(anchor(leaMark, "TOPRIGHT", { [leaButton.cell] = "cell" }) .. " " .. size(leaMark), "TOPRIGHT cell TOPRIGHT 0 0 14x14",
     "raid's marks: in the cell's corner")

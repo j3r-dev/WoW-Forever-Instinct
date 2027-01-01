@@ -101,10 +101,11 @@ ns.L = {
     OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
         .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "
         .. "it casts Swiftmend.",
-    OPTION_MISSING_MARK = "Show who lacks Mark of the Wild",
-    OPTION_MISSING_MARK_TOOLTIP = "Out of combat, the spell's icon shows right of the cell of each member without it "
-        .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. "
-        .. "In combat, the game hides the group's buffs from addons.",
+    OPTION_MISSING_BUFFS = "Show who lacks your buffs",
+    OPTION_MISSING_BUFFS_TOOLTIP = "Out of combat, the icon of your buff shows right of the cell of each member without it "
+        .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. Druids: Mark of the "
+        .. "Wild. Mages: Arcane Intellect. Priests: Power Word: Fortitude, then Divine Spirit. Paladins: a blessing, for who has "
+        .. "none of yours. In combat, the game hides the group's buffs from addons.",
     SQUARES_TOGGLE = "Show or hide the squares that cure and heal",
     GHOST = "Ghost", -- a member who left their body
     GROUP_PLACE = "Group", -- the group's cells, while unlocked

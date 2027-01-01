@@ -1,6 +1,6 @@
 Instinct puts what you need in a fight in flat, readable bars: your health and power under your character, your target at the top of the screen, the enemies you are fighting, your group and your raid.
 
-Most of it works for **every class**. **Druids** also get click-healing, click-curing and proc alerts, and **warriors** a Battle Shout timer. The addon is made for **World of Warcraft: Forever** only.
+Most of it works for **every class**. **Druids** also get click-healing, click-curing and proc alerts, **druids, mages, priests and paladins** see who lacks their buff, and **warriors** have a Battle Shout timer. The addon is made for **World of Warcraft: Forever** only.
 
 *Instinct s'affiche en français sur un client français.*
 
@@ -13,6 +13,11 @@ Most of it works for **every class**. **Druids** also get click-healing, click-c
 - **You, your group and your raid** in compact cells: class, level, health, incoming heals, the heal you are casting, shields, power, role, debuffs, your own buffs, pets, range, ready checks, summons. Left click to target, right click for the game's menu.
 - **A spell or an item on your bars**: choose what a left click on your health bar and on your power bar uses, such as a potion, a bandage or a defensive spell.
 
+## For druids, mages, priests and paladins
+
+- **Who lacks your buff**: out of combat, its icon shows next to each member of your group and your raid without it. Click it to cast.
+- Mark of the Wild for druids, Arcane Intellect for mages, Fortitude then Divine Spirit for priests, and a blessing for paladins: Kings, Wisdom or Might.
+
 ## For druids
 
 - **Cure poisons and curses with a click**: a square at the end of each member's cell blinks green for a poison and purple for a curse. Left click cures the poison, right click removes the curse.
@@ -20,7 +25,6 @@ Most of it works for **every class**. **Druids** also get click-healing, click-c
 - **Your own choice of spells**: pick what the left and right clicks on each of these three squares cast, such as Thorns, Innervate or Rebirth.
 - **Swiftmend with a click**, with the talent: its icon shows inside the cell while your Rejuvenation or Regrowth is on the member.
 - **One button** hides all these squares, or shows them again, even in combat.
-- **Who lacks Mark of the Wild**: out of combat, its icon shows next to each member without it. Click it to cast.
 - **Clearcasting and Eclipse alerts**, with an icon, a color on your bars and a sound.
 - **Your mana** stays visible in cat and bear forms.
 - **Barkskin and Innervate** on a click on your bars, with a golden border when your mana is low and Innervate is ready.

@@ -1,5 +1,5 @@
--- Instinct: helps in combat on WoW Forever, with features by class (druids and
--- warriors for now) (README.md).
+-- Instinct: helps in combat on WoW Forever, with features for every class and others
+-- by class (README.md).
 --
 -- Files (loaded in the order of Instinct.toc), sharing the addon table `ns`:
 --   Locales/*.lua     strings of the addon's UI (ns.L)
@@ -19,8 +19,9 @@
 --   GroupFrames.lua   the player, the group and the raid, a cell per member, in
 --                     place of Blizzard's frames
 --   PartyCures.lua    squares at the end of these cells, to cure the poisons and
---                     the curses and to heal with a click, and who lacks Mark of
---                     the Wild (druids)
+--                     the curses and to heal with a click (druids)
+--   MissingBuffs.lua  beside these cells, who lacks the player's buffs (druids,
+--                     mages, priests and paladins)
 --   Enemies.lua       the monsters that fight, a bar per enemy
 --   BattleShout.lua   Battle Shout's icon left of the bars while it is up
 --                     (warriors)
@@ -35,6 +36,8 @@ local DEFAULT_POSITION = { point = "TOP", relativePoint = "CENTER", x = 0, y = -
 local DEFAULT_GROUP_POSITION = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 26, y = -330 }
 -- The enemies' bars, right of the character.
 local DEFAULT_ENEMIES_POSITION = { point = "TOPRIGHT", relativePoint = "RIGHT", x = -260, y = 120 }
+
+local OUT_OF_RANGE_ALPHA = 0.4
 
 -- Saved settings and their default values (the options' Defaults button too).
 ns.DEFAULTS = {
@@ -67,6 +70,7 @@ ns.DEFAULTS = {
     cellHeight = 46, -- all the cells': room between the name and the auras
     raidCellWidth = 130, -- a cell of the raid's other groups, with its first square too
     raidLines = false, -- these groups one per line, instead of one per column
+    missingBuffs = true, -- the player's: an icon for each member without them (MissingBuffs.lua)
     -- Druids
     -- What a click on the cells' squares casts: a spell's ID, or 0 (PartyCures.lua).
     square1Left = 2893, -- Abolish Poison
@@ -77,7 +81,6 @@ ns.DEFAULTS = {
     square3Right = 17116, -- Nature's Swiftness, then Healing Touch
     partySwiftmend = true, -- one in the cell, for Swiftmend
     squaresShown = true, -- these squares, all at once: the +/- button
-    missingMark = true, -- Mark of the Wild's icon for each member without it
     sound = true, -- of the procs
     clearcasting = true, -- its alert
     eclipse = true, -- its alert
@@ -124,6 +127,22 @@ end
 -- Whether the player knows the spell, nil if the game doesn't say.
 function ns.isKnown(spellID)
     return ns.read(C_SpellBook.IsSpellKnown, spellID)
+end
+
+-- A spell's name, the same for all its ranks, nil unless the player knows one. Cast by
+-- name, it is at the highest one known.
+function ns.knownSpellName(spellID)
+    local name = ns.read(C_Spell.GetSpellName, spellID)
+    return ns.read(C_Spell.GetSpellInfo, name) and name -- by name: the player's own spells only
+end
+
+-- The opacity of what casts a spell, by its name, on a member of the group: dimmed out of
+-- range. The game says nothing (nil) when it can't tell: dimmed then only for who is too
+-- far for the game to see, in another zone for instance.
+function ns.rangeAlpha(spell, unit)
+    local inRange = ns.read(C_Spell.IsSpellInRange, spell, unit)
+    if inRange == nil then inRange = ns.read(UnitIsVisible, unit) ~= false end
+    return inRange and 1 or OUT_OF_RANGE_ALPHA
 end
 
 -- Whether a spell is off cooldown, the global cooldown left out: never secret.
@@ -231,6 +250,7 @@ SlashCmdList.INSTINCT = function(message)
                 ns.druidSpells.diagnose()
                 ns.partyCures.diagnose()
             end
+            ns.missingBuffs.diagnose()
             if ns.isWarrior then ns.battleShout.diagnose() end
         else
             ns.print(L.DIAG_OFF)
@@ -352,6 +372,7 @@ loader:SetScript("OnEvent", function()
     end
     if ns.isWarrior then ns.battleShout.init() end
     ns.targetCast.init()
+    ns.missingBuffs.init(class)
     ns.options.init()
     -- Last: Blizzard's aura container is the newest API the addon uses, an
     -- error there spares the rest.

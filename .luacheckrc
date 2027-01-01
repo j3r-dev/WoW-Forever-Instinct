@@ -15,7 +15,7 @@ files["Instinct/"] = {
         -- Game functions
         "CreateFrame", "GetTime", "GetLocale", "issecretvalue", "CopyTable", "InCombatLockdown",
         "GetCVarBool", "SetCVar", "PlaySound", "SetPortraitTexture", "GetRaidTargetIndex",
-        "UnitClass", "UnitClassification", "UnitExists", "UnitIsBossMob", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
+        "UnitClass", "UnitClassBase", "UnitClassification", "UnitExists", "UnitIsBossMob", "UnitIsDead", "UnitIsTapDenied", "UnitReaction",
         "UnitIsDeadOrGhost", "UnitIsVisible", "UnitInRaid", "IsInRaid", "GetRaidRosterInfo",
         "UnitGroupRolesAssigned", "GetPartyAssignment", "GetNumGroupMembers", "UnitIsGroupLeader", "GetReadyCheckStatus",
         "UnitIsConnected", "UnitIsGhost", "UnitInRange", "UnitThreatSituation", "GetThreatStatusColor", "GetClassAtlas", "UnitPhaseReason",

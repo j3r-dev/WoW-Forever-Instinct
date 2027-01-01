@@ -331,6 +331,7 @@ function M.newWorld(opts)
         local class = unit(name) and unit(name).class
         if class then return hide(class), hide(class), hide(1) end
     end
+    env.UnitClassBase = function(name) return (select(2, env.UnitClass(name))) end
     env.RAID_CLASS_COLORS = {
         DRUID = { r = 1, g = 0.49, b = 0.04 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 },
         HUNTER = { r = 0.67, g = 0.83, b = 0.45 },
@@ -475,11 +476,13 @@ function M.newWorld(opts)
         end,
         -- Nothing for a secret aura, nor for a unit too far.
         GetAuraDataBySpellName = function(unitName, spellName, filter)
-            assert(type(spellName) == "string" and filter == "HELPFUL", "GetAuraDataBySpellName: a buff's name")
+            W.auraReads = (W.auraReads or 0) + 1
+            local mine = filter == "HELPFUL|PLAYER" -- the buffs cast by the player only: those with `mine`
+            assert(type(spellName) == "string" and (mine or filter == "HELPFUL"), "GetAuraDataBySpellName: a buff's name")
             local u = unit(unitName)
             if aurasSecret() or not u or u.far then return end
             for _, buff in ipairs(unitName == "player" and W.buffs or u.buffs or {}) do
-                if buff.name == spellName then return buff end
+                if buff.name == spellName and (buff.mine or not mine) then return buff end
             end
         end,
         GetAuraDataByIndex = function(unitName, index, filter)

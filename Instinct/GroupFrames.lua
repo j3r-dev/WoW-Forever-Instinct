@@ -23,7 +23,8 @@
 -- take their place. The room above is there out of combat too: the cells never move.
 -- Under the mouse: the game's tooltip, and all the debuffs and buffs beside it.
 -- A left click targets the member, a right click opens the game's menu. For
--- druids, squares at the end of the cell cure and heal (PartyCures.lua).
+-- druids, squares at the end of the cell cure and heal (PartyCures.lua). Beside it, who
+-- lacks the player's buffs (MissingBuffs.lua).
 -- A member's pet has a cell too, lower, under its owner's: its health, its name, and
 -- the happiness of the player's own (hunters).
 --
@@ -329,7 +330,7 @@ local function checkCell(button)
     updateHealth(button)
     updateStatusIcon(button)
     updateRange(button)
-    if button.mark then ns.partyCures.updateMark(button) end
+    if button.missingBuff then ns.missingBuffs.update(button) end
 end
 
 local function updateCell(button)
@@ -608,6 +609,7 @@ local function createCell(unit, block, owner)
         button.groupText:SetPoint("BOTTOM", cell, "TOP", 0, GROUP_GAP)
         ns.bars.setFont(button.groupText, SMALL_NAME_SIZE)
         if ns.isDruid then ns.partyCures.addSquares(button) end
+        ns.missingBuffs.addIcon(button)
         button.pet = createCell(petUnit(unit), block, button)
     end
 
@@ -820,8 +822,8 @@ local function placeRaid(groups, oneGroup, width, height)
     raid:ClearAllPoints()
     if oneGroup and group:GetTop() + ABOVE_GAP + raid:GetHeight() <= UIParent:GetHeight() then
         raid:SetPoint("BOTTOMLEFT", group, "TOPLEFT", 0, ABOVE_GAP) -- a raid of 10: just above the group
-    else -- beside it, their first cells level, clear of Mark of the Wild's icons
-        raid:SetPoint("TOPLEFT", group, "TOPRIGHT", CELL_GAP + (ns.isDruid and height or 0), top)
+    else -- beside it, their first cells level, clear of the missing buffs' icons
+        raid:SetPoint("TOPLEFT", group, "TOPRIGHT", CELL_GAP + (ns.missingBuffs.exist() and height or 0), top)
     end
 end
 
@@ -843,6 +845,7 @@ local function setUp()
     local groups, count = otherGroups()
     local oneGroup = count <= 1 -- a raid of 10
     if ns.isDruid then ns.partyCures.setUp(oneGroup) end -- their squares, sized
+    ns.missingBuffs.setUp()
     for _, button in ipairs(cells) do
         if button.pet then sizeMember(button, height, widthsOf(button.own)) end
     end
@@ -913,10 +916,10 @@ local function onEvent(_, event)
 end
 
 ---------------------------------------------------------------------------
--- Called by Core.lua, Options.lua and PartyCures.lua
+-- Called by Core.lua, Options.lua, PartyCures.lua and MissingBuffs.lua
 ---------------------------------------------------------------------------
 
--- The options changed, or /inst reset the places, or a cure was learned.
+-- The options changed, or /inst reset the places, or a spell was learned.
 groupFrames.applySettings = setUp
 
 -- /inst diag: whether the blocks are on, and the player's own group in a raid.

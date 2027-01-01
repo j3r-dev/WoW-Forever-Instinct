@@ -2,11 +2,11 @@
 -- or the minimap's addons menu): the bars' size, texts and low health border,
 -- their opacity, their hiding out of combat, what a click on them uses, the
 -- target's bar, debuffs and target, Blizzard's target frame, the enemies' bars, the
--- group's and the raid's cells (for druids, their cures and the missing marks), for
--- druids the procs' sound and alerts and Innervate's border, and for warriors Battle
--- Shout's icon. The game saves each value in InstinctDB (ns.db, see ns.DEFAULTS
--- in Core.lua), and it applies at once (the bars' and the cells', once out of
--- combat).
+-- group's and the raid's cells (for druids, their cures, and who lacks the player's
+-- buffs, for the classes that have some), for druids the procs' sound and alerts and
+-- Innervate's border, and for warriors Battle Shout's icon. The game saves each value
+-- in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and it applies at once (the bars'
+-- and the cells', once out of combat).
 local ADDON_NAME, ns = ...
 local L = ns.L
 
@@ -142,8 +142,10 @@ function options.init()
         end
         table.insert(groupOptions, addCheckbox("partySwiftmend", L.OPTION_PARTY_SWIFTMEND, applyGroup,
             L.OPTION_PARTY_SWIFTMEND_TOOLTIP))
-        table.insert(groupOptions, addCheckbox("missingMark", L.OPTION_MISSING_MARK, applyGroup,
-            L.OPTION_MISSING_MARK_TOOLTIP))
+    end
+    if ns.missingBuffs.exist() then
+        table.insert(groupOptions, addCheckbox("missingBuffs", L.OPTION_MISSING_BUFFS, applyGroup,
+            L.OPTION_MISSING_BUFFS_TOOLTIP))
     end
     for _, option in ipairs(groupOptions) do
         option:SetParentInitializer(group, function() return ns.db.groupFrames end) -- greyed out when off
