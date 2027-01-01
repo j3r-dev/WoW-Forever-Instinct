@@ -4070,6 +4070,9 @@ check(this.cover.refreshes > refreshed, "conditions: another member's buffs, not
 WN.leaveCombat()
 setClicks(WN, 2, 0, 8936)
 eq(ranks(), "8936", "conditions: the right click's spell, alone")
+WN.spells[8938] = { name = "Regrowth", known = true, texture = "regrowth.blp" } -- its rank 2
+WN.fire("SPELLS_CHANGED")
+eq(ranks(), "8936 8938", "conditions: a rank just learned, of the right click's spell")
 WN.settings.button2Right:SetValue("item:118")
 eq(lit(2) .. " " .. ranks(), "1 1 - + ", "conditions: an item leaves no buff to look for")
 setClicks(WN, 2, 774, 8936)

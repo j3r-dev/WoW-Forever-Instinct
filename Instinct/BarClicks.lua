@@ -49,8 +49,7 @@ function barClicks.nameAndIcon(kind, id)
     return read(C_Item.GetItemNameByID, id), read(C_Item.GetItemIconByID, id)
 end
 
--- Calls visit(spell, isLowRank) for each spell of the player's spellbook, but the passive
--- ones. isLowRank: there is a higher one.
+-- Calls visit(spell, slot) for each spell of the player's spellbook, but the passive ones.
 local function eachSpell(visit)
     local bank = Enum.SpellBookSpellBank.Player
     for i = 1, C_SpellBook.GetNumSpellBookSkillLines() do
@@ -59,7 +58,7 @@ local function eachSpell(visit)
             for slot = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
                 local spell = C_SpellBook.GetSpellBookItemInfo(slot, bank)
                 if spell and spell.itemType == Enum.SpellBookItemType.Spell and not spell.isPassive then
-                    visit(spell, C_SpellBook.IsSpellBookItemLowRank(slot, bank))
+                    visit(spell, slot)
                 end
             end
         end
@@ -69,7 +68,8 @@ end
 -- The spells of the player's spellbook, at their highest rank.
 function barClicks.knownSpells()
     local spells = {}
-    eachSpell(function(spell, isLowRank)
+    eachSpell(function(spell, slot)
+        local isLowRank = C_SpellBook.IsSpellBookItemLowRank(slot, Enum.SpellBookSpellBank.Player)
         if not isLowRank then spells[#spells + 1] = spell end
     end)
     return spells

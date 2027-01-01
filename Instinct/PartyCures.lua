@@ -149,7 +149,7 @@ local allInRaid = false -- every square on is in the raid's other group too
 local spellsSetUp -- those that the clicks cast, as set up
 
 -- What a click does, from its setting: nil for nothing, or for a spell not known.
--- kind: "spell" or "item". name: the spell's.
+-- kind: "spell" or "item". name: the spell's. readOptions adds its `icon`.
 local function actionFor(setting)
     local kind, id = ns.barClicks.parse(ns.db[setting])
     if kind ~= "spell" then return kind and { kind = kind, id = id } or nil end
@@ -163,11 +163,12 @@ end
 local function knownSpells()
     local known = {}
     for _, square in ipairs(SQUARES) do
-        for _, setting in ipairs(square.settings) do
-            local action = actionFor(setting)
-            local name = action and action.name or ""
-            known[#known + 1] = name
-            if ns.db[square.when] == "absent" then known[#known + 1] = select(2, ns.barClicks.knownRanks(name)) end
+        local left, right = actionFor(square.settings[1]), actionFor(square.settings[2])
+        known[#known + 1] = left and left.name or ""
+        known[#known + 1] = right and right.name or ""
+        local name = (left or right or {}).name -- the one looked for
+        if name and ns.db[square.when] == "absent" then
+            known[#known + 1] = select(2, ns.barClicks.knownRanks(name))
         end
     end
     return table.concat(known, ",")
@@ -521,7 +522,11 @@ end
 local function readOptions()
     healthNeeded = false
     for _, square in ipairs(SQUARES) do
-        for click, setting in ipairs(square.settings) do square[click] = actionFor(setting) end
+        for click, setting in ipairs(square.settings) do
+            local action = actionFor(setting)
+            if action then action.icon = select(2, ns.barClicks.nameAndIcon(action.kind, action.id)) end
+            square[click] = action
+        end
         square.first = square[1] or square[2]
         square.second = square[1] and square[2]
         square.near = square.first ~= nil and square.first.kind == "spell" and not square.first.heals
@@ -549,11 +554,10 @@ local function setUpSquare(square, number, cellButton)
     end
     if square.auras then square.auras:SetShown(does.debuffs ~= nil) end
     if square.cover then square.cover:SetShown(does.ranks ~= nil) end
-    local function iconOf(action) return (select(2, ns.barClicks.nameAndIcon(action.kind, action.id))) end
-    for _, icon in ipairs(square.icons) do icon:SetTexture(iconOf(does.first)) end
+    for _, icon in ipairs(square.icons) do icon:SetTexture(does.first.icon) end
     for _, corner in ipairs(square.corners) do
         corner:SetShown(does.second ~= nil)
-        if does.second then corner.icon:SetTexture(iconOf(does.second)) end
+        if does.second then corner.icon:SetTexture(does.second.icon) end
     end
 end
 

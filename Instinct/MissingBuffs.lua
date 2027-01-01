@@ -105,8 +105,9 @@ function missingBuffs.update(button)
     end
 end
 
--- For the icons shown only.
+-- For the icons shown only: none in combat.
 local function updateRange()
+    if InCombatLockdown() then return end
     for _, button in ipairs(members) do
         local icon = button.missingBuff
         if button.unit ~= "player" and icon:IsVisible() then
