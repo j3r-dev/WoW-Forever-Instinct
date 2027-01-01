@@ -3697,6 +3697,51 @@ choose(CW, 2, 0, 0)
 eq(state(CW, 2, "party1") .. " " .. widths(), "hidden 184 of 280", "squares: nothing on both clicks, hidden")
 choose(CW, 2, 20484, 437138)
 eq(state(CW, 2, "party1") .. " " .. widths(), "hidden 184 of 280", "squares: nor with spells not known")
+-- The right click's icon in the corner: over the bright icon, the idle one, then the debuff's.
+local function corners(number)
+    local list = {}
+    for i, corner in ipairs(square(CW, number, "party1").corners) do
+        list[i] = corner.shown and tostring(corner.icon.texture) or "-"
+    end
+    return table.concat(list, " ")
+end
+choose(CW, 1, 2893, 2782)
+choose(CW, 2, 774, 8936)
+choose(CW, 3, 5185, 0)
+eq(corners(1) .. ", " .. corners(3), "curse.blp curse.blp curse.blp, - -", "corner: the right click's icon, none without it")
+eq(table.concat({ corners(2):match("^(%S+) (%S+)") }, " "), "regrowth.blp regrowth.blp", "corner: in the heals' square")
+do
+    local this, button = square(CW, 1, "party1"), memberCell(CW, "party1")
+    local bright, idle, over = unpack(this.corners)
+    for i, corner in ipairs(this.corners) do
+        local from, to = corner.points[1], corner.points[2]
+        eq(#corner.points .. " " .. from[1] .. " " .. tostring(from[2] == this.iconPlace) .. " " .. from[3] .. " " .. to[1] .. " "
+            .. tostring(to[2] == this.iconPlace) .. " " .. to[3], "2 TOPLEFT true CENTER BOTTOMRIGHT true BOTTOMRIGHT",
+            "corner " .. i .. ": the bottom right quarter of the icon")
+        check(corner.level < button.level and not CW.isProtected(corner), "corner " .. i .. ": under the cell's button, seen in combat too")
+    end
+    check(bright.parent == this.iconPlace and bright.level > this.iconPlace.level, "corner: the bright one comes and goes with the bright icon")
+    eq(bright.icon.alpha .. " " .. tostring(bright.icon.desaturated), "1 nil", "corner: bright")
+    check(idle.parent == this.place and idle.level > this.place.level and idle.level < this.iconPlace.level,
+        "corner: the idle one over the idle icon, under the bright one")
+    eq(idle.icon.alpha .. " " .. tostring(idle.icon.desaturated), "0.35 true", "corner: the idle one grey and faint")
+    local backdrop
+    for _, region in ipairs(idle.regions) do
+        if region.layer == "BACKGROUND" and region.points[1][1] == "ALL" then backdrop = table.concat(region.color, " ") end
+    end
+    eq(backdrop, "0 0 0 1", "corner: on black, the icon under it doesn't show through")
+    local cured = this.auras.slots.debuff.frame
+    check(over.parent == cured and over.level > cured.bound.icon.parent.level, "corner: the debuff's, over its icon, doesn't blink")
+    check(cured.bound.duration.parent.level > over.level, "corner: the time left over it")
+end
+choose(CW, 1, 2893, 774)
+eq(corners(1), "rejuvenation.blp rejuvenation.blp rejuvenation.blp", "corner: another spell")
+CW.settings.button1Right:SetValue("item:118")
+eq(corners(1), "134829 134829 134829", "corner: an item")
+choose(CW, 1, 0, 2782)
+eq(corners(1) .. " " .. tostring(square(CW, 1, "party1").icon.texture), "- - - curse.blp", "corner: none with a right click only, whose icon is the big one")
+choose(CW, 1, 2893, 20484)
+eq(corners(1), "- - -", "corner: none for a spell not known")
 -- Nature's Swiftness: a spell like any other.
 CW.spells[17116].known = true
 choose(CW, 2, 17116, 774)

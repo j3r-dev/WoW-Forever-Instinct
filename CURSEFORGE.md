@@ -11,7 +11,7 @@ Most of it works for **every class**. **Druids** start with click-healing and cl
 - **The enemies in combat**: from two enemies, one bar for each, with its health, name, raid marker and who it is targeting. Under it, the crowd controls on it, your own debuffs and its buffs, with their time left.
 - **Threat**, on the bars of your target and of these enemies: yellow when one is about to turn to you, red while it attacks you.
 - **You, your group and your raid** in compact cells: class, level, health, incoming heals, the heal you are casting, shields, power, role, debuffs, your own buffs, pets, range, ready checks, summons. Left click to target, right click for the game's menu.
-- **Your own buttons on each member**: up to six at the end of each cell, with a spell or an item on the left click and another one on the right click. Cures blink when there is something to cure, heals light up when someone needs one. One small button hides them all, or shows them again, even in combat.
+- **Your own buttons on each member**: up to six at the end of each cell, with a spell or an item on the left click and another one on the right click, whose icon shows in the corner. Cures blink when there is something to cure, heals light up when someone needs one. One small button hides them all, or shows them again, even in combat.
 - **A spell or an item on your bars**: choose what a left click on your health bar and on your power bar uses, such as a potion, a bandage or a defensive spell.
 
 ## For druids, mages, priests and paladins

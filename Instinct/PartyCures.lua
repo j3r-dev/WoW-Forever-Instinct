@@ -7,8 +7,8 @@
 --   the first one: Abolish Poison (Cure Poison until it is learned), Remove Curse;
 --   the second one: Rejuvenation, Regrowth;
 --   the third one: Healing Touch.
--- A square shows the icon of its left click, or of the right one without any. What it
--- tells depends on what they cast:
+-- A square shows the icon of its left click, and the right one's over a quarter of it, in
+-- its bottom right corner; or the only one's. What it tells depends on what they cast:
 --   a cure: when a debuff that it removes is on the member, the square takes the color of
 --   its type (green for a poison, purple for a curse...) and shows its icon, both blinking,
 --   and its time left;
@@ -95,7 +95,8 @@ local DRUID_SQUARES = { { 2893, 2782 }, { 774, 8936 }, { 5185 } } -- by default:
 -- settings: of its left click, then of its right one (ns.db), as the bars' (BarClicks.lua).
 -- What setUp makes of them:
 --   1 and 2: what each click does (actionFor), nil for nothing; first: the one whose icon
---   shows, nil if the square is off; debuffs: the types it cures, nil for none;
+--   shows, nil if the square is off; second: the one in its corner, nil with one click
+--   only; debuffs: the types it cures, nil for none;
 --   heals: whether a click heals;
 --   near: whether its range is checked here.
 local SQUARES = {}
@@ -180,6 +181,17 @@ local function countOn(own)
     return count
 end
 
+-- The icon of a square's second click: over the bottom right quarter of the first one's.
+-- Filled by setUpSquare. parent: what it shows with.
+local function addCorner(square, parent)
+    local corner = CreateFrame("Frame", nil, parent)
+    corner:SetPoint("TOPLEFT", square.iconPlace, "CENTER")
+    corner:SetPoint("BOTTOMRIGHT", square.iconPlace)
+    corner.icon = ns.bars.addIcon(corner)
+    square.corners[#square.corners + 1] = corner
+    return corner
+end
+
 -- The time left of an aura, which the game writes over `picture`, a part of its icon.
 local function addTimeLeft(auraButton, picture)
     local texts = CreateFrame("Frame", nil, auraButton)
@@ -192,8 +204,8 @@ local function addTimeLeft(auraButton, picture)
 end
 
 -- Called by the game as it creates the debuff's icon: the parts it fills.
-local function setUpDebuff(auraButton, place, iconPlace)
-    auraButton:SetAllPoints(place)
+local function setUpDebuff(auraButton, square)
+    auraButton:SetAllPoints(square.place)
     local picture = CreateFrame("Frame", nil, auraButton) -- the color and the icon, which blink
     picture:SetAllPoints()
     local color = picture:CreateTexture(nil, "BACKGROUND")
@@ -203,10 +215,13 @@ local function setUpDebuff(auraButton, place, iconPlace)
         style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset, -- only its color changes
     })
     local icon = CreateFrame("Frame", nil, picture)
-    icon:SetAllPoints(iconPlace)
+    icon:SetAllPoints(square.iconPlace)
     auraButton:SetIcon(ns.bars.addIcon(icon))
     ns.bars.addBlink(auraButton, picture)
-    addTimeLeft(auraButton, icon) -- doesn't blink: readable
+    -- These don't blink: readable.
+    local corner = addCorner(square, auraButton)
+    corner:SetFrameLevel(icon:GetFrameLevel() + 1)
+    addTimeLeft(auraButton, corner)
 end
 
 -- Lit under the mouse.
@@ -223,6 +238,12 @@ function partyCures.createCastButton(name, parent, cellButton)
     button:SetAttribute("unit", cellButton.unit)
     addLight(button)
     return button
+end
+
+-- With nothing to do: grey and faint.
+local function makeIdle(icon)
+    icon:SetDesaturated(true)
+    icon:SetAlpha(IDLE_ICON_ALPHA)
 end
 
 -- A square. What it shows is in its `place`, under the cell's button too, whose icons
@@ -245,12 +266,19 @@ local function createSquare(number, cellButton)
     background:SetColorTexture(SQUARE_COLOR.r, SQUARE_COLOR.g, SQUARE_COLOR.b, SQUARE_COLOR.a)
     square.iconPlace = CreateFrame("Frame", nil, place) -- the bright icon, sized by setUp
     square.iconPlace:SetPoint("CENTER")
+    square.iconPlace:SetFrameLevel(place:GetFrameLevel() + 2) -- over the idle corner
     square.icon = ns.bars.addIcon(square.iconPlace)
     square.idleIcon = place:CreateTexture(nil, "ARTWORK") -- under it
     square.idleIcon:SetAllPoints(square.iconPlace)
-    square.idleIcon:SetDesaturated(true)
-    square.idleIcon:SetAlpha(IDLE_ICON_ALPHA)
     ns.bars.cropIcon(square.idleIcon)
+    makeIdle(square.idleIcon)
+    square.corners = {} -- over the bright icon, the idle one, and the debuff's once there is one
+    addCorner(square, square.iconPlace)
+    local idleCorner = addCorner(square, place)
+    makeIdle(idleCorner.icon)
+    local backdrop = idleCorner:CreateTexture(nil, "BACKGROUND") -- hides the idle icon under it
+    backdrop:SetAllPoints()
+    backdrop:SetColorTexture(0, 0, 0, 1)
     return square
 end
 
@@ -261,7 +289,7 @@ local function createDebuff(square, unit)
     square.auras:SetUnit(unit)
     square.auras:AddAuraSlot("debuff", "HARMFUL", {
         candidateFilters = { includeDispelTypes = {} }, -- setUp's
-        initializeFrame = function(auraButton) setUpDebuff(auraButton, square.place, square.iconPlace) end,
+        initializeFrame = function(auraButton) setUpDebuff(auraButton, square) end,
     })
 end
 
@@ -484,6 +512,7 @@ local function readOptions()
             end
         end
         square.first = square[1] or square[2]
+        square.second = square[1] and square[2]
         square.near = square.first ~= nil and square.first.kind == "spell" and not square.first.heals
         healing = healing or square.heals
     end
@@ -496,9 +525,6 @@ local function setUpSquare(square, number, cellButton)
     square:SetSize(width, height)
     square.iconPlace:SetSize(width, width)
     for click in ipairs(does.settings) do setClick(square, click, does[click]) end
-    local _, icon = ns.barClicks.nameAndIcon(does.first.kind, does.first.id)
-    square.icon:SetTexture(icon)
-    square.idleIcon:SetTexture(icon)
     if not does.heals then square.iconPlace:SetAlpha(does.debuffs and 0 or 1) end -- else by updateHeals
     square.place.rangeAlpha = nil -- it may have followed the cell's opacity since (updateOpacity)
     if does.near then ns.dimOutOfRange(square.place, does.first.name, cellButton.unit) end
@@ -507,6 +533,13 @@ local function setUpSquare(square, number, cellButton)
         square.auras:SetAuraSlotCandidateFilters("debuff", { includeDispelTypes = does.debuffs })
     end
     if square.auras then square.auras:SetShown(does.debuffs ~= nil) end
+    local function iconOf(action) return (select(2, ns.barClicks.nameAndIcon(action.kind, action.id))) end
+    square.icon:SetTexture(iconOf(does.first))
+    square.idleIcon:SetTexture(iconOf(does.first))
+    for _, corner in ipairs(square.corners) do
+        corner:SetShown(does.second ~= nil)
+        if does.second then corner.icon:SetTexture(iconOf(does.second)) end
+    end
 end
 
 -- Creates those needed, in their order.

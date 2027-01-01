@@ -95,9 +95,9 @@ ns.L = {
     OPTION_SQUARE_TOOLTIP = "What this click on the button, at the end of each cell, uses on the member. Once a button has a "
         .. "spell or an item, the settings of the next one show below; with nothing on both clicks, it hides. In the list: the "
         .. "cures and the heals of your class, in grey those you don't know yet, your other spells, then the items worn or in "
-        .. "your bags that have a use. The button shows the icon of its left click. If one of its two clicks cures, it blinks "
-        .. "while the member has a debuff to remove, in the color of its type; if one heals, it lights up while the member "
-        .. "lacks health.",
+        .. "your bags that have a use. The button shows the icon of its left click, and the right one's in its corner. If "
+        .. "one of its two clicks cures, it blinks while the member has a debuff to remove, in the color of its type; if "
+        .. "one heals, it lights up while the member lacks health.",
     OPTION_THIRD_SQUARE_TOOLTIP = " From the third one on, the buttons show in your group only, and in the other group of a raid of 10.",
     OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
     OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
