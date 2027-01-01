@@ -2,8 +2,8 @@
 -- or the minimap's addons menu): the bars' size, texts and low health border,
 -- their opacity, their hiding out of combat, what a click on them uses, the
 -- target's bar, debuffs and target, Blizzard's target frame, the enemies' bars, the
--- group's and the raid's cells (for druids, their cures, and who lacks the player's
--- buffs, for the classes that have some), for druids the procs' sound and alerts and
+-- group's and the raid's cells (their buttons, for druids Swiftmend, and who lacks the
+-- player's buffs, for the classes that have some), for druids the procs' sound and alerts and
 -- Innervate's border, and for warriors Battle Shout's icon. The game saves each value
 -- in InstinctDB (ns.db, see ns.DEFAULTS in Core.lua), and it applies at once (the bars'
 -- and the cells', once out of combat).
@@ -130,16 +130,19 @@ function options.init()
         addSlider("raidCellWidth", L.OPTION_RAID_WIDTH, 60, 160, 5, nil, applyGroup),
         addCheckbox("raidLines", L.OPTION_RAID_LINES, applyGroup, L.OPTION_RAID_LINES_TOOLTIP),
     }
-    if ns.isDruid then
-        for number = 1, 3 do
-            local tooltip = L.OPTION_SQUARE_TOOLTIP .. (number == 3 and L.OPTION_THIRD_SQUARE_TOOLTIP or "")
-            for _, side in ipairs({ "Left", "Right" }) do
-                local name = side == "Left" and L.OPTION_SQUARE_LEFT or L.OPTION_SQUARE_RIGHT
-                table.insert(groupOptions, Settings.CreateDropdown(category,
-                    register("square" .. number .. side, name:format(number), Settings.VarType.Number, applyGroup),
-                    ns.partyCures.choices, tooltip))
-            end
+    -- The settings of the next square show once this one has something to do.
+    for number, square in ipairs(ns.partyCures.SQUARES) do
+        local tooltip = L.OPTION_SQUARE_TOOLTIP .. (number > 2 and L.OPTION_THIRD_SQUARE_TOOLTIP or "")
+        for click, key in ipairs(square.settings) do
+            local name = click == 1 and L.OPTION_SQUARE_LEFT or L.OPTION_SQUARE_RIGHT
+            local option = Settings.CreateDropdown(category,
+                register(key, name:format(number), Settings.VarType.String, applyGroup),
+                function() return ns.partyCures.choices(key) end, tooltip)
+            option:AddShownPredicate(function() return ns.partyCures.isOffered(number) end)
+            table.insert(groupOptions, option)
         end
+    end
+    if ns.isDruid then
         table.insert(groupOptions, addCheckbox("partySwiftmend", L.OPTION_PARTY_SWIFTMEND, applyGroup,
             L.OPTION_PARTY_SWIFTMEND_TOOLTIP))
     end

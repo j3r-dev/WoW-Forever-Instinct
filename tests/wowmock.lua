@@ -1007,7 +1007,7 @@ function M.newWorld(opts)
             elseif acts and actionType == "macro" then
                 W.macros[#W.macros + 1] = self.attributes["*macrotext" .. number]
             elseif acts and actionType == "item" then
-                W.casts[#W.casts + 1] = { self.attributes.item, self.attributes.unit }
+                W.casts[#W.casts + 1] = { self.attributes["*item" .. number] or self.attributes.item, self.attributes.unit }
             elseif acts and actionType == "target" then
                 W.targeted[#W.targeted + 1] = self.attributes.unit
             elseif acts and actionType == "togglemenu" then
@@ -1382,7 +1382,13 @@ function M.newWorld(opts)
         end,
         CreateDropdown = function(category, setting, options, tooltip)
             assert(type(options) == "function", "a dropdown's choices are a function")
-            local initializer = { kind = "dropdown", setting = setting, options = options, tooltip = tooltip }
+            local initializer = { kind = "dropdown", setting = setting, options = options, tooltip = tooltip, predicates = {} }
+            -- In the panel only while they all say so; the game checks them again at each change of a setting.
+            function initializer:AddShownPredicate(predicate) table.insert(self.predicates, predicate) end
+            function initializer:ShouldShow()
+                for _, predicate in ipairs(self.predicates) do if not predicate() then return false end end
+                return true
+            end
             function initializer:SetParentInitializer(parent, modifier) self.parent, self.modifier = parent, modifier end
             setting.initializer = initializer
             table.insert(category.initializers, initializer)

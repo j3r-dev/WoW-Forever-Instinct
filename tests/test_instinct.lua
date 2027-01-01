@@ -883,7 +883,7 @@ end
 eq(table.concat(layout, ", "), "Bars, width, barHeight, fontSize, showPercent, showValue, lowHealth, "
     .. "Opacity of the bars, healthOpacity, manaOpacity, powerOpacity, targetOpacity, "
     .. "Out of combat, hideWhenIdle, idleDelay, Left click on the bars, healthClick, manaClick, Target, targetWidth, onlyMyDebuffs, aurasUp, showTargetOfTarget, targetCast, hideBlizzardTarget, "
-    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, square1Left, square1Right, square2Left, square2Right, square3Left, square3Right, partySwiftmend, missingBuffs, "
+    .. "Enemies, enemyBars, enemyTargets, enemyAuras, Group and raid, groupFrames, ownGroupWidth, cellHeight, raidCellWidth, raidLines, button1Left, button1Right, button2Left, button2Right, button3Left, button3Right, button4Left, button4Right, button5Left, button5Right, button6Left, button6Right, partySwiftmend, missingBuffs, "
     .. "Druid, sound, clearcasting, eclipse, innervateMana", "options: their order")
 eq(O.settings.width.variable, "Instinct_width", "options: variable names")
 eq(O.settings.width.name, "Bar width", "options: width's name")
@@ -920,8 +920,8 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
     "options: what takes the target's opacity")
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
-                            enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, square1Left = 2893, square1Right = 2782, square2Left = 774,
-                            square2Right = 8936, square3Left = 5185, square3Right = 17116, partySwiftmend = true, missingBuffs = true }) do
+                            enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, button1Left = "spell:2893", button1Right = "spell:2782", button2Left = "spell:774",
+                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "spell:17116", partySwiftmend = true, missingBuffs = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -1702,7 +1702,7 @@ local B = M.newWorld()
 B.login()
 local bb = B.bars()
 local bnames = { [bb.frame] = "bars" }
-local NO_BUTTON = { attributes = {}, regions = {}, points = {}, anchor = function() end, click = function() end }
+local NO_BUTTON = { attributes = {}, regions = {}, points = {}, anchor = function() end, click = function() end, IsVisible = function() return false end }
 local onHealth = B.env.InstinctHealthClick or NO_BUTTON
 local onMana = B.env.InstinctManaClick or NO_BUTTON
 for _, case in ipairs({ { onHealth, 22812, "TOP", "Barkskin" }, { onMana, 29166, "BOTTOM", "Innervate" } }) do
@@ -2602,7 +2602,7 @@ for i, name in ipairs(MEMBERS) do
     local picture = button.classIcon
     eq(size(picture) .. " " .. shownEdges({ unpack(picture.regions, 1, 4) }), "22x22 4", msg .. ": its class's icon, small, in a thin black border")
     check(picture.parent == cell and picture.texture.points[1][1] == "ALL", msg .. ": dimmed with it")
-    check(button.squares == nil and button.missingBuff == nil, msg .. ": no cures for a warrior")
+    check(#button.squares == 0 and button.swiftmend == nil and button.missingBuff == nil, msg .. ": no square button for a warrior, by default")
     eq(anchor(button.health, "BOTTOMRIGHT", { [cell] = "cell" }), "BOTTOMRIGHT cell BOTTOMRIGHT 0 9", msg .. ": its health")
     eq(anchor(button.power, "BOTTOMLEFT", { [cell] = "cell" }) .. " " .. button.power.height, "BOTTOMLEFT cell BOTTOMLEFT 0 0 8",
         msg .. ": its power under it")
@@ -3024,7 +3024,7 @@ for _, key in ipairs({ "ownGroupWidth", "cellHeight", "raidCellWidth", "raidLine
     eq(initializer.modifier(), false, "group: " .. key .. " greyed out when it is off")
     GC.env.InstinctDB.groupFrames = true
 end
-for _, key in ipairs({ "square1Left", "square1Right", "square2Left", "square2Right", "square3Left", "square3Right", "partySwiftmend", "missingBuffs" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
+for _, key in ipairs({ "partySwiftmend", "missingBuffs" }) do eq(GC.settings[key], nil, "warrior: no option " .. key) end
 GC.printed = {}
 GC.slash("/inst diag")
 contains(GC.printed, "Group frames: shown", "group: diag, shown")
@@ -3173,10 +3173,15 @@ testGroupCells()
 local function cure(world, name) return world.env["InstinctSquare1_" .. name] or NO_BUTTON end
 -- Turns a square on, with its default spells, or off, with none.
 local SQUARE_SPELLS = { { 2893, 2782 }, { 774, 8936 }, { 5185, 17116 } }
+-- left, right: a spell's ID, an item's setting, or 0 for nothing.
+local function setClicks(world, number, left, right)
+    for side, value in pairs({ Left = left, Right = right }) do
+        if type(value) == "number" then value = value == 0 and "none" or "spell:" .. value end
+        world.settings["button" .. number .. side]:SetValue(value)
+    end
+end
 local function setSquare(world, number, on)
-    local spells = on and SQUARE_SPELLS[number] or { 0, 0 }
-    world.settings["square" .. number .. "Left"]:SetValue(spells[1])
-    world.settings["square" .. number .. "Right"]:SetValue(spells[2])
+    setClicks(world, number, unpack(on and SQUARE_SPELLS[number] or { 0, 0 }))
 end
 local function castsOf(world, name, square)
     world.casts = {}
@@ -3274,32 +3279,33 @@ PC.leaveCombat()
 -- The option.
 setSquare(PC, 1, false)
 eq(tostring(cure(PC, "party1"):IsVisible()) .. " " .. shownCells(PC) .. " " .. cellWidth(memberCell(PC, "party1")),
-    "false player party1 220", "cures: off, the cells take their room")
+    "false player party1 184", "cures: off, the next one in its room")
 setSquare(PC, 1, true)
 check(cure(PC, "party1"):IsVisible(), "cures: on again at once")
 PC.settings.cellHeight:SetValue(48)
 eq(size(cure(PC, "party1")) .. " " .. cellWidth(memberCell(PC, "party1")), "36x36 182", "cures: resized with the cells")
 PC.settings.cellHeight:SetValue(42)
 -- The poisons' spell: the one chosen.
-PC.settings.square1Left:SetValue(8946)
+PC.settings.button1Left:SetValue("spell:8946")
 eq(castsOf(PC, "party1"), "Cure Poison party1, Remove Curse party1", "cures: Cure Poison chosen, still Remove Curse")
 eq(cure(PC, "party1").idleIcon.texture, "cure.blp", "cures: the icon of the one chosen")
 PC.enterCombat()
-PC.settings.square1Left:SetValue(2893)
+PC.settings.button1Left:SetValue("spell:2893")
 eq(castsOf(PC, "party1"), "Cure Poison party1, Remove Curse party1", "cures: another choice in combat, not yet")
 PC.leaveCombat()
 eq(castsOf(PC, "party1"), "Abolish Poison party1, Remove Curse party1", "cures: Abolish Poison chosen, at the end of combat")
-for _, key in ipairs({ "square1Left", "square1Right", "square2Left", "square2Right", "square3Left", "square3Right", "partySwiftmend", "missingBuffs" }) do
+for _, key in ipairs({ "button1Left", "button1Right", "button2Left", "button2Right", "button3Left", "button3Right", "partySwiftmend", "missingBuffs" }) do
     check(PC.settings[key].initializer.parent == PC.settings.groupFrames.initializer, "cures: " .. key .. " under the group's checkbox")
 end
 PC.printed = {}
 PC.slash("/inst diag")
-contains(PC.printed, "Square 1, left click: Abolish Poison", "cures: diag, the poisons")
-contains(PC.printed, "Square 1, right click: Remove Curse", "cures: diag, the curses")
+contains(PC.printed, "Button 1, left click: Abolish Poison", "cures: diag, the poisons")
+contains(PC.printed, "Button 1, right click: Remove Curse", "cures: diag, the curses")
 PC.slash("/inst diag")
 setSquare(PC, 1, false)
+PC.printed = {}
 PC.slash("/inst diag")
-contains(PC.printed, "Square 1, left click: nothing (in the options)", "cures: diag, off")
+check(not table.concat(PC.printed, "\n"):find("Button 1", 1, true), "cures: diag, nothing on this one")
 clean(PC, "cures")
 -- The spells known: the squares with the first one, then more as they are learned.
 local PL = M.newWorld()
@@ -3307,11 +3313,11 @@ for _, id in ipairs({ 2782, 2893, 8946 }) do PL.spells[id].known = false end
 PL.login()
 PL.setParty({ name = "Bob" })
 eq(shownCells(PL) .. " " .. tostring(cure(PL, "party1"):IsVisible()) .. " " .. cellWidth(memberCell(PL, "party1")),
-    "player party1 false 220", "cures: no square before the first spell")
+    "player party1 false 184", "cures: no square before the first spell")
 PL.printed = {}
 PL.slash("/inst diag")
-contains(PL.printed, "Square 1, left click: Abolish Poison, NOT KNOWN", "cures: diag, no spell for the poisons")
-contains(PL.printed, "Square 1, right click: Remove Curse, NOT KNOWN", "cures: diag, nor for the curses")
+contains(PL.printed, "Button 1, left click: Abolish Poison, NOT KNOWN", "cures: diag, no spell for the poisons")
+contains(PL.printed, "Button 1, right click: Remove Curse, NOT KNOWN", "cures: diag, nor for the curses")
 PL.slash("/inst diag")
 local function curedTypes(world)
     local list = {}
@@ -3332,10 +3338,6 @@ eq(castsOf(PL, "party1"), "Cure Poison party1", "cures: spells learned in combat
 PL.leaveCombat()
 eq(castsOf(PL, "party1") .. ", " .. curedTypes(PL), "Abolish Poison party1, Remove Curse party1, Curse Poison",
     "cures: the best poison spell and the curses, at the end of combat")
-PL.settings.square1Left:SetValue(8946)
-PL.spells[8946].known = false
-PL.fire("SPELLS_CHANGED")
-eq(castsOf(PL, "party1"), "Abolish Poison party1, Remove Curse party1", "cures: Cure Poison chosen but not known, the other one")
 PL.spells[2782].known = false
 PL.fire("SPELLS_CHANGED")
 eq(castsOf(PL, "party1"), "Abolish Poison party1", "cures: the curses' spell followed alone too")
@@ -3368,7 +3370,7 @@ local function cellWidths(world, name)
     return ("%g of %g"):format(cellWidth(button), button.width)
 end
 local HW = M.newWorld()
-HW.env.InstinctDB = { square3Left = 0, square3Right = 0 } -- without the third square, tested below
+HW.env.InstinctDB = { button3Left = "none", button3Right = "none" } -- without the third square, tested below
 HW.login()
 HW.setParty({ name = "Bob", health = 100, healthMax = 100 }, { name = "Lea", health = 50, healthMax = 100 })
 for _, name in ipairs(MEMBERS) do
@@ -3439,24 +3441,21 @@ health(HW, 1, { health = 2 })
 eq(percents, 1, "heals: off, the health only read for its percentage")
 HW.env.UnitHealthPercent = percentOf
 HW.printed = {}
-HW.slash("/inst diag")
-contains(HW.printed, "Square 2, right click: nothing (in the options)", "heals: diag, off")
 setSquare(HW, 2, true)
 HW.slash("/inst diag")
-HW.slash("/inst diag")
-contains(HW.printed, "Square 2, left click: Rejuvenation", "heals: diag, the left click")
-contains(HW.printed, "Square 2, right click: Regrowth", "heals: diag, the right click")
+contains(HW.printed, "Button 2, left click: Rejuvenation", "heals: diag, the left click")
+contains(HW.printed, "Button 2, right click: Regrowth", "heals: diag, the right click")
 HW.slash("/inst diag")
 eq(tostring(heal(HW, "party1"):IsVisible()) .. " " .. icons(HW, { "party1" }) .. " " .. cellWidths(HW, "party1"), "true 0 184 of 280",
     "heals: on again at once, the health up to date")
 setSquare(HW, 1, false)
 eq(tostring(cure(HW, "party1"):IsVisible()) .. " " .. tostring(heal(HW, "party1"):IsVisible()) .. " " .. cellWidths(HW, "party1"),
-    "false true 220 of 280", "heals: without the cures' squares")
+    "false true 184 of 244", "heals: without the cures' squares")
 eq(HW.env.InstinctSquare2_pet, nil, "heals: none for the pets")
 clean(HW, "heals")
 -- In a raid.
 local HR = M.newWorld()
-HR.env.InstinctDB = { square3Left = 0, square3Right = 0 }
+HR.env.InstinctDB = { button3Left = "none", button3Right = "none" }
 HR.login()
 HR.player.group = 1
 HR.setRaid(HR.player, { name = "Ann", group = 2, health = 1, healthMax = 2 })
@@ -3466,14 +3465,14 @@ eq(casts(HR, "raid2") .. ", " .. icons(HR, { "raid2" }), "Rejuvenation raid2, Re
 clean(HR, "heals, raid")
 -- The spells known.
 local HL = M.newWorld()
-HL.env.InstinctDB = { square3Left = 0, square3Right = 0 }
+HL.env.InstinctDB = { button3Left = "none", button3Right = "none" }
 HL.spells[774].known, HL.spells[8936].known = false, false
 HL.login()
 HL.setParty({ name = "Bob" })
 eq(tostring(heal(HL, "party1"):IsVisible()) .. " " .. cellWidths(HL, "party1"), "false 184 of 244", "heals: no square before the first spell")
 HL.printed = {}
 HL.slash("/inst diag")
-contains(HL.printed, "Square 2, left click: Rejuvenation, NOT KNOWN", "heals: diag, not known")
+contains(HL.printed, "Button 2, left click: Rejuvenation, NOT KNOWN", "heals: diag, not known")
 HL.slash("/inst diag")
 HL.spells[774].known = true
 HL.fire("SPELLS_CHANGED")
@@ -3557,7 +3556,7 @@ TW.fire("SPELL_UPDATE_COOLDOWN")
 eq(icons(), "1 false, 1 false", "touch: without the small icon while on cooldown")
 TW.printed = {}
 TW.slash("/inst diag")
-contains(TW.printed, "Square 3, left click: Healing Touch", "touch: diag, on")
+contains(TW.printed, "Button 3, left click: Healing Touch", "touch: diag, on")
 contains(TW.printed, "Nature's Swiftness: on cooldown", "touch: diag, on cooldown")
 TW.advance(1)
 eq(icons(), "1 false, 1 false", "touch: still on cooldown")
@@ -3580,8 +3579,7 @@ setSquare(TW, 3, false)
 eq(tostring(touch(TW, "party1"):IsVisible()) .. " " .. tostring(touch(TW, "party1").place:IsVisible()) .. " " .. memberCell(TW, "party1").width,
     "false false 244", "touch: off, without its room")
 TW.slash("/inst diag")
-contains(TW.printed, "Square 3, left click: nothing (in the options)", "touch: diag, off")
-contains(TW.printed, "Nature's Swiftness: in no square, or NOT KNOWN", "touch: diag, off with it")
+contains(TW.printed, "Nature's Swiftness: on no button, or NOT KNOWN", "touch: diag, off")
 TW.slash("/inst diag")
 setSquare(TW, 3, true)
 -- In the other group of a raid of 10 too; not in a bigger raid, which lacks the room.
@@ -3591,7 +3589,8 @@ local ann, cid = { name = "Ann", group = 2, health = 50, healthMax = 100 }, { na
 TW.setRaid(TW.player, ann)
 local function raidTouch(name)
     local square, button = touch(TW, name), memberCell(TW, name)
-    return ("%s %s %g of %g"):format(tostring(square:IsVisible()), tostring(square.place:IsVisible()), cellWidth(button), button.width)
+    local placeShows = square.place ~= nil and square.place:IsVisible() -- not created while it never showed
+    return ("%s %s %g of %g"):format(tostring(square:IsVisible()), tostring(placeShows), cellWidth(button), button.width)
 end
 local hers = touch(TW, "raid2")
 eq(raidTouch("raid2") .. ", " .. size(hers) .. " " .. size(hers.iconPlace) .. " "
@@ -3649,7 +3648,7 @@ TT.spells[5185].known = false
 TT.fire("SPELLS_CHANGED")
 eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. memberCell(TT, "player").width, "false 280", "touch: not without any of the two")
 TT.slash("/inst diag")
-contains(TT.printed, "Square 3, left click: Healing Touch, NOT KNOWN", "touch: diag, not known")
+contains(TT.printed, "Button 3, left click: Healing Touch, NOT KNOWN", "touch: diag, not known")
 TT.slash("/inst diag")
 TT.spells[17116].known, TT.spells[5185].known = true, true
 TT.fire("SPELLS_CHANGED")
@@ -3662,10 +3661,7 @@ testTouch()
 -- What a square shows follows the spells chosen.
 local function testSquareChoices()
 local function square(world, number, name) return world.env["InstinctSquare" .. number .. "_" .. name] or NO_BUTTON end
-local function choose(world, number, left, right)
-    world.settings["square" .. number .. "Left"]:SetValue(left)
-    world.settings["square" .. number .. "Right"]:SetValue(right)
-end
+local choose = setClicks
 -- Its clicks; its icon, how bright; what it cures, "-" for nothing.
 local function state(world, number, name)
     local this = square(world, number, name)
@@ -3684,26 +3680,28 @@ CW.login()
 CW.setParty({ name = "Bob", health = 50, healthMax = 100 }, { name = "Lea", health = 100, healthMax = 100 })
 -- The choices.
 local labels, values = {}, {}
-for i, choice in ipairs(CW.settings.square2Right.initializer.options()) do labels[i], values[i] = choice.label, choice.value end
-eq(table.concat(values, " "), "0 2893 8946 2782 774 8936 5185 17116 18562 408120 29166 1126 21849 467 20484 437138",
-    "squares: nothing, then each spell that goes on a member")
-eq(labels[1] .. ", " .. labels[2] .. ", " .. labels[14], "Nothing, |Tabolish.blp:16|t Abolish Poison, |Tthorns.blp:16|t Thorns", "squares: their icons and names")
+for i, choice in ipairs(CW.settings.button2Right.initializer.options()) do labels[i], values[i] = choice.label, choice.value end
+eq(table.concat(values, " "), "none spell:2893 spell:8946 spell:2782 spell:774 spell:8936 spell:5185 spell:17116 spell:18562 spell:408120 "
+    .. "spell:467 spell:1126 spell:22812 spell:29166 item:11832 item:118 item:6948",
+    "squares: nothing, the druid's cures and heals, the other spells known but those that harm, then the items with a use")
+eq(labels[1] .. ", " .. labels[2] .. ", " .. labels[11] .. ", " .. labels[16], "Nothing, |Tabolish.blp:16|t Abolish Poison, |Tthorns.blp:16|t Thorns, |T134829:16|t Minor Healing Potion",
+    "squares: their icons and names")
 eq(labels[8] .. ", " .. labels[9], "|Tswiftness.blp:16|t |cff808080Nature's Swiftness + Healing Touch|r, |Tswiftmend.blp:16|t |cff808080Swiftmend|r",
     "squares: in grey, those not known")
 CW.spells[17116].known = true
 CW.fire("SPELLS_CHANGED")
-eq(CW.settings.square3Left.initializer.options()[8].label, "|Tswiftness.blp:16|t Nature's Swiftness + Healing Touch", "squares: no longer once learned")
+eq(CW.settings.button3Left.initializer.options()[8].label, "|Tswiftness.blp:16|t Nature's Swiftness + Healing Touch", "squares: no longer once learned")
 local titles = {}
 for _, world in ipairs({ CW, F }) do
     for number = 1, 3 do
-        titles[#titles + 1] = world.settings["square" .. number .. "Left"].name .. ", " .. world.settings["square" .. number .. "Right"].name
+        titles[#titles + 1] = world.settings["button" .. number .. "Left"].name .. ", " .. world.settings["button" .. number .. "Right"].name
     end
 end
-eq(titles[1] .. "; " .. titles[3] .. "; " .. titles[5], "Square 1, left click, Square 1, right click; Square 3, left click, Square 3, right click; Carré 2, clic gauche, Carré 2, clic droit",
+eq(titles[1] .. "; " .. titles[3] .. "; " .. titles[5], "Button 1, left click, Button 1, right click; Button 3, left click, Button 3, right click; Bouton 2, clic gauche, Bouton 2, clic droit",
     "squares: the options' names")
-for number, expected in ipairs({ false, false, true }) do
-    eq(CW.settings["square" .. number .. "Left"].initializer.tooltip:find("The third square", 1, true) ~= nil, expected,
-        "squares: where the third one shows, in the description of the square " .. number)
+for number, expected in ipairs({ false, false, true, true }) do
+    eq(CW.settings["button" .. number .. "Left"].initializer.tooltip:find("From the third one on", 1, true) ~= nil, expected,
+        "squares: where the third one shows, in the description of the button " .. number)
 end
 -- By default.
 eq(state(CW, 1, "party1"), "Abolish Poison party1, Remove Curse party1 | abolish.blp 0 | Curse Poison", "squares: the first one cures")
@@ -3732,6 +3730,9 @@ choose(CW, 2, 467, 0)
 eq(dims(2), 0.4, "squares: another spell there, dimmed at once")
 choose(CW, 2, 774, 8936)
 eq(dims(2), 1, "squares: a heal again, no longer")
+choose(CW, 2, 467, 0)
+eq(dims(2), 0.4, "squares: the other spell back, dimmed again")
+choose(CW, 2, 774, 8936)
 CW.party[1].outOfRange = nil
 CW.advance(0.3)
 eq(dims(1), 1, "squares: back in both")
@@ -3795,8 +3796,8 @@ CW.settings.missingBuffs:SetValue(true)
 CW.party[2].outOfRange = true
 CW.advance(0.3)
 eq(checks .. " " .. memberCell(CW, "party2").missingBuff.alpha .. " " .. square(CW, 1, "party2").place.alpha, "2 0.4 1", "squares: once per member for Mark of the Wild's icon")
-CW.spells[437138] = nil
-eq(#CW.settings.square1Left.initializer.options(), 15, "squares: a spell that the game doesn't have, not in the list")
+CW.spells[408120] = nil
+eq(#CW.settings.button1Left.initializer.options(), #values - 1, "squares: a spell that the game doesn't have, not in the list")
 clean(CW, "squares' choices")
 -- The health is secret: the same.
 local CS = M.newWorld({ secret = true })
@@ -3807,6 +3808,164 @@ eq(state(CS, 1, "party1"), "Healing Touch party1, Remove Curse party1 | touch.bl
 clean(CS, "squares' choices, secret")
 end
 testSquareChoices()
+
+-- 17c2. The square buttons of every class: as many as have something to do ---------------------------------
+local function testButtons()
+local function square(world, number, name) return world.env["InstinctSquare" .. number .. "_" .. name] or NO_BUTTON end
+-- Those that show on a member, with what their clicks do.
+local function buttonsOf(world, name)
+    local list = {}
+    for number = 1, 7 do
+        if square(world, number, name):IsVisible() then list[#list + 1] = number .. ": " .. castsOf(world, name, square(world, number, name)) end
+    end
+    return table.concat(list, "; ")
+end
+-- The buttons whose settings the options show.
+local function offered(world)
+    local list = {}
+    for number = 1, 6 do
+        local left, right = world.settings["button" .. number .. "Left"].initializer, world.settings["button" .. number .. "Right"].initializer
+        eq(left:ShouldShow(), right:ShouldShow(), "buttons: both clicks of the button " .. number .. " in the options, or none")
+        if left:ShouldShow() then list[#list + 1] = number end
+    end
+    return table.concat(list, " ")
+end
+local function choicesOf(world, key)
+    local list, labels = {}, {}
+    for _, choice in ipairs(world.settings[key].initializer.options()) do list[#list + 1], labels[choice.value] = choice.value, choice.label end
+    return table.concat(list, " "), labels
+end
+local function typesOf(this)
+    local list = {}
+    for dispelType in pairs(this.auras.slots.debuff.options.candidateFilters.includeDispelTypes) do list[#list + 1] = dispelType end
+    table.sort(list)
+    return table.concat(list, " ")
+end
+local WB = M.newWorld({ class = "WARRIOR" })
+WB.spells = {
+    [355] = { name = "Taunt", known = true, harmful = true },
+    [6673] = { name = "Battle Shout", texture = "shout.blp" },
+    [5242] = { name = "Battle Shout", known = true, lowRank = true, texture = "shout.blp" },
+    [6192] = { name = "Battle Shout", known = true, texture = "shout.blp" },
+}
+WB.login()
+WB.setParty({ name = "Bob", health = 1, healthMax = 2 })
+-- Nothing by default.
+eq(buttonsOf(WB, "party1") .. offered(WB), "1", "buttons, warrior: none by default, the first one's settings only")
+eq(cellWidth(memberCell(WB, "party1")) .. " of " .. memberCell(WB, "party1").width, "220 of 244", "buttons, warrior: no room taken")
+eq(choicesOf(WB, "button1Left"), "none spell:6192 item:11832 item:118 item:6948", "buttons, warrior: the spells known but those that harm, and the items")
+WB.printed = {}
+WB.slash("/inst diag")
+contains(WB.printed, "Buttons: none", "buttons, warrior: diag, none")
+check(not table.concat(WB.printed, "\n"):find("Swift", 1, true), "buttons, warrior: diag, nothing of the druids'")
+WB.slash("/inst diag")
+-- One, then two: the next one's settings each time.
+setClicks(WB, 1, "item:118", 0)
+eq(buttonsOf(WB, "party1") .. " " .. offered(WB), "1: item:118 party1 1 2", "buttons, warrior: an item, used on the member")
+eq(buttonsOf(WB, "player"), "1: item:118 player", "buttons, warrior: on oneself too")
+eq(cellWidth(memberCell(WB, "party1")) .. " of " .. memberCell(WB, "party1").width, "184 of 244", "buttons, warrior: the cell leaves the first one its room")
+check(WB.env.InstinctSquaresToggle:IsVisible(), "buttons, warrior: the button that hides them too")
+local potion = square(WB, 1, "party1")
+eq(tostring(potion.icon.texture) .. " " .. potion.iconPlace:seenAlpha(), "134829 1", "buttons, warrior: an item's icon, bright")
+setClicks(WB, 2, 6192, "item:6948")
+eq(buttonsOf(WB, "party1") .. " " .. offered(WB), "1: item:118 party1; 2: Battle Shout party1, item:6948 party1 1 2 3", "buttons, warrior: two")
+eq(cellWidth(memberCell(WB, "party1")) .. " of " .. memberCell(WB, "party1").width, "184 of 280", "buttons, warrior: the second one's room added")
+-- The items follow the cell's range, 40 yards; a spell has its own.
+WB.party[1].notInRange = true
+WB.fire("UNIT_IN_RANGE_UPDATE", "party1")
+WB.advance(0.3)
+eq(potion.place.alpha .. " " .. square(WB, 2, "party1").place.alpha, "0.4 1", "buttons, warrior: an item dimmed with the cell")
+WB.party[1].notInRange, WB.party[1].outOfRange = nil, true
+WB.fire("UNIT_IN_RANGE_UPDATE", "party1")
+WB.advance(0.3)
+eq(potion.place.alpha .. " " .. square(WB, 2, "party1").place.alpha, "1 0.4", "buttons, warrior: a spell dimmed by its own range")
+WB.party[1].outOfRange = nil
+WB.printed = {}
+WB.slash("/inst diag")
+contains(WB.printed, "Button 1, left click: Minor Healing Potion", "buttons, warrior: diag, an item")
+contains(WB.printed, "Button 2, left click: Battle Shout", "buttons, warrior: diag, a spell")
+check(not table.concat(WB.printed, "\n"):find("Button 1, right", 1, true), "buttons, warrior: diag, not a click without anything")
+WB.slash("/inst diag")
+-- A spell chosen at a rank that is no longer the highest one: cast by name, and still the choice shown.
+WB.settings.button2Left:SetValue("spell:5242")
+eq(choicesOf(WB, "button2Left"), "none spell:5242 item:11832 item:118 item:6948", "buttons, warrior: a lower rank chosen, in place of the highest one")
+eq(choicesOf(WB, "button1Left"), "none spell:6192 item:11832 item:118 item:6948", "buttons, warrior: the highest one for another click")
+check(buttonsOf(WB, "party1"):find("2: Battle Shout party1", 1, true), "buttons, warrior: a lower rank chosen, cast by name")
+-- An item without any left, still in the list.
+WB.settings.button1Right:SetValue("item:3385")
+eq(choicesOf(WB, "button1Right"), "none spell:6192 item:11832 item:118 item:6948 item:3385", "buttons, warrior: an item without any left, still chosen")
+WB.settings.button1Right:SetValue("none")
+-- As many as six; the third one and the next ones in a small raid only.
+for number = 3, 6 do setClicks(WB, number, "item:118", 0) end
+eq(select(2, buttonsOf(WB, "party1"):gsub("party1;?", "")) .. ", " .. offered(WB), "7, 1 2 3 4 5 6", "buttons, warrior: six at most")
+eq(memberCell(WB, "party1").width, 424, "buttons, warrior: the room of the six")
+WB.player.group = 1
+WB.setRaid(WB.player, { name = "Ann", group = 2 })
+check(square(WB, 6, "raid2"):IsVisible(), "buttons, warrior: all in the other group of a raid of 10")
+WB.setRaid(WB.player, { name = "Ann", group = 2 }, { name = "Cid", group = 3 })
+eq(tostring(square(WB, 2, "raid2"):IsVisible()) .. " " .. tostring(square(WB, 3, "raid2"):IsVisible()) .. " " .. tostring(square(WB, 6, "player"):IsVisible()),
+    "true false true", "buttons, warrior: two in those of a bigger raid, all in one's own group")
+eq(#memberCell(WB, "raid3").squares, 2, "buttons, warrior: none created for nothing")
+WB.setParty({ name = "Bob" })
+-- Fewer: those before the last one used stay in the options.
+for _, number in ipairs({ 1, 2, 3, 5, 6 }) do setClicks(WB, number, 0, 0) end
+eq(buttonsOf(WB, "party1") .. ", " .. offered(WB), "4: item:118 party1, 1 2 3 4 5", "buttons, warrior: the fourth one alone")
+eq(anchor(square(WB, 4, "party1"), "LEFT", { [memberCell(WB, "party1").squaresFrame] = "button" }), "LEFT button LEFT 210 0", "buttons, warrior: in the first one's place")
+setClicks(WB, 4, 0, 0)
+eq(buttonsOf(WB, "party1") .. offered(WB) .. " " .. tostring(WB.env.InstinctSquaresToggle:IsVisible()), "1 false", "buttons, warrior: none again")
+-- In combat: at its end.
+WB.enterCombat()
+setClicks(WB, 1, "item:118", 0)
+eq(buttonsOf(WB, "party1") .. ", " .. offered(WB), ", 1 2", "buttons, warrior: added in combat, not yet, but in the options")
+WB.leaveCombat()
+eq(buttonsOf(WB, "party1"), "1: item:118 party1", "buttons, warrior: at the end of combat")
+clean(WB, "buttons, warrior")
+-- The druid's first three, and one more in the options.
+local DB = M.newWorld()
+DB.login()
+eq(offered(DB), "1 2 3 4", "buttons, druid: three by default, and the next one in the options")
+clean(DB, "buttons, druid")
+-- What the other classes cure and heal. A cure not known yet: the one before it.
+local PB = M.newWorld({ class = "PRIEST" })
+PB.spells = { [527] = { name = "Dispel Magic", known = true, harmful = true }, [528] = { name = "Cure Disease", known = true },
+              [552] = { name = "Abolish Disease" }, [139] = { name = "Renew", known = true, lowRank = true },
+              [6074] = { name = "Renew", known = true }, [1243] = { name = "Power Word: Fortitude", known = true } }
+PB.login()
+PB.setParty({ name = "Bob", health = 1, healthMax = 2 }, { name = "Lea", health = 2, healthMax = 2 })
+local values, labels = choicesOf(PB, "button1Left")
+eq(values, "none spell:527 spell:552 spell:528 spell:139 spell:1243 item:11832 item:118 item:6948", "buttons, priest: the cures and the heals first, those the game has")
+eq(labels["spell:552"], "|Tnil:16|t |cff808080Abolish Disease|r", "buttons, priest: in grey, one not known")
+setClicks(PB, 1, 527, 552)
+setClicks(PB, 2, 139, 1243)
+eq(buttonsOf(PB, "party1"), "1: Dispel Magic party1, Cure Disease party1; 2: Renew party1, Power Word: Fortitude party1", "buttons, priest: their clicks")
+eq(typesOf(square(PB, 1, "party1")), "Disease Magic", "buttons, priest: blinks for the magic and the diseases")
+eq(square(PB, 2, "party1").iconPlace:seenAlpha() .. " " .. square(PB, 2, "party2").iconPlace:seenAlpha(), "1 0", "buttons, priest: lit for who lacks health")
+PB.spells[552].known = true
+PB.fire("SPELLS_CHANGED")
+eq(buttonsOf(PB, "party2"), "1: Dispel Magic party2, Abolish Disease party2; 2: Renew party2, Power Word: Fortitude party2", "buttons, priest: the new one once learned")
+clean(PB, "buttons, priest")
+local PP = M.newWorld({ class = "PALADIN" })
+PP.spells = { [1152] = { name = "Purify", known = true }, [4987] = { name = "Cleanse" }, [20473] = { name = "Devotion", known = true } }
+PP.env.InstinctDB = { button1Left = "spell:4987" }
+PP.login()
+PP.setParty({ name = "Bob" })
+eq(buttonsOf(PP, "party1") .. ", " .. typesOf(square(PP, 1, "party1")), "1: Purify party1, Disease Poison", "buttons, paladin: Purify until Cleanse is learned")
+PP.spells[4987].known = true
+PP.fire("SPELLS_CHANGED")
+eq(buttonsOf(PP, "party1") .. ", " .. typesOf(square(PP, 1, "party1")), "1: Cleanse party1, Disease Magic Poison", "buttons, paladin: then Cleanse, for the magic too")
+-- Another spell, forgotten then learned again.
+setClicks(PP, 2, 20473, 0)
+check(square(PP, 2, "party1"):IsVisible(), "buttons, paladin: another spell")
+PP.spells[20473].known = false
+PP.fire("SPELLS_CHANGED")
+check(not square(PP, 2, "party1"):IsVisible(), "buttons, paladin: not once forgotten")
+eq(choicesOf(PP, "button2Left"), "none spell:4987 spell:1152 item:11832 item:118 item:6948 spell:20473", "buttons, paladin: still in the list, as chosen")
+PP.spells[20473].known = true
+PP.fire("SPELLS_CHANGED")
+check(square(PP, 2, "party1"):IsVisible(), "buttons, paladin: back once learned again")
+clean(PP, "buttons, paladin")
+end
+testButtons()
 
 -- 17c2. Swiftmend (druids) ------------------------------------------------------------------------------
 -- Its icon in the cells of one's own group, with one's Rejuvenation or Regrowth only.
@@ -4001,16 +4160,16 @@ TG.leaveCombat()
 eq(squaresSeen(TG, { "player", "raid4" }), "11 11 11, 11 11 11", "toggle: still shown after it")
 -- Its tooltip, and the diagnosis.
 TG.hover(toggle, true)
-eq(tostring(TG.tooltip) .. " " .. tostring(TG.tooltipOwner == toggle), "Show or hide the squares that cure and heal true", "toggle: its tooltip")
+eq(tostring(TG.tooltip) .. " " .. tostring(TG.tooltipOwner == toggle), "Show or hide the buttons true", "toggle: its tooltip")
 TG.hover(toggle, false)
 eq(TG.tooltip, nil, "toggle: gone with the mouse")
 TG.slash("/inst diag")
-contains(TG.printed, "Squares: shown", "toggle: diag, shown")
+contains(TG.printed, "Buttons: shown", "toggle: diag, shown")
 TG.slash("/inst diag")
 toggle:click()
 TG.printed = {}
 TG.slash("/inst diag")
-contains(TG.printed, "Squares: HIDDEN by the +/- button", "toggle: diag, hidden")
+contains(TG.printed, "Buttons: HIDDEN by the +/- button", "toggle: diag, hidden")
 TG.slash("/inst diag")
 -- With the squares turned off one by one in the options.
 setSquare(TG, 2, false)
@@ -4031,11 +4190,11 @@ eq(squaresSeen(TH, { "player" }) .. " " .. sign(TH), "00 00 00 +", "toggle: hidd
 toggleOf(TH):click()
 eq(squaresSeen(TH, { "player" }), "11 11 11", "toggle: shown with one click")
 TH.hover(toggleOf(TH), true)
-eq(TH.tooltip, "Afficher ou cacher les carrés de soin", "toggle: its tooltip in French")
+eq(TH.tooltip, "Afficher ou cacher les boutons", "toggle: its tooltip in French")
 clean(TH, "toggle, login")
 local TF = M.newWorld({ class = "WARRIOR" })
 TF.login()
-eq(TF.env.InstinctSquaresToggle, nil, "toggle: druids only")
+check(not toggleOf(TF):IsVisible(), "toggle: not for a warrior without any square")
 clean(TF, "toggle, warrior")
 end
 testToggle()
@@ -4263,7 +4422,7 @@ eq(checks .. " " .. MA.auraReads, "0 0", "buffs, mage: nothing checked in combat
 MA.leaveCombat()
 eq(icons(MA), "player Arcane Intellect, party4 Arcane Intellect", "buffs, mage: back at its end")
 eq(MA.settings.missingBuffs.initializer.parent, MA.settings.groupFrames.initializer, "buffs, mage: the option, under the cells'")
-check(MA.settings.square1Left == nil and memberCell(MA, "party1").squares == nil, "buffs, mage: no squares")
+eq(#memberCell(MA, "party1").squares, 0, "buffs, mage: no square by default")
 MA.printed = {}
 MA.slash("/inst diag")
 contains(MA.printed, "Missing buff: Arcane Intellect, known", "buffs, mage: diag")
@@ -4657,7 +4816,7 @@ end
 eq(readsIn3Seconds(), "1 names, 1 buffs, 0 ranges", "checks: alone, one's own cell only")
 LC.player.group = 1
 LC.setRaid(LC.player, { name = "Ann", group = 1 }, { name = "Bob", group = 2 })
-eq(readsIn3Seconds(), "3 names, 3 buffs, 20 ranges", "checks: in a raid, each cell shown, once")
+eq(readsIn3Seconds(), "3 names, 3 buffs, 40 ranges", "checks: in a raid, each cell shown, once for its square and its missing buff")
 reads = {}
 LC.fire("UNIT_HEALTH", "party1")
 LC.fire("UNIT_HEALTH", "raid2")
@@ -4847,7 +5006,7 @@ PD.setParty({ name = "Bob", class = "HUNTER", pet = { name = "Rex", dead = true 
 local his = memberCell(PD, "partypet1")
 eq(size(his) .. " " .. his.statusText.text .. " " .. tostring(his.squares), "184x16 Dead nil", "pets: as wide as the cell without its square")
 setSquare(PD, 1, false)
-eq(size(his), "220x16", "pets: as wide as the cell without squares")
+eq(size(his), "184x16", "pets: as wide as the cell, with the next square in the first one's room")
 -- The raid's: under their owners too.
 local rex2 = { name = "Rex", dead = true }
 setSquare(PD, 1, true)

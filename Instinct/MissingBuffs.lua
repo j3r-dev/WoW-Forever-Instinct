@@ -105,13 +105,12 @@ function missingBuffs.update(button)
     end
 end
 
--- For the icons shown only. For druids, the squares may have checked it already
--- (PartyCures.lua): the same range.
+-- For the icons shown only.
 local function updateRange()
     for _, button in ipairs(members) do
         local icon = button.missingBuff
         if button.unit ~= "player" and icon:IsVisible() then
-            icon:SetAlpha(button.nearAlpha or ns.rangeAlpha(icon.buff.spell, button.unit))
+            ns.dimOutOfRange(icon, icon.buff.spell, button.unit)
         end
     end
 end

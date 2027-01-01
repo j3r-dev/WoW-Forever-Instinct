@@ -33,24 +33,24 @@ local NOTHING = "none"
 local TIME_LEFT_GAP = 4 -- between the icon and its time left
 local BUTTON_LEVEL = 20 -- above the bars: the button's light over their texts
 
-local barClicks = {}
+local barClicks = { NOTHING = NOTHING }
 ns.barClicks = barClicks
 
 local buttons -- created out of combat, in the order of ROWS
 
 -- What a setting chose: its kind, "spell" or "item", and its ID. nil for nothing.
-local function parse(value)
+function barClicks.parse(value)
     local kind, id = value:match("^(%a+):(%d+)$")
     return kind, tonumber(id)
 end
 
-local function nameAndIcon(kind, id)
+function barClicks.nameAndIcon(kind, id)
     if kind == "spell" then return read(C_Spell.GetSpellName, id), read(C_Spell.GetSpellTexture, id) end
     return read(C_Item.GetItemNameByID, id), read(C_Item.GetItemIconByID, id)
 end
 
 -- The spells of the player's spellbook, at their highest rank, but the passive ones.
-local function knownSpells()
+function barClicks.knownSpells()
     local spells = {}
     local bank = Enum.SpellBookSpellBank.Player
     for i = 1, C_SpellBook.GetNumSpellBookSkillLines() do
@@ -68,6 +68,19 @@ local function knownSpells()
     return spells
 end
 
+-- The items worn, then in the bags, that have a use: their IDs.
+function barClicks.usableItems()
+    local items = {}
+    local function add(id)
+        if id and read(C_Item.GetItemSpell, id) then items[#items + 1] = id end
+    end
+    for slot = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do add(GetInventoryItemID("player", slot)) end
+    for bag = BACKPACK_CONTAINER, NUM_BAG_SLOTS do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) do add(C_Container.GetContainerItemID(bag, slot)) end
+    end
+    return items
+end
+
 -- The highest rank of a spell among the ones known, nil if it isn't: the ranks
 -- have the same name.
 local function highestRank(id, spells)
@@ -82,7 +95,7 @@ end
 -- of combat only.
 local function setAction(button, spells)
     local key = button.row.key
-    local kind, id = parse(ns.db[key])
+    local kind, id = barClicks.parse(ns.db[key])
     if kind == "spell" then
         id = highestRank(id, spells)
         if id then ns.db[key] = "spell:" .. id end -- a new rank: the one the options list
@@ -94,7 +107,7 @@ local function setAction(button, spells)
     button:SetAttribute("type", kind)
     button:SetAttribute(kind, kind == "item" and "item:" .. id or id)
     button:SetAttribute("unit", not harms and "player" or nil) -- nil: the target
-    button.icon:SetTexture(select(2, nameAndIcon(kind, id)))
+    button.icon:SetTexture(select(2, barClicks.nameAndIcon(kind, id)))
 end
 
 -- Out of combat only.
@@ -133,7 +146,7 @@ end
 -- combat ends.
 local function setUp()
     if InCombatLockdown() then return end
-    local height, spells = ns.db.barHeight, knownSpells()
+    local height, spells = ns.db.barHeight, barClicks.knownSpells()
     for _, button in ipairs(buttons) do
         button:SetHeight(height)
         button.icon:SetSize(height, height)
@@ -211,35 +224,31 @@ local function onEvent(_, event)
 end
 
 ---------------------------------------------------------------------------
--- Called by Options.lua and Core.lua
+-- Called by Options.lua, Core.lua and PartyCures.lua, as the functions above
 ---------------------------------------------------------------------------
+
+-- A list for the options, with nothing in it, and the function that adds to it a spell or
+-- an item, once. text: its name by default.
+function barClicks.newChoices()
+    local container = Settings.CreateControlTextContainer()
+    container:Add(NOTHING, L.CLICK_NOTHING)
+    local added = {}
+    return container, function(kind, id, text)
+        local value = kind .. ":" .. id
+        if added[value] then return end -- the same item, elsewhere
+        added[value] = true
+        local name, icon = barClicks.nameAndIcon(kind, id)
+        container:Add(value, ("|T%s:16|t %s"):format(tostring(icon), text or name or value))
+    end
+end
 
 -- What the options list for a row's setting: nothing, the player's spells, then
 -- the items worn or in the bags that have a use.
 function barClicks.choices(key)
-    local container = Settings.CreateControlTextContainer()
-    container:Add(NOTHING, L.CLICK_NOTHING)
-    local added = {}
-    local function add(kind, id)
-        local value = kind .. ":" .. id
-        if added[value] then return end -- the same item, elsewhere
-        added[value] = true
-        local name, icon = nameAndIcon(kind, id)
-        container:Add(value, ("|T%s:16|t %s"):format(tostring(icon), name or value))
-    end
-    local function addUsableItem(id)
-        if id and read(C_Item.GetItemSpell, id) then add("item", id) end
-    end
-    for _, spell in ipairs(knownSpells()) do add("spell", spell.spellID) end
-    for slot = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
-        addUsableItem(GetInventoryItemID("player", slot))
-    end
-    for bag = BACKPACK_CONTAINER, NUM_BAG_SLOTS do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) do
-            addUsableItem(C_Container.GetContainerItemID(bag, slot))
-        end
-    end
-    local kind, id = parse(ns.db[key])
+    local container, add = barClicks.newChoices()
+    for _, spell in ipairs(barClicks.knownSpells()) do add("spell", spell.spellID) end
+    for _, id in ipairs(barClicks.usableItems()) do add("item", id) end
+    local kind, id = barClicks.parse(ns.db[key])
     if kind then add(kind, id) end -- a spell not known yet, an item without any left
     return container:GetData()
 end
@@ -249,10 +258,10 @@ function barClicks.diagnose()
     ns.print("bar clicks act on the " .. (GetCVarBool("ActionButtonUseKeyDown") and "press" or "release"))
     for i, row in ipairs(ROWS) do
         local value = ns.db[row.key]
-        local kind, id = parse(value)
+        local kind, id = barClicks.parse(value)
         local button = buttons and buttons[i]
         ns.print(("click on the %s: %s"):format(row.barName, not kind and "nothing (in the options)"
-            or ("%s (%s), %s"):format(tostring((nameAndIcon(kind, id))), value,
+            or ("%s (%s), %s"):format(tostring((barClicks.nameAndIcon(kind, id))), value,
                 not button and "waiting for the end of combat"
                     or not button.id and "NOT KNOWN"
                     or button:IsShown() and "active" or "off (bars hidden at rest, or unlocked)")))

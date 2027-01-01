@@ -22,9 +22,9 @@
 -- In combat, the names of one's own group go above their cells, and the auras, bigger,
 -- take their place. The room above is there out of combat too: the cells never move.
 -- Under the mouse: the game's tooltip, and all the debuffs and buffs beside it.
--- A left click targets the member, a right click opens the game's menu. For
--- druids, squares at the end of the cell cure and heal (PartyCures.lua). Beside it, who
--- lacks the player's buffs (MissingBuffs.lua).
+-- A left click targets the member, a right click opens the game's menu. At the end of
+-- the cell, square buttons cure, heal and more (PartyCures.lua). Beside it, who lacks the
+-- player's buffs (MissingBuffs.lua).
 -- A member's pet has a cell too, lower, under its owner's: its health, its name, and
 -- the happiness of the player's own (hunters).
 --
@@ -608,7 +608,7 @@ local function createCell(unit, block, owner)
         button.groupText = cell:CreateFontString(nil, "OVERLAY") -- by a group's first cell: placeRaid
         button.groupText:SetPoint("BOTTOM", cell, "TOP", 0, GROUP_GAP)
         ns.bars.setFont(button.groupText, SMALL_NAME_SIZE)
-        if ns.isDruid then ns.partyCures.addSquares(button) end
+        ns.partyCures.addSquares(button)
         ns.missingBuffs.addIcon(button)
         button.pet = createCell(petUnit(unit), block, button)
     end
@@ -643,7 +643,7 @@ local function create()
     raid = groupFrames.createBlock("InstinctRaid", "raidPlace", L.RAID_PLACE)
     -- Moved, it may have room above for the raid's, or no longer.
     group.veil:HookScript("OnDragStop", function() groupFrames.applySettings() end)
-    if ns.isDruid then ns.partyCures.createToggle(group) end
+    ns.partyCures.createToggle(group)
     for i, unit in ipairs(UNITS) do
         groupCells[i] = createCell(unit, group)
         if unit ~= "player" then RegisterUnitWatch(groupCells[i]) end
@@ -684,13 +684,12 @@ local function classSize(own)
     return own and (ns.db.cellHeight - INNER_GAP) / 2 or RAID_CLASS_SIZE
 end
 
--- The widths of a member's button and of its cell. The square that cures is taken
--- from the options' width, the class's icon and the squares that heal are added to it.
+-- The widths of a member's button and of its cell. The first square is taken from the
+-- options' width, the class's icon and the other squares are added to it.
 local function widthsOf(own)
     local width = own and ns.db.ownGroupWidth or ns.db.raidCellWidth
-    local cures, heals = 0, 0
-    if ns.isDruid then cures, heals = ns.partyCures.rooms(own, INNER_GAP) end
-    return classSize(own) + INNER_GAP + width + heals, width - cures
+    local first, others = ns.partyCures.rooms(own, INNER_GAP)
+    return classSize(own) + INNER_GAP + width + others, width - first
 end
 
 -- The line of auras: at the bottom of the health, or bigger, in the middle of its
@@ -844,14 +843,14 @@ local function setUp()
     local height = ns.db.cellHeight
     local groups, count = otherGroups()
     local oneGroup = count <= 1 -- a raid of 10
-    if ns.isDruid then ns.partyCures.setUp(oneGroup) end -- their squares, sized
+    ns.partyCures.setUp(oneGroup) -- the squares, sized
     ns.missingBuffs.setUp()
     for _, button in ipairs(cells) do
         if button.pet then sizeMember(button, height, widthsOf(button.own)) end
     end
     local width, cellWidth = widthsOf(true)
     placeGroup(width)
-    if ns.isDruid then ns.partyCures.placeToggle(classSize(true) + INNER_GAP + cellWidth) end
+    ns.partyCures.placeToggle(classSize(true) + INNER_GAP + cellWidth)
     placeRaid(groups, oneGroup, (widthsOf(false)), height)
 
     group:SetShown(ns.db.groupFrames)

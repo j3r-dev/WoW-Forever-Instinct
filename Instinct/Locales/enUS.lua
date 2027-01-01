@@ -90,13 +90,15 @@ ns.L = {
     OPTION_RAID_LINES_TOOLTIP = "Each of the raid's other groups on its own line after its number, instead of in a "
         .. "column under it. Someone who joins or changes group during a fight shows at its end.",
     -- %d: 1 to 3, from left to right
-    OPTION_SQUARE_LEFT = "Square %d, left click",
-    OPTION_SQUARE_RIGHT = "Square %d, right click",
-    OPTION_SQUARE_TOOLTIP = "What this click on the square, at the end of each cell, casts on the member. In grey, the "
-        .. "spells you don't know yet: a cure is replaced by the other one, if you know it. The square shows the icon of its "
-        .. "left click. If one of its two clicks cures, it blinks for a poison (green) or a curse (purple) on the member; "
-        .. "if one heals, it lights up while the member lacks health. With nothing on both clicks, it hides.",
-    OPTION_THIRD_SQUARE_TOOLTIP = " The third square shows in your group only, and in the other group of a raid of 10.",
+    OPTION_SQUARE_LEFT = "Button %d, left click",
+    OPTION_SQUARE_RIGHT = "Button %d, right click",
+    OPTION_SQUARE_TOOLTIP = "What this click on the button, at the end of each cell, uses on the member. Once a button has a "
+        .. "spell or an item, the settings of the next one show below; with nothing on both clicks, it hides. In the list: the "
+        .. "cures and the heals of your class, in grey those you don't know yet, your other spells, then the items worn or in "
+        .. "your bags that have a use. The button shows the icon of its left click. If one of its two clicks cures, it blinks "
+        .. "while the member has a debuff to remove, in the color of its type; if one heals, it lights up while the member "
+        .. "lacks health.",
+    OPTION_THIRD_SQUARE_TOOLTIP = " From the third one on, the buttons show in your group only, and in the other group of a raid of 10.",
     OPTION_PARTY_SWIFTMEND = "Swiftmend with a click",
     OPTION_PARTY_SWIFTMEND_TOOLTIP = "Inside your group's cells, for this talent. Swiftmend's icon shows only while your "
         .. "Rejuvenation or Regrowth is on the member, with its time left, and the spell is ready: a left click on "
@@ -106,7 +108,7 @@ ns.L = {
         .. "(in the corner of the cell for the raid's other groups), you included: a left click casts it. Druids: Mark of the "
         .. "Wild. Mages: Arcane Intellect. Priests: Power Word: Fortitude, then Divine Spirit. Paladins: a blessing, for who has "
         .. "none of yours. In combat, the game hides the group's buffs from addons.",
-    SQUARES_TOGGLE = "Show or hide the squares that cure and heal",
+    SQUARES_TOGGLE = "Show or hide the buttons",
     GHOST = "Ghost", -- a member who left their body
     GROUP_PLACE = "Group", -- the group's cells, while unlocked
     ENEMIES_PLACE = "Enemies", -- the enemies' bars, while unlocked

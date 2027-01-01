@@ -18,8 +18,8 @@
 --                     up, and a border while Innervate is ready and mana is low
 --   GroupFrames.lua   the player, the group and the raid, a cell per member, in
 --                     place of Blizzard's frames
---   PartyCures.lua    squares at the end of these cells, to cure the poisons and
---                     the curses and to heal with a click (druids)
+--   PartyCures.lua    square buttons at the end of these cells, to cure, to heal or
+--                     anything else with a click, chosen in the options
 --   MissingBuffs.lua  beside these cells, who lacks the player's buffs (druids,
 --                     mages, priests and paladins)
 --   Enemies.lua       the monsters that fight, a bar per enemy
@@ -66,21 +66,15 @@ ns.DEFAULTS = {
     healthClick = "none", -- druids: Barkskin (at login, below)
     manaClick = "none", -- on the mana's row, the power bar for the other classes; druids: Innervate
     groupFrames = true, -- the player's, the group's and the raid's cells, in place of Blizzard's frames
-    ownGroupWidth = 220, -- a cell of the player's own group, with the first square (druids)
+    ownGroupWidth = 220, -- a cell of the player's own group, with its first square
     cellHeight = 46, -- all the cells': room between the name and the auras
     raidCellWidth = 130, -- a cell of the raid's other groups, with its first square too
     raidLines = false, -- these groups one per line, instead of one per column
+    -- What a click on the cells' squares uses, button1Left, button1Right...: as above (PartyCures.lua).
+    squaresShown = true, -- these squares, all at once: the +/- button
     missingBuffs = true, -- the player's: an icon for each member without them (MissingBuffs.lua)
     -- Druids
-    -- What a click on the cells' squares casts: a spell's ID, or 0 (PartyCures.lua).
-    square1Left = 2893, -- Abolish Poison
-    square1Right = 2782, -- Remove Curse
-    square2Left = 774, -- Rejuvenation
-    square2Right = 8936, -- Regrowth
-    square3Left = 5185, -- Healing Touch
-    square3Right = 17116, -- Nature's Swiftness, then Healing Touch
-    partySwiftmend = true, -- one in the cell, for Swiftmend
-    squaresShown = true, -- these squares, all at once: the +/- button
+    partySwiftmend = true, -- its icon in the cells
     sound = true, -- of the procs
     clearcasting = true, -- its alert
     eclipse = true, -- its alert
@@ -136,13 +130,16 @@ function ns.knownSpellName(spellID)
     return ns.read(C_Spell.GetSpellInfo, name) and name -- by name: the player's own spells only
 end
 
--- The opacity of what casts a spell, by its name, on a member of the group: dimmed out of
--- range. The game says nothing (nil) when it can't tell: dimmed then only for who is too
--- far for the game to see, in another zone for instance.
-function ns.rangeAlpha(spell, unit)
+-- Dims what casts a spell, by its name, on a member of the group, out of its range. The
+-- game says nothing (nil) when it can't tell: dimmed then only for who is too far for the
+-- game to see, in another zone for instance.
+function ns.dimOutOfRange(region, spell, unit)
     local inRange = ns.read(C_Spell.IsSpellInRange, spell, unit)
     if inRange == nil then inRange = ns.read(UnitIsVisible, unit) ~= false end
-    return inRange and 1 or OUT_OF_RANGE_ALPHA
+    local alpha = inRange and 1 or OUT_OF_RANGE_ALPHA
+    if alpha == region.rangeAlpha then return end
+    region.rangeAlpha = alpha
+    region:SetAlpha(alpha)
 end
 
 -- Whether a spell is off cooldown, the global cooldown left out: never secret.
@@ -248,8 +245,8 @@ SlashCmdList.INSTINCT = function(message)
                 ns.clearcasting.diagnose()
                 ns.eclipse.diagnose()
                 ns.druidSpells.diagnose()
-                ns.partyCures.diagnose()
             end
+            ns.partyCures.diagnose()
             ns.missingBuffs.diagnose()
             if ns.isWarrior then ns.battleShout.diagnose() end
         else
@@ -349,6 +346,7 @@ loader:SetScript("OnEvent", function()
     if ns.isDruid then
         ns.DEFAULTS.healthClick, ns.DEFAULTS.manaClick = "spell:22812", "spell:29166" -- Barkskin, Innervate
     end
+    ns.partyCures.setClass(class)
     if db.spellClicks == false then db.healthClick, db.manaClick = "none", "none" end -- 1.0.0's option
     db.spellClicks = nil
     for key, value in pairs(ns.DEFAULTS) do
@@ -378,7 +376,7 @@ loader:SetScript("OnEvent", function()
     -- error there spares the rest.
     ns.targetAuras.init()
     ns.groupFrames.init()
-    if ns.isDruid then ns.partyCures.init() end
+    ns.partyCures.init()
     ns.updateBlizzardFrames() -- once the addon's are there
     ns.enemies.init()
 end)
