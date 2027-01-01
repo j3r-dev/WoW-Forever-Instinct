@@ -921,7 +921,7 @@ eq(O.settings.targetOpacity.initializer.tooltip, "With its portrait, its name, i
 for key, default in pairs({ lowHealth = 30, targetWidth = 150, sound = true, clearcasting = true, eclipse = true,
                             healthClick = "spell:22812", manaClick = "spell:29166", innervateMana = 15,
                             enemyBars = true, enemyTargets = true, groupFrames = true, raidLines = false, button1Left = "spell:2893", button1Right = "spell:2782", button2Left = "spell:774",
-                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "spell:17116", partySwiftmend = true, missingBuffs = true }) do
+                            button2Right = "spell:8936", button3Left = "spell:5185", button3Right = "none", partySwiftmend = true, missingBuffs = true }) do
     eq(O.settings[key].default, default, "options: " .. key .. "'s default")
     check(type(O.settings[key].initializer.tooltip) == "string", "options: " .. key .. "'s description")
 end
@@ -3172,7 +3172,7 @@ testGroupCells()
 -- A square at the end of each cell: a click cures.
 local function cure(world, name) return world.env["InstinctSquare1_" .. name] or NO_BUTTON end
 -- Turns a square on, with its default spells, or off, with none.
-local SQUARE_SPELLS = { { 2893, 2782 }, { 774, 8936 }, { 5185, 17116 } }
+local SQUARE_SPELLS = { { 2893, 2782 }, { 774, 8936 }, { 5185, 0 } }
 -- left, right: a spell's ID, an item's setting, or 0 for nothing.
 local function setClicks(world, number, left, right)
     for side, value in pairs({ Left = left, Right = right }) do
@@ -3494,22 +3494,12 @@ end
 testHeals()
 
 -- 17c. Healing Touch (druids) --------------------------------------------------------------------------
--- A third square: Healing Touch, and on a right click Nature's Swiftness first.
+-- A third square: Healing Touch, and nothing on a right click.
 local function testTouch()
 local function touch(world, name) return world.env["InstinctSquare3_" .. name] or NO_BUTTON end
--- What a click casts: a spell, or a macro's text.
-local function cast(world, name, mouseButton)
-    world.casts, world.macros = {}, {}
-    touch(world, name):click(mouseButton)
-    for i, done in ipairs(world.casts) do world.casts[i] = table.concat(done, " ") end
-    return table.concat(world.casts, ", ") .. table.concat(world.macros, " | ")
-end
-local function macroFor(name)
-    return "/stopcasting\n/cancelform\n/cast Nature's Swiftness\n/cast [@" .. name .. "] Healing Touch"
-end
-local function swiftIcon(world, name) return tostring(touch(world, name).swiftIcon:IsVisible()) end
+-- What its two clicks cast.
+local function casts(world, name) return castsOf(world, name, touch(world, name)) end
 local TW = M.newWorld()
-TW.spells[17116].known = true
 TW.login()
 TW.setParty({ name = "Bob", health = 50, healthMax = 100 }, { name = "Lea", health = 100, healthMax = 100 })
 for _, name in ipairs(MEMBERS) do
@@ -3521,52 +3511,22 @@ for _, name in ipairs(MEMBERS) do
     eq(idleIcon(square), "touch.blp 0.35 grey in its place", msg .. ": Healing Touch's icon, grey and faint")
     eq((texture(square.iconPlace, "ARTWORK") or {}).texture, "touch.blp", msg .. ": then bright")
     check(not TW.isProtected(square.iconPlace), msg .. ": it changes in combat")
-    local corner = square.swiftIcon
-    eq((texture(corner, "ARTWORK") or {}).texture .. " " .. size(corner) .. " " .. corner.points[1][1], "swiftness.blp 14x14 BOTTOMRIGHT",
-        msg .. ": Nature's Swiftness's, small, in the corner")
-    check(corner.parent == square.iconPlace and not TW.isProtected(corner), msg .. ": over the bright one, seen with it, in combat too")
 end
-eq(cast(TW, "party1", "LeftButton"), "Healing Touch party1", "touch: a left click casts it on the member, by name")
-eq(cast(TW, "party1", "RightButton"), macroFor("party1"), "touch: a right click, Nature's Swiftness first")
-eq(cast(TW, "player", "LeftButton") .. " " .. cast(TW, "player", "RightButton"), "Healing Touch player " .. macroFor("player"),
-    "touch: on oneself too")
-TW.cvars.ActionButtonUseKeyDown = "0"
-eq(cast(TW, "party1", "RightButton"), macroFor("party1"), "touch: once too when the game casts on the release")
-TW.cvars.ActionButtonUseKeyDown = "1"
--- Its icon: health missing. The small one: Nature's Swiftness ready.
-local function icons()
-    local list = {}
-    for i, name in ipairs({ "party1", "party2" }) do
-        list[i] = ("%g %s"):format(touch(TW, name).iconPlace:seenAlpha(), swiftIcon(TW, name))
-    end
-    return table.concat(list, ", ")
-end
-eq(icons(), "1 true, 0 true", "touch: the icon for who lacks health only")
+eq(casts(TW, "party1"), "Healing Touch party1", "touch: a left click casts it on the member, by name, a right one nothing")
+eq(casts(TW, "player"), "Healing Touch player", "touch: on oneself too")
+-- Its icon: health missing.
+local function icons() return touch(TW, "party1").iconPlace:seenAlpha() .. " " .. touch(TW, "party2").iconPlace:seenAlpha() end
+eq(icons(), "1 0", "touch: the icon for who lacks health only")
 TW.enterCombat()
 TW.party[2].health = 10
 TW.fire("UNIT_HEALTH", "party2")
-eq(icons(), "1 true, 1 true", "touch: in combat too")
-eq(cast(TW, "party2", "LeftButton") .. " " .. cast(TW, "party2", "RightButton"), "Healing Touch party2 " .. macroFor("party2"),
-    "touch: the clicks in combat")
-TW.spells[17116].cooldown = { isActive = true, isOnGCD = true }
-TW.fire("SPELL_UPDATE_COOLDOWN")
-eq(icons(), "1 true, 1 true", "touch: the global cooldown doesn't count")
-TW.spells[17116].cooldown = { isActive = true, isOnGCD = false }
-TW.fire("SPELL_UPDATE_COOLDOWN")
-eq(icons(), "1 false, 1 false", "touch: without the small icon while on cooldown")
+eq(icons(), "1 1", "touch: in combat too")
+eq(casts(TW, "party2"), "Healing Touch party2", "touch: the click in combat")
+TW.leaveCombat()
 TW.printed = {}
 TW.slash("/inst diag")
 contains(TW.printed, "Button 3, left click: Healing Touch", "touch: diag, on")
-contains(TW.printed, "Nature's Swiftness: on cooldown", "touch: diag, on cooldown")
-TW.advance(1)
-eq(icons(), "1 false, 1 false", "touch: still on cooldown")
-TW.spells[17116].cooldown = nil
-TW.advance(0.3)
-eq(icons(), "1 true, 1 true", "touch: ready again, without an event")
-TW.leaveCombat()
-TW.slash("/inst diag")
-TW.slash("/inst diag")
-contains(TW.printed, "Nature's Swiftness: ready", "touch: diag, ready")
+check(not table.concat(TW.printed, "\n"):find("Button 3, right", 1, true), "touch: diag, nothing on a right click")
 TW.slash("/inst diag")
 -- The option, and the other squares off.
 setSquare(TW, 2, false)
@@ -3574,13 +3534,10 @@ eq(anchor(touch(TW, "party1"), "LEFT", { [memberCell(TW, "party1").squaresFrame]
     "LEFT button LEFT 246 0 280", "touch: without the heals' square, in its place")
 TW.party[1].health = 100
 TW.fire("UNIT_HEALTH", "party1")
-eq(icons(), "0 true, 1 true", "touch: its icon without the heals' square too")
+eq(icons(), "0 1", "touch: its icon without the heals' square too")
 setSquare(TW, 3, false)
 eq(tostring(touch(TW, "party1"):IsVisible()) .. " " .. tostring(touch(TW, "party1").place:IsVisible()) .. " " .. memberCell(TW, "party1").width,
     "false false 244", "touch: off, without its room")
-TW.slash("/inst diag")
-contains(TW.printed, "Nature's Swiftness: on no button, or NOT KNOWN", "touch: diag, off")
-TW.slash("/inst diag")
 setSquare(TW, 3, true)
 -- In the other group of a raid of 10 too; not in a bigger raid, which lacks the room.
 setSquare(TW, 2, true)
@@ -3597,63 +3554,39 @@ eq(raidTouch("raid2") .. ", " .. size(hers) .. " " .. size(hers.iconPlace) .. " 
     .. anchor(hers, "LEFT", { [memberCell(TW, "raid2").squaresFrame] = "button" }),
     "true true 100 of 208, 28x46 28x28 LEFT button LEFT 180 0", "touch: in a raid of 10, right of the other group's heals, narrower")
 eq(TW.env.InstinctRaid.width .. " " .. tostring(touch(TW, "player"):IsVisible()), "208 true", "touch: the other group's column wider, one's own as before")
-eq(cast(TW, "raid2", "LeftButton") .. " " .. cast(TW, "raid2", "RightButton"), "Healing Touch raid2 " .. macroFor("raid2"),
-    "touch: in the other group, the same clicks")
-eq(("%g %s"):format(hers.iconPlace:seenAlpha(), swiftIcon(TW, "raid2")), "1 true", "touch: in the other group, the icon for who lacks health")
+eq(casts(TW, "raid2"), "Healing Touch raid2", "touch: in the other group, the same click")
+eq(hers.iconPlace:seenAlpha(), 1, "touch: in the other group, the icon for who lacks health")
 ann.health = 100
 TW.fire("UNIT_HEALTH", "raid2")
 eq(hers.iconPlace:seenAlpha(), 0, "touch: in the other group, gone at full health")
-TW.spells[17116].cooldown = { isActive = true, isOnGCD = false }
-TW.fire("SPELL_UPDATE_COOLDOWN")
 cid.health = 1
 TW.setRaid(TW.player, ann, cid)
-eq(swiftIcon(TW, "raid2") .. " " .. raidTouch("raid3") .. " " .. swiftIcon(TW, "raid3"), "false true true 100 of 208 false",
-    "touch: on cooldown, no small icon, nor for a new member")
-TW.spells[17116].cooldown = nil
-TW.advance(0.3)
-eq(swiftIcon(TW, "raid2") .. " " .. swiftIcon(TW, "raid3"), "true true", "touch: ready again, in the other group too")
+eq(raidTouch("raid3") .. " " .. touch(TW, "raid3").iconPlace:seenAlpha(), "true true 100 of 208 1", "touch: a new member")
 TW.enterCombat()
 TW.setRaid(TW.player, ann, cid, { name = "Dan", group = 3 })
 eq(raidTouch("raid2"), "true true 100 of 208", "touch: a third group during a fight, not yet")
 TW.leaveCombat()
 eq(raidTouch("raid2") .. ", " .. raidTouch("raid4"), "false false 100 of 178, false false 100 of 178", "touch: with a third group, in none of the others")
-eq(cast(TW, "raid2", "LeftButton") .. tostring(touch(TW, "player"):IsVisible()), "true", "touch: no click there, still in one's own group")
+eq(casts(TW, "raid2") .. tostring(touch(TW, "player"):IsVisible()), "true", "touch: no click there, still in one's own group")
 TW.setRaid(TW.player, ann, cid)
 eq(raidTouch("raid2"), "true true 100 of 208", "touch: back with two groups")
 setSquare(TW, 3, false)
 eq(raidTouch("raid2"), "false false 100 of 178", "touch: off in the options, in the other group too")
 setSquare(TW, 3, true)
 clean(TW, "touch")
--- Without the talent, then with it, then without it again; logged in on cooldown.
+-- Unlearned, then learned.
 local TT = M.newWorld()
-TT.spells[17116].cooldown = { isActive = true, isOnGCD = false }
 TT.login()
-TT.setHealth(1)
-local function clicks() return cast(TT, "player", "LeftButton") .. ", " .. cast(TT, "player", "RightButton") end
-eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. clicks(), "true Healing Touch player, ", "touch: without the talent, nothing on a right click")
-TT.spells[17116].cooldown = nil
-TT.advance(0.3)
-eq(swiftIcon(TT, "player"), "false", "touch: nor the small icon")
-TT.spells[17116].cooldown = { isActive = true, isOnGCD = false }
-TT.spells[17116].known = true
-TT.fire("SPELLS_CHANGED")
-eq(clicks() .. " " .. swiftIcon(TT, "player"), "Healing Touch player, " .. macroFor("player") .. " false", "touch: with the talent, on cooldown")
-TT.spells[17116].cooldown = nil
-TT.advance(0.3)
-eq(swiftIcon(TT, "player"), "true", "touch: then ready")
-TT.spells[17116].known = false
-TT.fire("SPELLS_CHANGED")
-eq(clicks() .. " " .. swiftIcon(TT, "player"), "Healing Touch player,  false", "touch: the talent unlearned")
 TT.spells[5185].known = false
 TT.fire("SPELLS_CHANGED")
-eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. memberCell(TT, "player").width, "false 280", "touch: not without any of the two")
+eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. memberCell(TT, "player").width, "false 280", "touch: not without the spell")
 TT.slash("/inst diag")
 contains(TT.printed, "Button 3, left click: Healing Touch, NOT KNOWN", "touch: diag, not known")
 TT.slash("/inst diag")
-TT.spells[17116].known, TT.spells[5185].known = true, true
+TT.spells[5185].known = true
 TT.fire("SPELLS_CHANGED")
-eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. clicks(), "true Healing Touch player, " .. macroFor("player"), "touch: with both")
-clean(TT, "touch, talent")
+eq(tostring(touch(TT, "player"):IsVisible()) .. " " .. casts(TT, "player"), "true Healing Touch player", "touch: once learned")
+clean(TT, "touch, learned")
 end
 testTouch()
 
@@ -3681,16 +3614,17 @@ CW.setParty({ name = "Bob", health = 50, healthMax = 100 }, { name = "Lea", heal
 -- The choices.
 local labels, values = {}, {}
 for i, choice in ipairs(CW.settings.button2Right.initializer.options()) do labels[i], values[i] = choice.label, choice.value end
-eq(table.concat(values, " "), "none spell:2893 spell:8946 spell:2782 spell:774 spell:8936 spell:5185 spell:17116 spell:18562 spell:408120 "
+eq(table.concat(values, " "), "none spell:2893 spell:8946 spell:2782 spell:774 spell:8936 spell:5185 spell:18562 spell:408120 "
     .. "spell:467 spell:1126 spell:22812 spell:29166 item:11832 item:118 item:6948",
     "squares: nothing, the druid's cures and heals, the other spells known but those that harm, then the items with a use")
-eq(labels[1] .. ", " .. labels[2] .. ", " .. labels[11] .. ", " .. labels[16], "Nothing, |Tabolish.blp:16|t Abolish Poison, |Tthorns.blp:16|t Thorns, |T134829:16|t Minor Healing Potion",
+eq(labels[1] .. ", " .. labels[2] .. ", " .. labels[10] .. ", " .. labels[15], "Nothing, |Tabolish.blp:16|t Abolish Poison, |Tthorns.blp:16|t Thorns, |T134829:16|t Minor Healing Potion",
     "squares: their icons and names")
-eq(labels[8] .. ", " .. labels[9], "|Tswiftness.blp:16|t |cff808080Nature's Swiftness + Healing Touch|r, |Tswiftmend.blp:16|t |cff808080Swiftmend|r",
-    "squares: in grey, those not known")
-CW.spells[17116].known = true
+eq(labels[8], "|Tswiftmend.blp:16|t |cff808080Swiftmend|r", "squares: in grey, those not known")
+CW.spells[18562].known = true
 CW.fire("SPELLS_CHANGED")
-eq(CW.settings.button3Left.initializer.options()[8].label, "|Tswiftness.blp:16|t Nature's Swiftness + Healing Touch", "squares: no longer once learned")
+eq(CW.settings.button3Left.initializer.options()[8].label, "|Tswiftmend.blp:16|t Swiftmend", "squares: no longer once learned")
+CW.spells[18562].known = nil
+CW.fire("SPELLS_CHANGED")
 local titles = {}
 for _, world in ipairs({ CW, F }) do
     for number = 1, 3 do
@@ -3763,22 +3697,13 @@ choose(CW, 2, 0, 0)
 eq(state(CW, 2, "party1") .. " " .. widths(), "hidden 184 of 280", "squares: nothing on both clicks, hidden")
 choose(CW, 2, 20484, 437138)
 eq(state(CW, 2, "party1") .. " " .. widths(), "hidden 184 of 280", "squares: nor with spells not known")
--- Nature's Swiftness, on a left click and in another square.
-local function swift(number) return tostring(square(CW, number, "party1").swiftIcon:IsVisible()) end
-CW.casts, CW.macros = {}, {}
+-- Nature's Swiftness: a spell like any other.
+CW.spells[17116].known = true
 choose(CW, 2, 17116, 774)
-choose(CW, 3, 5185, 0)
-square(CW, 2, "party1"):click()
-eq(table.concat(CW.macros), "/stopcasting\n/cancelform\n/cast Nature's Swiftness\n/cast [@party1] Healing Touch", "squares: Nature's Swiftness on a left click")
-CW.macros = {}
-eq(castsOf(CW, "party1", square(CW, 2, "party1")) .. " " .. #CW.macros, "Rejuvenation party1 1", "squares: another spell on the right one")
-eq(swift(2) .. " " .. swift(3), "true false", "squares: its small icon in its square only")
-CW.spells[17116].cooldown = { isActive = true, isOnGCD = false }
-CW.fire("SPELL_UPDATE_COOLDOWN")
-eq(swift(2), "false", "squares: no small icon while on cooldown")
-CW.spells[17116].cooldown = nil
-CW.advance(0.3)
-eq(swift(2) .. " " .. swift(3), "true false", "squares: ready again")
+eq(castsOf(CW, "party1", square(CW, 2, "party1")) .. " " .. tostring(square(CW, 2, "party1").icon.texture),
+    "Nature's Swiftness party1, Rejuvenation party1 swiftness.blp", "squares: Nature's Swiftness alone")
+CW.spells[17116].known = nil
+choose(CW, 2, 774, 8936)
 -- In combat: at its end.
 CW.enterCombat()
 choose(CW, 2, 8936, 0)
@@ -4075,12 +4000,12 @@ MT.fire("SPELLS_CHANGED")
 eq(tostring(mend(MT, "player"):IsVisible()) .. " " .. cast(MT, "player", "LeftButton") .. " " .. mend(MT, "player").auras.alpha,
     "true Swiftmend player 0", "swiftmend: with the talent, on cooldown")
 clean(MT, "swiftmend, talent")
--- Logged in while both are on cooldown: not ready before the game says so.
+-- Logged in while it is on cooldown: not ready before the game says so.
 local MC = M.newWorld()
-for _, id in ipairs({ 17116, 18562 }) do MC.spells[id].known, MC.spells[id].cooldown = true, { isActive = true, isOnGCD = false } end
+MC.spells[18562].known, MC.spells[18562].cooldown = true, { isActive = true, isOnGCD = false }
 MC.login()
 MC.setHealth(1)
-eq(mend(MC, "player").auras.alpha .. " " .. tostring(MC.env.InstinctSquare3_player.swiftIcon:IsVisible()), "0 false", "swiftmend: logged in on cooldown")
+eq(mend(MC, "player").auras.alpha, 0, "swiftmend: logged in on cooldown")
 clean(MC, "swiftmend, logged in on cooldown")
 end
 testSwiftmend()

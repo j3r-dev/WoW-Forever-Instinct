@@ -117,7 +117,7 @@ function M.newWorld(opts)
     local env = setmetatable({}, { __index = _G })
     env._G = env -- in WoW, _G is the addon's global environment
     local W = {
-        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {}, macros = {}, targeted = {}, menus = {},
+        env = env, ns = {}, printed = {}, errors = {}, blocked = {}, sounds = {}, casts = {}, targeted = {}, menus = {},
         timers = {}, frames = {}, callbacks = {},
         now = 1000, inCombat = opts.inCombat or false, secret = opts.secret or false,
         missingFiles = opts.missingFiles or {},
@@ -986,7 +986,6 @@ function M.newWorld(opts)
     -- A secure unit button (SecureUnitButton_OnClick) acts on each click it is
     -- registered for. mouseButton: "LeftButton" by default.
     -- W.casts: { spell or item, unit } of each spell cast or item used;
-    -- W.macros: the text of each macro run;
     -- W.targeted: each unit targeted; W.menus: the unit of each menu opened.
     function Button:click(mouseButton)
         if not self:IsVisible() then return end -- a hidden button can't be clicked
@@ -1004,8 +1003,6 @@ function M.newWorld(opts)
                 and (self.template == "SecureUnitButtonTemplate" or down == useOnKeyDown)
             if acts and actionType == "spell" then
                 W.casts[#W.casts + 1] = { self.attributes["*spell" .. number] or self.attributes.spell, self.attributes.unit }
-            elseif acts and actionType == "macro" then
-                W.macros[#W.macros + 1] = self.attributes["*macrotext" .. number]
             elseif acts and actionType == "item" then
                 W.casts[#W.casts + 1] = { self.attributes["*item" .. number] or self.attributes.item, self.attributes.unit }
             elseif acts and actionType == "target" then

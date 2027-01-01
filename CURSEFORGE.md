@@ -22,7 +22,7 @@ Most of it works for **every class**. **Druids** start with click-healing and cl
 ## For druids
 
 - **Cure poisons and curses with a click**: a button at the end of each member's cell blinks green for a poison and purple for a curse. Left click cures the poison, right click removes the curse.
-- **Heal with a click**: Rejuvenation or Regrowth on one button, Healing Touch on another. With the talent, a right click casts Nature's Swiftness, then an instant Healing Touch.
+- **Heal with a click**: Rejuvenation or Regrowth on one button, Healing Touch on another.
 - **Swiftmend with a click**, with the talent: its icon shows inside the cell while your Rejuvenation or Regrowth is on the member.
 - **Clearcasting and Eclipse alerts**, with an icon, a color on your bars and a sound.
 - **Your mana** stays visible in cat and bear forms.
