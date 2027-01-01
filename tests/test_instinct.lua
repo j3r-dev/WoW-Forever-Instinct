@@ -2688,6 +2688,67 @@ eq(anchor(his.healAbsorbs, "TOPRIGHT", ends) .. " " .. tostring(his.healAbsorbs.
     "TOPRIGHT fill TOPRIGHT 0 0 true false", "group: what absorbs heals, back over the health")
 check(his.heals.parent.clips and his.heals.parent.parent == his.health and his.heals.width == 220,
     "group: at the health's scale, cut off at its end")
+-- The player's heal being cast, over the power of who will get it.
+local function healCastTests()
+    local world = M.newWorld({ class = "PRIEST" })
+    world.login()
+    world.setParty({ name = "Bob", class = "MAGE", pet = { name = "Rex" } }, { name = "Lea", class = "ROGUE" })
+    local me, mage, rogue = memberCell(world, "player"), memberCell(world, "party1"), memberCell(world, "party2")
+    -- What each cell shows: the amount its bar got (any fills it), and when its progress starts and ends.
+    local function castIn(button)
+        local cast = button.cast
+        if not cast:IsVisible() or cast.value == 0 then return "none" end
+        return ("%g: %g to %g"):format(cast.value, cast.progress.timer.from, cast.progress.timer.to)
+    end
+    local function castsShown() return castIn(me) .. ", " .. castIn(mage) .. ", " .. castIn(rogue) end
+    eq(castsShown(), "none, none, none", "heal cast: none")
+    local now = world.env.GetTime()
+    world.player.cast = { name = "Heal", icon = 1, from = now, to = now + 3 }
+    world.fire("UNIT_SPELLCAST_START", "player")
+    eq(castsShown(), "none, none, none", "heal cast: nobody's yet")
+    event(world, "UNIT_HEAL_PREDICTION", "party1", { heals = 90, myHeals = 60 })
+    eq(castsShown(), ("none, 60: %g to %g, none"):format(now, now + 3), "heal cast: for who gets it only")
+    eq(mage.heals.value, 90, "heal cast: everyone's heals over the health still")
+    event(world, "UNIT_HEAL_PREDICTION", "party2", { heals = 500 })
+    eq(castIn(rogue), "none", "heal cast: not another healer's")
+    world.player.cast.to = now + 3.5
+    world.fire("UNIT_SPELLCAST_DELAYED", "player")
+    eq(castIn(mage), ("60: %g to %g"):format(now, now + 3.5), "heal cast: hit during it, it takes longer")
+    world.player.cast = nil
+    world.fire("UNIT_SPELLCAST_STOP", "player")
+    check(not mage.cast:IsVisible() and not me.cast:IsVisible(), "heal cast: over, the power again")
+    event(world, "UNIT_HEAL_PREDICTION", "party1", { heals = "nil", myHeals = "nil" })
+    -- The heal known before the cast's event, on oneself, in combat.
+    world.enterCombat()
+    event(world, "UNIT_HEAL_PREDICTION", "player", { heals = 70, myHeals = 70 })
+    eq(castIn(me), "none", "heal cast: no cast yet")
+    world.player.cast = { name = "Heal", icon = 1, from = now + 5, to = now + 7 }
+    world.fire("UNIT_SPELLCAST_START", "player")
+    eq(castsShown(), ("70: %g to %g, none, none"):format(now + 5, now + 7), "heal cast: on oneself, known first")
+    world.player.cast, world.player.heals, world.player.myHeals = nil, nil, nil
+    world.fire("UNIT_SPELLCAST_STOP", "player")
+    world.leaveCombat()
+    -- Its look: the progress is as wide as the dark bar's fill, so nothing without a heal.
+    local cast = mage.cast
+    check(cast.parent == mage.power and cast.points[1][1] == "ALL", "heal cast: over the whole power")
+    eq(cast.min .. " " .. cast.max, "0 1", "heal cast: any heal fills it")
+    check(cast.progress.parent == cast and cast.progress.points[1][1] == "ALL"
+        and cast.progress.points[1][2] == cast.fills[1], "heal cast: its progress over its fill")
+    rgb(cast.color, 0.02, 0.18, 0.09, "heal cast: dark behind")
+    rgb(cast.progress.color, 0.1, 0.9, 0.45, "heal cast: the color of the heals")
+    eq(memberCell(world, "partypet1").cast, nil, "heal cast: not in a pet's cell, without power")
+    -- The raid's other groups.
+    world.player.group = 1
+    world.setRaid(world.player, { name = "Zed", class = "MAGE", group = 2 })
+    local zed = memberCell(world, "raid2")
+    world.player.cast = { name = "Heal", icon = 1, from = now, to = now + 2 }
+    world.fire("UNIT_SPELLCAST_START", "player")
+    world.raid[2].myHeals = 30
+    world.fire("UNIT_HEAL_PREDICTION", "raid2")
+    eq(castIn(zed), ("30: %g to %g"):format(now, now + 2), "heal cast: in the raid's other groups too")
+    clean(world, "heal cast")
+end
+healCastTests()
 -- Dead, ghost, offline.
 event(GC, "UNIT_HEALTH", "party1", { health = 0, dead = true })
 eq(his.statusText.text, "Dead", "group: dead")
@@ -4209,7 +4270,9 @@ eq(readsIn3Seconds(), "1 names, 1 buffs, 0 ranges", "checks: out of the raid, on
 clean(LC, "checks")
 -- Each event only reads what it changes, and nothing is read for what is off.
 local EV = M.newWorld()
-for _, name in ipairs({ "UnitName", "UnitHealth", "UnitGetIncomingHeals", "UnitPower" }) do countReads(EV.env, name) end
+for _, name in ipairs({ "UnitName", "UnitHealth", "UnitGetIncomingHeals", "UnitPower", "UnitCastingInfo" }) do
+    countReads(EV.env, name)
+end
 for _, name in ipairs({ "GetSpellName", "GetSpellInfo", "GetSpellPowerCost" }) do countReads(EV.env.C_Spell, name) end
 EV.login()
 EV.setParty({ name = "Bob", class = "HUNTER", pet = { name = "Rex" } })
@@ -4223,6 +4286,7 @@ local function readsOf(act, ...)
 end
 eq(readsOf(EV.fire, "UNIT_HEALTH", "party1"), "UnitHealth 1", "checks: the health, not the heals to come")
 eq(readsOf(EV.fire, "UNIT_HEAL_PREDICTION", "party1"), "UnitGetIncomingHeals 1", "checks: the heals to come, not the health")
+eq(readsOf(EV.fire, "UNIT_SPELLCAST_START", "party1"), "", "checks: not another one's cast")
 eq(readsOf(EV.fire, "UNIT_POWER_UPDATE", "party1"), "UnitPower 1", "checks: a member's power")
 eq(readsOf(EV.fire, "UNIT_POWER_UPDATE", "partypet1"), "", "checks: not a pet's power, which doesn't show")
 eq(readsOf(EV.fire, "SPELLS_CHANGED"):find("UnitName"), nil, "checks: the spellbook changed, but not the cures: the cells stay as they are")

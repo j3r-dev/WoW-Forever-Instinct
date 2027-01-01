@@ -365,8 +365,11 @@ function M.newWorld(opts)
         return M.secret(unit(name) ~= nil and name ~= "player" and not memberField(name, "notInRange")),
             M.secret(unit(name) ~= nil and name ~= "player")
     end
-    -- Always secret, but nil without any heal.
-    env.UnitGetIncomingHeals = function(name) return memberField(name, "heals") and M.secret(memberField(name, "heals")) end
+    -- Always secret, but nil without any heal. myHeals: the player's, among the unit's heals.
+    env.UnitGetIncomingHeals = function(name, healer)
+        local heals = memberField(name, healer == "player" and "myHeals" or "heals")
+        return heals and M.secret(heals)
+    end
     env.UnitGetTotalAbsorbs = function(name) return M.secret(memberField(name, "shields") or 0) end
     env.UnitGetTotalHealAbsorbs = function(name) return M.secret(memberField(name, "healAbsorbs") or 0) end
     -- Blizzard's tooltip of a unit's frame.
@@ -600,6 +603,7 @@ function M.newWorld(opts)
             function duration:SetTimeFromStart(start, seconds)
                 self.left = math.max(start + seconds - env.GetTime(), 0)
             end
+            function duration:SetTimeSpan(from, to) self.from, self.to = from, to end
             return duration
         end,
     }
@@ -954,6 +958,8 @@ function M.newWorld(opts)
     function StatusBar:SetValue(value, interpolation)
         self.value, self.interpolation = M.reveal(value), interpolation
     end
+    -- From then on, the game moves the bar by itself.
+    function StatusBar:SetTimerDuration(duration) self.timer = { from = duration.from, to = duration.to } end
 
     local Button = setmetatable({}, { __index = Frame })
     Button.__index = Button

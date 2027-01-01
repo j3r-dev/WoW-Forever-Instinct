@@ -9,7 +9,8 @@
 --   the icon of the class, left of it, with the level under it, except at the highest one;
 --   the health in the color of the class, with the heals on their way (green),
 --   the shields (light blue) and what absorbs the heals (dark red), and the power
---   under it;
+--   under it; while the player casts a heal on the member, a green bar that
+--   follows the cast, over the power;
 --   the role (tank, healer, main assist), the leader's crown, the name, an icon
 --   while the player rests, and for one's own group the PvP icon and the
 --   percentage of health; dead, ghost or offline in its place;
@@ -67,11 +68,13 @@ local OUT_OF_RANGE_ALPHA = 0.4
 local READY_CHECK_SHOWN = 11 -- seconds the answers stay after a ready check, like Blizzard's
 local UPDATE_INTERVAL = 3 -- seconds between two checks of what the game may tell late, or not at all (checkCell)
 local SMOOTH = Enum.StatusBarInterpolation.ExponentialEaseOut
+local FLAT = "Interface\\Buttons\\WHITE8X8" -- a bar's color only
 
 local CLASS_SHADE = 0.8 -- the classes' colors, darker: the white name reads on them
 local NO_CLASS_COLOR = { r = 0, g = 0.75, b = 0.12 } -- the pets', or while the game doesn't tell the class
 local OFFLINE_COLOR = { r = 0.5, g = 0.5, b = 0.5 }
 local HEALS_COLOR = { r = 0.1, g = 0.9, b = 0.45 }
+local CAST_SHADE = 0.2 -- of the heals' color, behind the cast's progress
 local SHIELDS_COLOR = { r = 0.65, g = 0.9, b = 1 }
 local HEAL_ABSORBS_COLOR = { r = 0.45, g = 0, b = 0 }
 local WHITE = { r = 1, g = 1, b = 1 }
@@ -105,6 +108,8 @@ local groupCells = {} -- the group's members, in the order of UNITS
 local raidCells = {} -- "raid1", "raid2"..., as many as the biggest raid so far
 local allAuras -- the debuffs and buffs of the member under the mouse
 local readyTimer
+local casting = false -- the player, a spell with a cast time
+local castTime = C_DurationUtil.CreateDuration()
 
 ---------------------------------------------------------------------------
 -- What a cell shows
@@ -140,6 +145,19 @@ local function updateHealth(button)
     if button.heal then ns.partyCures.updateHeals(button, alive) end
 end
 
+-- Secret, but for 0 without any. healer: that one's only.
+local function incomingHeals(unit, healer)
+    local heals = UnitGetIncomingHeals(unit, healer)
+    if ns.isSecret(heals) then return heals end
+    return heals or 0
+end
+
+-- The game tells no one's name, but how much the player's cast will heal the
+-- member: any amount fills the cast's bar, and none leaves it empty.
+local function updateCast(button)
+    if casting and button.cast then button.cast:SetValue(incomingHeals(button.unit, "player")) end
+end
+
 -- The heals, the shields and what absorbs the heals. They follow the health's
 -- end by themselves: nothing to do as it changes.
 local function updatePredictions(button)
@@ -149,11 +167,10 @@ local function updatePredictions(button)
         bar:SetMinMaxValues(0, max)
         bar:SetValue(amount)
     end
-    local heals = UnitGetIncomingHeals(unit) -- nil without any
-    if not ns.isSecret(heals) then heals = heals or 0 end
-    set(button.heals, heals)
+    set(button.heals, incomingHeals(unit))
     set(button.shields, UnitGetTotalAbsorbs(unit))
     set(button.healAbsorbs, UnitGetTotalHealAbsorbs(unit))
+    updateCast(button)
 end
 
 local function updateMaxHealth(button)
@@ -376,7 +393,7 @@ local GROUP_EVENTS = {
 -- previous part's): back over it if reversed. Its width comes from setUp.
 local function createPrediction(clip, after, color, reversed)
     local bar = CreateFrame("StatusBar", nil, clip)
-    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    bar:SetStatusBarTexture(FLAT)
     bar:SetStatusBarColor(color.r, color.g, color.b)
     bar:SetReverseFill(reversed)
     local side = reversed and "RIGHT" or "LEFT"
@@ -401,6 +418,22 @@ local function createRestIcon(texts)
 end
 
 -- The bars, and what shows on them. A pet's power doesn't show.
+-- The player's heal being cast, over the power: a dark bar, full for who will get
+-- it, and the cast's progress as wide as its fill, so nothing for the others.
+local function createCast(power)
+    local cast = CreateFrame("StatusBar", nil, power)
+    cast:SetAllPoints()
+    cast:SetStatusBarTexture(FLAT)
+    cast:SetStatusBarColor(HEALS_COLOR.r * CAST_SHADE, HEALS_COLOR.g * CAST_SHADE, HEALS_COLOR.b * CAST_SHADE)
+    cast:SetMinMaxValues(0, 1)
+    cast:Hide()
+    cast.progress = CreateFrame("StatusBar", nil, cast)
+    cast.progress:SetAllPoints(cast:GetStatusBarTexture())
+    cast.progress:SetStatusBarTexture(FLAT)
+    cast.progress:SetStatusBarColor(HEALS_COLOR.r, HEALS_COLOR.g, HEALS_COLOR.b)
+    return cast
+end
+
 local function createContent(button, cell)
     local health = ns.bars.createFlatBar(cell)
     health:SetPoint("TOPLEFT")
@@ -411,6 +444,7 @@ local function createContent(button, cell)
     power:SetHeight(POWER_HEIGHT)
     power:SetShown(not button.isPet)
     button.health, button.power = health, power
+    if not button.isPet then button.cast = createCast(power) end
 
     local clip = CreateFrame("Frame", nil, health) -- what is beyond the full health is cut off
     clip:SetAllPoints()
@@ -788,6 +822,20 @@ local function finishReadyCheck()
     end)
 end
 
+-- The player starts a cast, is hit during it (it takes longer), or ends it.
+local function onCast()
+    local _, _, _, from, to = UnitCastingInfo("player") -- never secret for the player
+    casting = from ~= nil
+    if casting then castTime:SetTimeSpan(from / 1000, to / 1000) end
+    for _, button in ipairs(cells) do
+        if button.cast then
+            button.cast:SetShown(casting)
+            if casting then button.cast.progress:SetTimerDuration(castTime) end
+        end
+    end
+    forShown(updateCast)
+end
+
 -- PLAYER_REGEN_ENABLED: what waited for the end of combat, the blocks themselves
 -- after a login in combat. GROUP_ROSTER_UPDATE, PLAYER_ENTERING_WORLD: who is in
 -- the group, in combat too.
@@ -828,5 +876,10 @@ function groupFrames.init()
     for _, event in ipairs({ "READY_CHECK_FINISHED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
                              "GROUP_ROSTER_UPDATE" }) do
         events:RegisterEvent(event)
+    end
+    local casts = CreateFrame("Frame")
+    casts:SetScript("OnEvent", onCast)
+    for _, event in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_STOP" }) do
+        casts:RegisterUnitEvent(event, "player")
     end
 end
