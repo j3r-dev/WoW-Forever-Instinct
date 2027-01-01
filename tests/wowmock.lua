@@ -1211,7 +1211,7 @@ function M.newWorld(opts)
     end
     local function checkCandidateFilters(filters)
         assert(filters == nil or type(filters) == "table", "candidateFilters must be a table or nil")
-        for _, field in ipairs({ "includeSpellIDs", "includeDispelTypes" }) do
+        for _, field in ipairs({ "includeSpellIDs", "excludeSpellIDs", "includeDispelTypes" }) do
             assert(not filters or filters[field] == nil or type(filters[field]) == "table", field .. " must be a table or nil")
         end
     end
@@ -1242,6 +1242,12 @@ function M.newWorld(opts)
             group.filter = filterString
             self:UpdateAllAuras()
         end
+    end
+    function AuraContainer:SetAuraGroupCandidateFilters(key, filters)
+        local group = assert(self.groupsByKey[key], "SetAuraGroupCandidateFilters: unknown group")
+        checkCandidateFilters(filters)
+        group.options.candidateFilters = filters
+        self:UpdateAllAuras()
     end
     function AuraContainer:SetAuraGroupEnabled(key, enabled)
         assert(type(enabled) == "boolean", "enabled must be a boolean")

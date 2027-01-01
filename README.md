@@ -184,7 +184,7 @@ On the left of the screen, Instinct shows a **cell for you**, always, in a group
 - in the middle, the answer to a **ready check**, a **summon**, a **resurrection** on its way, **another phase** or another group;
 - a **white outline** for your target, a **yellow to red** one for who draws the enemies' attention; out of range (40 yards), the cell is dimmed.
 
-**In combat**, the names of your group, with their icons, go **above the cells**, and the debuffs and buffs take their place: they are almost twice as big (25 px instead of 14), so fewer fit, five for a druid and four with Swiftmend, six for the other classes. The debuffs come first, then your buffs, those that end first before the long ones: your heals before Mark of the Wild. The names come back in the cells at the end of the fight. Their room above each cell is there out of combat too, as the game forbids moving the cells during a fight. The pets and the raid's other groups don't change.
+**In combat**, the names of your group, with their icons, go **above the cells**, and the debuffs and buffs take their place: they are almost twice as big (25 px instead of 14), so fewer fit, five for a druid and four with Swiftmend, six for the other classes. The debuffs come first, then your buffs, those that end first before the long ones: your heals before Thorns. The names come back in the cells at the end of the fight. Their room above each cell is there out of combat too, as the game forbids moving the cells during a fight. The pets and the raid's other groups don't change.
 
 A **left click** targets the member, a **right click** opens the game's menu, as on Blizzard's frames. Under the mouse, the game's tooltip shows, and all the member's debuffs and buffs beside its cell, with their time left.
 
@@ -254,7 +254,7 @@ A small button just above your cell, at its right end, a **−**, **hides all th
 
 ### Who lacks Mark of the Wild (druids)
 
-Out of combat, the icon of **Mark of the Wild** shows right of the cell of each member of your group without it, you included, and in a raid, in the top right corner of the other groups' cells: a left click casts it on them, at its highest rank you know. Gift of the Wild counts too. Nothing shows for a dead member, nor one too far away for the game to know its buffs.
+Out of combat, the icon of **Mark of the Wild** shows right of the cell of each member of your group without it, you included, and in a raid, in the top right corner of the other groups' cells: a left click casts it on them, at its highest rank you know. Gift of the Wild counts too. As its absence shows, the buff itself isn't among the cell's: the room is left to your heals. It is still with all the member's buffs beside the cell under the mouse, with its time left. Nothing shows for a dead member, nor one too far away for the game to know its buffs.
 
 In combat, and in battlegrounds, the game hides the group's buffs from addons: the icons go as the fight starts and come back at its end. The settings can turn them off; they also go with the cells, when these are off.
 
@@ -322,7 +322,7 @@ In **Options > AddOns > Instinct**, with `/inst`, or from the minimap's addons m
 | Heal with a click | on | druids; the cells' second square, see [Rejuvenation and Regrowth](#rejuvenation-and-regrowth-druids) |
 | Healing Touch with a click | on | druids; the third square of your group's cells, see [Healing Touch](#healing-touch-druids) |
 | Swiftmend with a click | on | druids with this talent; its icon inside your group's cells, see [Swiftmend](#swiftmend-druids) |
-| Show who lacks Mark of the Wild | on | druids; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
+| Show who lacks Mark of the Wild | on | druids; off, the buff shows in the cells again; see [Who lacks Mark of the Wild](#who-lacks-mark-of-the-wild-druids) |
 | Sound of the procs | on | druids; `/inst sound` does the same |
 | Clearcasting alert | on | druids |
 | Eclipse alert | on | druids |
@@ -487,7 +487,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] A hunter's own pet: its happiness left of its name, which changes when you feed it.
 - [ ] The pets under their owners, with their name and their health, in a group and in a raid; one called, dismissed or replaced during a fight, without an "action blocked" message.
 - [ ] The debuffs and your own buffs in the cells; under the mouse, the tooltip and all the debuffs and buffs beside the cell.
-- [ ] In combat, your group's names above their cells, readable, clear of the cell above, of your raid group's number and of the − button; the debuffs and buffs bigger, your heals before Mark of the Wild, not under Swiftmend's icon. All back at rest at the end of the fight, without an "action blocked" message.
+- [ ] In combat, your group's names above their cells, readable, clear of the cell above, of your raid group's number and of the − button; the debuffs and buffs bigger, your heals before Thorns, not under Swiftmend's icon. All back at rest at the end of the fight, without an "action blocked" message.
 - [ ] The group's cells moved on their own with `/inst unlock` and in Edit Mode, also without a group; still there after a `/reload`.
 - [ ] "Instinct's character, group and raid frames" unticked: Blizzard's frames come back, up to date, alone, in a group and in a raid; ticked again, they go.
 - [ ] In a raid: your group on the left under its number, you first; in a raid of 10, the other group just above it, both numbers readable, nothing over the +/- button; in a bigger one, the other groups right of it, each in its column under its number, or on its line (setting). Someone who joins, leaves or changes group, in and out of combat, without an "action blocked" message. In a battleground too.
@@ -500,7 +500,7 @@ To build the zip locally (committed files only): `scripts/package.sh` writes `di
 - [ ] Swiftmend's icon in the cells, with this talent: it shows with your Rejuvenation or your Regrowth on a member, at any rank, with its time left, in and out of combat, on yourself too; not with another druid's, and nothing shows without them. A left click casts it on the right member, without an "action blocked" message; then no icon for the 15 seconds of the cooldown. A right click there opens the game's menu, and the member's tooltip and auras still show under the mouse.
 - [ ] The cells with all their squares: nothing overlaps, in a group and in a raid. With nothing to do, their grey icons tell one from the other, and don't look like something to cure or heal.
 - [ ] The − above the right end of your cell: a click hides them all and makes a + of it, in a group and in a raid, another one shows them, in and out of combat, without an "action blocked" message; the spells still cast afterwards. Still hidden after a `/reload`.
-- [ ] Mark of the Wild's icon right of each member without it, out of combat: a left click casts it, at your highest rank, and the icon goes. Also with Gift of the Wild, on a low-level member, and on yourself without a group. The icons go as a fight starts and come back at its end, without an "action blocked" message.
+- [ ] Mark of the Wild's icon right of each member without it, out of combat: a left click casts it, at your highest rank, and the icon goes. Also with Gift of the Wild, on a low-level member, and on yourself without a group. Once cast, it isn't among the buffs in the cell, at any rank. The icons go as a fight starts and come back at its end, without an "action blocked" message.
 - [ ] From cat or bear form, a click casts the spell (the game leaves the form itself) or is refused.
 - [ ] The square of a member out of the spells' range is dimmed, also when far away or in another zone.
 - [ ] The clicks on the bars: the settings list your spells and the usable items of your bags, with their icons; each choice works on yourself, in and out of combat (a potion, a bandage, a heal at its highest rank), and an attack spell on your target. Without an "action blocked" message.

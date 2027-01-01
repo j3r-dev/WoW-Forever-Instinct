@@ -73,6 +73,9 @@ local SWIFT_MACRO = "/stopcasting\n/cancelform\n/cast %s\n/cast [@%s] %s"
 -- The buff whose absence shows. Told by its name, the same for all its ranks.
 local MARK = 1126 -- Mark of the Wild
 local GIFT = 21849 -- Gift of the Wild, its version for the whole group: as good
+-- Every rank of both (Rankedboost's Forever pages): left out of the cells' buffs.
+local MARK_RANKS = {}
+for _, id in ipairs({ 1126, 5232, 6756, 5234, 8907, 9884, 9885, 21849, 21850 }) do MARK_RANKS[id] = true end
 local SQUARE_COLOR = { r = 0.1, g = 0.1, b = 0.1, a = 0.6 } -- with nothing to do: discreet
 local IDLE_ICON_ALPHA = 0.35
 local RAID_SQUARE_WIDTH = 28 -- the raid's cells are narrower
@@ -501,6 +504,8 @@ function partyCures.setUp()
         end
         button.mark:SetAttribute("spell", markNames[1]) -- by name: its highest rank known
         if button.own then button.mark:SetSize(width, height) end
+        -- Its absence shows: its presence takes the room of the heals for nothing.
+        button.auras:SetAuraGroupCandidateFilters("buffs", { excludeSpellIDs = markOn and MARK_RANKS or nil })
     end
     toggle:SetAttribute("shown", ns.db.squaresShown)
     toggle:SetShown(curing or healing or touchOn or swiftmendOn)

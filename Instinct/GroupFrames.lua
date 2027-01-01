@@ -542,7 +542,7 @@ local function createAuras(button, cell)
     for _, kind in ipairs({
         { key = "debuffs", filter = "HARMFUL" },
         -- The player's, of those that can be cast on others. The heals before the
-        -- long ones (Mark of the Wild), as few fit in combat.
+        -- long ones (Thorns), as few fit in combat.
         { key = "buffs", filter = "HELPFUL|PLAYER|RAID", sortMethod = SORT_BY_TIME_LEFT },
     }) do
         auras:AddAuraGroup(kind.key, kind.filter, {

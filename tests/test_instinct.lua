@@ -3941,8 +3941,19 @@ W1.advance(3)
 eq(marks(W1), "party1 party2", "mark: back once out of there")
 -- The options, and the size of the cells.
 eq(W1.settings.missingMark.name, "Show who lacks Mark of the Wild", "mark: its option")
+-- The spells left out of a cell's buffs: every rank of both, while who lacks them shows.
+local function leftOut(name)
+    local groups, ids = memberCell(W1, name).auras.groupsByKey, {}
+    for id in pairs((groups.buffs.options.candidateFilters or {}).excludeSpellIDs or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    eq(groups.debuffs.options.candidateFilters, nil, "mark: no debuff left out")
+    return table.concat(ids, " ")
+end
+eq(leftOut("player"), "1126 5232 5234 6756 8907 9884 9885 21849 21850", "mark: left out of the cell's buffs, at any rank")
+eq(leftOut("party1"), leftOut("player"), "mark: left out of everyone's buffs")
 W1.settings.missingMark:SetValue(false)
 eq(marks(W1), "", "mark: off in the options, at once")
+eq(leftOut("party1"), "", "mark: off in the options, back among the buffs")
 W1.fire("UNIT_AURA", "party1")
 W1.advance(3)
 eq(marks(W1), "", "mark: still off")
