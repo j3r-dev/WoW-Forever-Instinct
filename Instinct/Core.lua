@@ -267,37 +267,19 @@ end
 -- Loading, at login: saved variables (InstinctDB), then the features.
 ---------------------------------------------------------------------------
 
--- Our bars replace Blizzard's personal resource display: its option
--- (Options > Combat) is turned off. Not in combat: the game may refuse it then.
-local function turnOffBlizzardBars()
-    if InCombatLockdown() or not GetCVarBool("nameplateShowSelf") then return end
-    SetCVar("nameplateShowSelf", "0")
-    ns.print(L.BLIZZARD_BARS_OFF:format(DISPLAY_PERSONAL_RESOURCE or "Personal Resource Display"))
-end
-
--- Edit Mode still shows Blizzard's display with its option off, as its own
--- checkbox for it (greyed out by that option) stays checked: that checkbox is
--- turned off too, through the game's account setting. Edit Mode may have read
--- it already this session: then it takes effect at the next /reload.
-local function hideBlizzardBarsFromEditMode()
-    local setting = Enum.EditModeAccountSetting.ShowPersonalResourceDisplay
-    for _, info in ipairs(C_EditMode.GetAccountSettings()) do
-        if info.setting == setting and info.value ~= 0 then
-            C_EditMode.SetAccountSetting(setting, 0)
-            ns.print(L.BLIZZARD_EDIT_MODE_OFF)
-        end
-    end
-end
-
 -- Blizzard's frames that the addon's replace, hidden unless the options (their
--- setting here) keep them. They go into a hidden frame, as the game shows them
--- again for each target or group, and back to their own parent when the option is
--- off. The game forbids moving them in combat: then at the end of combat (and
--- again at the next ones, with nothing left to do).
+-- setting here) keep them; its personal resource display, always. They go into a
+-- hidden frame, as the game shows them again for each target or group, and back to
+-- their own parent when the option is off. The game forbids moving them in combat:
+-- then at the end of combat (and again at the next ones, with nothing left to do).
+-- The personal resource display has an option of Blizzard's, left alone: the game's
+-- interface answers to SetCVar in the addon's name, and Edit Mode, reading what it
+-- wrote then, can fail on the secret values for the rest of the session.
 -- PlayerFrame holds the frame of the player's pet too, PartyFrame both styles of
 -- the group's frames. Of the raid's, only the cells: the tools at the side of the
 -- screen stay (ready check, markers...).
 local REPLACED_FRAMES = {
+    PersonalResourceDisplayFrame = true,
     TargetFrame = "hideBlizzardTarget",
     PlayerFrame = "groupFrames",
     PartyFrame = "groupFrames",
@@ -321,7 +303,7 @@ function ns.updateBlizzardFrames()
         return
     end
     for name, setting in pairs(REPLACED_FRAMES) do
-        local frame, hide = _G[name], ns.db[setting]
+        local frame, hide = _G[name], setting == true or ns.db[setting]
         if frame and hide and not ownParents[name] then -- no frame: replaced by another addon
             ownParents[name] = frame:GetParent()
             frame:SetParent(hiddenParent)
@@ -359,8 +341,6 @@ loader:SetScript("OnEvent", function()
     db.enemiesPosition = db.enemiesPosition or CopyTable(DEFAULT_ENEMIES_POSITION)
     ns.db = db
 
-    turnOffBlizzardBars()
-    hideBlizzardBarsFromEditMode()
     ns.bars.init()
     ns.barClicks.init()
     if ns.isDruid then

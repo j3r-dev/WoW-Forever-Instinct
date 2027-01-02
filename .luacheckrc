@@ -26,14 +26,14 @@ files["Instinct/"] = {
         "RegisterUnitWatch", "UnregisterUnitWatch", "UnitAffectingCombat", "UnitDetailedThreatSituation", "tDeleteItem",
         "HasPetUI", "C_PetInfo", "IsResting", "GetMaxPlayerLevel", "hooksecurefunc",
         "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "GetComboPoints",
-        "C_AddOns", "C_ClassColor", "C_CurveUtil", "C_EditMode", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
+        "C_AddOns", "C_ClassColor", "C_CurveUtil", "C_Secrets", "C_Spell", "C_SpellBook", "C_StringUtil", "C_Texture",
         "C_Timer", "C_UnitAuras", "C_DurationUtil", "C_PlayerInfo", "C_Item", "C_Container", "GetInventoryItemID",
         "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED", "BACKPACK_CONTAINER", "NUM_BAG_SLOTS",
         "Enum", "CurveConstants", "SOUNDKIT",
         -- Interface
         "UIParent", "NumberFont_Outline_Med", "CreateColor", "PowerBarColor", "EventRegistry", "AuraContainerInbound", "AnchorUtil",
         "GetDifficultyColor", "PlayerFrame", "PlayerCastingBarFrame", "PlayerBottomManagedFrameContainer", "UnitFrame_OnEnter", "UnitFrame_OnLeave", "GameTooltip", "RAID_CLASS_COLORS", "PLAYER_OFFLINE", "DEAD",
-        "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "DISPLAY_PERSONAL_RESOURCE", "UNIT_NAMEPLATES_SHOW_OFFSCREEN",
+        "PERSONAL_RESOURCE_DISPLAY_DEFAULT_HEALTH_COLOR", "UNIT_NAMEPLATES_SHOW_OFFSCREEN",
         "Settings", "CreateSettingsListSectionHeaderInitializer", "MinimalSliderWithSteppersMixin",
     },
 }

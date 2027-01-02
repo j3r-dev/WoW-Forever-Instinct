@@ -184,21 +184,18 @@ eq(fontSize, 14, "font: size 14")
 eq(fontFlags, nil, "font: no outline")
 eq(table.concat(b.health.leftText.shadowOffset, " "), "1 -1", "font: shadow offset")
 eq(table.concat(b.health.leftText.shadowColor, " "), "0 0 0 1", "font: black shadow")
--- Blizzard's personal resource display is turned off, in its option and in Edit Mode.
-eq(W.cvars.nameplateShowSelf, "0", "login: Blizzard's display turned off")
-eq(W.editMode[W.PRD_SETTING], 0, "login: Blizzard's display out of Edit Mode")
-eq(W.editMode[3], 1, "login: other Edit Mode settings untouched")
-eq(#W.printed, 3, "login: three messages, the nameplates off screen included")
-contains(W.printed, "|cffff7d0aInstinct|r: Instinct's bars replace Blizzard's: \"Personal Resource Display\" was turned off",
-    "login: says Blizzard's option was turned off")
-contains(W.printed, "Edit Mode now shows Instinct's bars only", "login: says Edit Mode changed")
+-- Blizzard's personal resource display is hidden, its option left alone.
+check(W.env.PersonalResourceDisplayFrame.shown and not W.env.PersonalResourceDisplayFrame:IsVisible(),
+    "login: Blizzard's display hidden")
+eq(W.cvars.nameplateShowSelf, "1", "login: its option untouched")
+eq(#W.printed, 1, "login: one message, for the nameplates off screen")
 
--- Next session: nothing left to turn off; the settings are kept.
+-- Next session: the settings are kept.
 W.env.InstinctDB.width = 300
 local R = W.reload()
 R.login()
 clean(R, "reload")
-eq(#R.printed, 0, "reload: no message once Blizzard's display is off")
+eq(#R.printed, 0, "reload: no message any more")
 eq(R.bars().health.width, 300, "reload: settings kept")
 -- Saved variables of an older version: the missing settings get their default.
 local Old = M.newWorld({ db = { width = 200, sound = false } })
@@ -2126,9 +2123,10 @@ check(IC.env.InstinctInnervateReady and IC.env.InstinctInnervateReady.shown, "lo
 eq(IC.env.InstinctTargetOfTarget, nil, "logged in in combat: no click on the target's target yet")
 local icTimeLeft = ((IC.env.InstinctBarkskinActive or { slots = {} }).slots.active or { frame = { bound = {} } }).frame.bound.duration
 eq(((icTimeLeft or {}).font or {})[2], 14, "logged in in combat: the buff's time left has its font at once")
-eq(IC.cvars.nameplateShowSelf, "1", "logged in in combat: Blizzard's option left alone")
+check(IC.env.PersonalResourceDisplayFrame:IsVisible(), "logged in in combat: Blizzard's display not hidden yet")
 check(IC.bars().health.shown, "logged in in combat: bars shown")
 IC.leaveCombat()
+check(not IC.env.PersonalResourceDisplayFrame:IsVisible(), "logged in in combat: Blizzard's display hidden after combat")
 check(IC.env.InstinctManaClick and IC.env.InstinctManaClick.shown
     and IC.env.InstinctHealthClick and IC.env.InstinctHealthClick.shown,
     "logged in in combat: the bar clicks after combat")
@@ -2140,8 +2138,8 @@ clean(IC, "logged in in combat")
 -- 12. French client ---------------------------------------------------------------------------------------
 local F = M.newWorld({ locale = "frFR" })
 F.login()
-contains(F.printed, "|cffff7d0aInstinct|r : les barres d'Instinct remplacent celles de Blizzard : "
-    .. "« Personal Resource Display » a été désactivé (Options > Combat).", "frFR: login message")
+contains(F.printed, "|cffff7d0aInstinct|r : pour garder les ennemis derrière vous dans les barres d'Instinct, "
+    .. "l'option de Blizzard « Show Offscreen Nameplates » (Options > Barres d'info) sera activée", "frFR: login message")
 eq(F.settings.width.name, "Largeur des barres", "frFR: options")
 eq(F.category.initializers[1].text, "Barres", "frFR: options' sections")
 eq(F.settings.onlyMyDebuffs.name, "N'afficher que mes altérations", "frFR: debuffs' option")
@@ -5385,31 +5383,45 @@ eq(anchor(later.env.InstinctEnemies, "TOPRIGHT", { [later.UIParent] = "UIParent"
     "enemies: back in place")
 clean(later, "enemies, next session")
 
--- Blizzard's option for the nameplates off screen, turned on once.
+-- Blizzard's option for the nameplates off screen, turned on once, as a session ends.
 local function offscreen(world) return tostring(world.cvars.nameplateShowOffscreen) end
 local OFF = M.newWorld()
 OFF.login()
-eq(offscreen(OFF), "1", "off screen: turned on")
-contains(OFF.printed, "Blizzard's option \"Show Offscreen Nameplates\" was turned on", "off screen: says so")
+eq(offscreen(OFF), "nil", "off screen: nothing changed during the session")
+contains(OFF.printed, "Blizzard's option \"Show Offscreen Nameplates\" (Options > Nameplates) will be on", "off screen: says so")
+OFF = OFF.reload()
+eq(offscreen(OFF), "1", "off screen: turned on for the next session")
+OFF.login()
+lacks(OFF.printed, "Show Offscreen", "off screen: nothing more to say")
 OFF.cvars.nameplateShowOffscreen = "0"
 OFF = OFF.reload()
 OFF.login()
+lacks(OFF.printed, "Show Offscreen", "off screen: turned off by the player, nothing to say")
+OFF = OFF.reload()
 eq(offscreen(OFF), "0", "off screen: turned off by the player, it stays off")
-lacks(OFF.printed, "Show Offscreen", "off screen: nothing more to say")
 OFF = M.newWorld({ cvars = { nameplateShowOffscreen = "1" } })
 OFF.login()
 lacks(OFF.printed, "Show Offscreen", "off screen: already on, nothing to say")
 OFF = M.newWorld({ db = { enemyBars = false } })
 OFF.login()
+lacks(OFF.printed, "Show Offscreen", "off screen: nothing to say without the bars")
+OFF = OFF.reload()
 eq(offscreen(OFF), "nil", "off screen: left alone without the bars")
-OFF.settings.enemyBars:SetValue(true)
-eq(offscreen(OFF), "1", "off screen: turned on with them")
-OFF = M.newWorld({ inCombat = true })
 OFF.login()
+OFF.settings.enemyBars:SetValue(true)
+OFF = OFF.reload()
+eq(offscreen(OFF), "1", "off screen: turned on with them")
+OFF = M.newWorld()
+OFF.login()
+OFF.enterCombat()
+local afterCombat = OFF.reload()
 eq(offscreen(OFF), "nil", "off screen: not in combat")
-OFF.leaveCombat()
-eq(offscreen(OFF), "1", "off screen: then at its end")
-clean(OFF, "off screen")
+clean(OFF, "off screen, in combat")
+afterCombat.login()
+contains(afterCombat.printed, "Show Offscreen", "off screen: then at the next session's end, said again")
+afterCombat.reload()
+eq(offscreen(afterCombat), "1", "off screen: then at the next session's end")
+clean(afterCombat, "off screen")
 
 -- What the game keeps secret goes to the bars all the same. Logged in in combat.
 local ES = M.newWorld({ secret = true, inCombat = true })

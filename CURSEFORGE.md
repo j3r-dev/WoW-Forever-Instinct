@@ -42,10 +42,9 @@ Settings are saved per character.
 ## Good to know
 
 - **Nothing is cast for you.** Every spell needs your click.
-- The game only tells addons about enemies whose nameplate shows, so turn on enemy nameplates (V by default). At first login, Instinct also turns on Blizzard's "Show Offscreen Nameplates" option, to keep the enemies behind you on the list.
+- The game only tells addons about enemies whose nameplate shows, so turn on enemy nameplates (V by default). Instinct also turns on Blizzard's "Show Offscreen Nameplates" option once, as your first session ends, to keep the enemies behind you on the list from the next login or `/reload`.
 - The enemies' bars can't be clicked: the game doesn't let addons target enemies that way.
 - The game hides health values from addons, so the healing buttons stay clickable at full health.
-- If you remove Instinct, turn Blizzard's Personal Resource Display back on in Options > Combat and in Edit Mode.
 
 ## Help and source code
 

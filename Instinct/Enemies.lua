@@ -231,13 +231,16 @@ end
 
 -- The enemies out of the screen, behind the player, only keep their nameplate, and so
 -- their bar, with an option of Blizzard's: turned on, once per character, for who turns
--- it off afterwards to have it stay off. Not in combat: the game may refuse it then.
-local function keepOffscreenNameplates()
-    if ns.db.offscreenDone or not ns.db.enemyBars or InCombatLockdown() then return end
-    ns.db.offscreenDone = true
-    if GetCVarBool(OFFSCREEN_CVAR) then return end
-    SetCVar(OFFSCREEN_CVAR, "1")
-    ns.print(L.OFFSCREEN_ON:format(UNIT_NAMEPLATES_SHOW_OFFSCREEN or "Show Offscreen Nameplates"))
+-- it off afterwards to have it stay off. Only as the session ends (logout or /reload),
+-- just before the game saves its options: see REPLACED_FRAMES in Core.lua.
+local function keepOffscreenNameplates(sessionEnds)
+    if GetCVarBool(OFFSCREEN_CVAR) then ns.db.offscreenDone = true end
+    if ns.db.offscreenDone or not ns.db.enemyBars then return end
+    if not sessionEnds then
+        ns.print(L.OFFSCREEN_LATER:format(UNIT_NAMEPLATES_SHOW_OFFSCREEN or "Show Offscreen Nameplates"))
+    elseif not InCombatLockdown() then -- the game may refuse it in combat
+        SetCVar(OFFSCREEN_CVAR, "1")
+    end
 end
 
 -- The options, and the block's place. Nothing in it is secure: all this applies in
@@ -253,7 +256,6 @@ local function setUp()
         if bar:IsVisible() then updateBar(bar) end
     end
     placeBars()
-    keepOffscreenNameplates()
 end
 
 local function onEvent(_, event, unit)
@@ -264,7 +266,8 @@ local function onEvent(_, event, unit)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
         updateBlock()
-        keepOffscreenNameplates() -- after a login in combat
+    elseif event == "PLAYER_LOGOUT" then
+        keepOffscreenNameplates(true)
     elseif block:IsShown() then
         for _, bar in ipairs(fighting) do EVENTS[event](bar) end
     end
@@ -282,10 +285,11 @@ function enemies.init()
     inCombat = InCombatLockdown()
     ns.bars.onUnlockedChanged(setUp)
     setUp()
+    keepOffscreenNameplates()
     local events = CreateFrame("Frame")
     events:SetScript("OnEvent", onEvent)
     for _, event in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_REGEN_DISABLED",
-                             "PLAYER_REGEN_ENABLED" }) do
+                             "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT" }) do
         events:RegisterEvent(event)
     end
     for event in pairs(EVENTS) do events:RegisterEvent(event) end

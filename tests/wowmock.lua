@@ -11,7 +11,7 @@
 local M = {}
 
 local KNOWN_EVENTS = {
-    PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_TARGET_CHANGED = true,
+    PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true, PLAYER_TARGET_CHANGED = true,
     COMBO_TARGET_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
     UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FACTION = true, UNIT_PORTRAIT_UPDATE = true,
     UNIT_CLASSIFICATION_CHANGED = true, UNIT_NAME_UPDATE = true, UNIT_LEVEL = true, UNIT_TARGET = true,
@@ -109,7 +109,7 @@ end
 -- opts: locale, screenHeight, inCombat (logged in in combat), secret (health and powers are
 -- secret), class ("WARRIOR"...), missingFiles (paths the game doesn't see yet),
 -- noTargetFrame, noGroupFrames (Blizzard's replaced by another addon), and the saved state of
--- an earlier session: db, cvars, editMode.
+-- an earlier session: db, cvars.
 ---------------------------------------------------------------------------
 
 function M.newWorld(opts)
@@ -124,9 +124,6 @@ function M.newWorld(opts)
         cvars = opts.cvars or { nameplateShowSelf = "1", ActionButtonUseKeyDown = "1" },
         settings = {},
     }
-    local PRD_SETTING = 25 -- Enum.EditModeAccountSetting.ShowPersonalResourceDisplay
-    W.editMode = opts.editMode or { [PRD_SETTING] = 1, [3] = 1 }
-    W.PRD_SETTING = PRD_SETTING
 
     -- Health and powers of the character, combo points on the target.
     W.player = {
@@ -622,25 +619,18 @@ function M.newWorld(opts)
 
     -- Game settings ----------------------------------------------------------
     env.GetCVarBool = function(name) return W.cvars[name] == "1" end
+    -- Blizzard's interface answers to it in the addon's name, which can break Edit Mode:
+    -- only as the session ends.
     env.SetCVar = function(name, value)
-        if W.inCombat then W.blocked[#W.blocked + 1] = "SetCVar " .. name; return end
+        if W.inCombat or W.firing ~= "PLAYER_LOGOUT" then W.blocked[#W.blocked + 1] = "SetCVar " .. name; return end
         W.cvars[name] = tostring(value)
     end
-    env.C_EditMode = {
-        GetAccountSettings = function()
-            local list = {}
-            for setting, value in pairs(W.editMode) do list[#list + 1] = { setting = setting, value = value } end
-            return list
-        end,
-        SetAccountSetting = function(setting, value) W.editMode[setting] = value end,
-    }
     env.C_AddOns = {
         GetAddOnMetadata = function(name, field)
             assert(name == "Instinct")
             return M.tocField(M.ADDON_DIR, field)
         end,
     }
-    env.DISPLAY_PERSONAL_RESOURCE = "Personal Resource Display"
 
     -- Constants ----------------------------------------------------------------
     env.Enum = {
@@ -648,7 +638,6 @@ function M.newWorld(opts)
         LuaCurveType = { Linear = 0, Step = 1 },
         DurationTextBindingProperty = { RemainingDuration = 0, RemainingPercent = 1 },
         StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 },
-        EditModeAccountSetting = { ShowPersonalResourceDisplay = PRD_SETTING },
         CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3,
                                                    CustomAsset = 4 },
         SpellBookSpellBank = { Player = 0, Pet = 1 },
@@ -1077,6 +1066,7 @@ function M.newWorld(opts)
             table.insert(W.secureFrames, newFrame("Frame", name, W.UIParent))
         end
     end
+    newFrame("Frame", "PersonalResourceDisplayFrame", W.UIParent)
     -- In the player's frame: its pet's and its totems, and the cast bar once Edit
     -- Mode locks it there (PlayerFrame_AttachCastBar).
     newFrame("Frame", "PlayerBottomManagedFrameContainer", env.PlayerFrame or W.UIParent)
@@ -1433,7 +1423,8 @@ function M.newWorld(opts)
     end
     -- The next session (/reload): the saved variables and game settings stay.
     function W.reload()
-        return M.newWorld({ db = env.InstinctDB, cvars = W.cvars, editMode = W.editMode,
+        W.fire("PLAYER_LOGOUT")
+        return M.newWorld({ db = env.InstinctDB, cvars = W.cvars,
                             locale = opts.locale, class = opts.class, secret = opts.secret })
     end
     -- A nameplate showing for a unit, or hiding (nil): the unit is still there during the event.

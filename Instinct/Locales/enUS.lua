@@ -12,10 +12,8 @@ ns.L = {
         .. "/inst diag (diagnostics)",
     DRUID_ONLY = "this command is for druids.",
     -- %s: the name of Blizzard's option, as the game writes it
-    BLIZZARD_BARS_OFF = "Instinct's bars replace Blizzard's: \"%s\" was turned off (Options > Combat).",
-    BLIZZARD_EDIT_MODE_OFF = "Edit Mode now shows Instinct's bars only, not Blizzard's (/reload if they are still there).",
-    OFFSCREEN_ON = "to keep the enemies behind you in Instinct's bars, Blizzard's option \"%s\" was turned on "
-        .. "(Options > Nameplates).",
+    OFFSCREEN_LATER = "to keep the enemies behind you in Instinct's bars, Blizzard's option \"%s\" (Options > Nameplates) "
+        .. "will be on from your next login, or /reload.",
     UNLOCKED  = "bars unlocked: drag each blue block with the left button, then /inst lock.",
     LOCKED    = "bars locked.",
     RESET     = "bars back to their default place.",

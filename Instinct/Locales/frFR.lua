@@ -11,9 +11,7 @@ for key, text in pairs({
         .. "/inst reset (remettre les barres à leur place), /inst test (simuler les procs d'Idées claires et d'Éclipse), "
         .. "/inst sound (son activé ou non), /inst diag (diagnostic)",
     DRUID_ONLY = "cette commande est réservée aux druides.",
-    BLIZZARD_BARS_OFF = "les barres d'Instinct remplacent celles de Blizzard : « %s » a été désactivé (Options > Combat).",
-    BLIZZARD_EDIT_MODE_OFF = "le mode Édition ne montre plus que les barres d'Instinct, plus celles de Blizzard (/reload si elles y sont encore).",
-    OFFSCREEN_ON = "pour garder les ennemis derrière vous dans les barres d'Instinct, l'option de Blizzard « %s » a été activée (Options > Barres d'info).",
+    OFFSCREEN_LATER = "pour garder les ennemis derrière vous dans les barres d'Instinct, l'option de Blizzard « %s » (Options > Barres d'info) sera activée à votre prochaine connexion, ou après un /reload.",
     UNLOCKED  = "barres déverrouillées : faites glisser chaque bloc bleu avec le clic gauche, puis /inst lock.",
     LOCKED    = "barres verrouillées.",
     RESET     = "barres remises à leur place par défaut.",
